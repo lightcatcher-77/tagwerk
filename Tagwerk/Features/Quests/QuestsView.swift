@@ -1,20 +1,53 @@
 import SwiftUI
 import SwiftData
 
-/// Quests-Übersicht (6.4).
+/// Quests-Übersicht (6.4), wie bei Quest: Kennzahlen, Aktiv/Abgeschlossen, Karten.
 struct QuestsView: View {
-    @Query(sort: \Quest.createdAt) private var quests: [Quest]
+    enum Filter: Hashable { case active, completed }
+
+    @Query(sort: \Quest.sortIndex) private var quests: [Quest]
+    @Query private var entries: [TimeEntry]
+    @State private var filter: Filter = .active
     @State private var showNew = false
+
+    private var shown: [Quest] {
+        quests.filter { filter == .active ? $0.isActive : !$0.isActive }
+    }
+    private var weekQuestTime: TimeInterval {
+        let start = Day.weekStart()
+        return entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
+    }
+    private var totalQuestTime: TimeInterval {
+        entries.filter { $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
+    }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: TW.Space.s) {
-                if quests.isEmpty {
-                    EmptyStateView(symbol: Icon.quests, title: "Noch keine Quest",
-                                   message: "Eine Quest ist ein großes Ziel mit eigener Farbe.",
-                                   actionTitle: "Quest anlegen") { showNew = true }
+                HStack(spacing: TW.Space.s) {
+                    StatTile(label: "Diese Woche", value: TWFormat.duration(weekQuestTime))
+                    StatTile(label: "Gesamt", value: TWFormat.duration(totalQuestTime))
+                    StatTile(label: "Aktiv", value: "\(quests.filter(\.isActive).count)")
                 }
-                ForEach(quests) { quest in
+                Picker("Filter", selection: $filter) {
+                    Text("Aktiv").tag(Filter.active)
+                    Text("Abgeschlossen").tag(Filter.completed)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.vertical, TW.Space.xs)
+
+                if shown.isEmpty {
+                    if filter == .active {
+                        EmptyStateView(symbol: Icon.quests, title: "Noch keine Quest",
+                                       message: "Eine Quest ist ein großes Ziel mit eigener Farbe.",
+                                       actionTitle: "Quest anlegen") { showNew = true }
+                    } else {
+                        EmptyStateView(symbol: Icon.completeQuest, title: "Noch nichts abgeschlossen",
+                                       message: "Abgeschlossene Quests behalten ihre Stunden in den Auswertungen.")
+                    }
+                }
+                ForEach(shown) { quest in
                     NavigationLink(value: quest) {
                         QuestCard(quest: quest)
                     }

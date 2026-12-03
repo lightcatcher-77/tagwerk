@@ -8,23 +8,27 @@ struct TaskEditSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
-    @Query(sort: \Quest.createdAt) private var quests: [Quest]
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var quests: [Quest]
 
     @State private var title: String
     @State private var quest: Quest?
     @State private var deliverable: Deliverable?
     @State private var minutes: Int
     @State private var day: Date
+    @State private var someday: Bool
     @State private var notes: String
     @FocusState private var titleFocused: Bool
 
-    init(task: TaskItem? = nil, quest: Quest? = nil, deliverable: Deliverable? = nil, day: Date = .now) {
+    init(task: TaskItem? = nil, quest: Quest? = nil, deliverable: Deliverable? = nil, day: Date? = .now) {
         self.task = task
         _title = State(initialValue: task?.title ?? "")
         _quest = State(initialValue: task?.quest ?? quest ?? deliverable?.quest)
         _deliverable = State(initialValue: task?.deliverable ?? deliverable)
         _minutes = State(initialValue: task?.estimatedMinutes ?? 0)
-        _day = State(initialValue: task?.day ?? day)
+        let initialDay = task == nil ? day : task?.day
+        _day = State(initialValue: initialDay ?? .now)
+        _someday = State(initialValue: initialDay == nil)
         _notes = State(initialValue: task?.notes ?? "")
     }
 
@@ -58,7 +62,10 @@ struct TaskEditSheet: View {
                         LabeledContent("Dauer",
                                        value: minutes == 0 ? "–" : TWFormat.duration(TimeInterval(minutes * 60)))
                     }
-                    DatePicker("Datum", selection: $day, displayedComponents: .date)
+                    Toggle("Irgendwann (ohne Datum)", isOn: $someday)
+                    if !someday {
+                        DatePicker("Datum", selection: $day, displayedComponents: .date)
+                    }
                 }
                 Section("Notiz") {
                     TextField("Notiz", text: $notes, axis: .vertical)
@@ -73,10 +80,7 @@ struct TaskEditSheet: View {
                             }
                         }
                         Button("Löschen", systemImage: Icon.delete, role: .destructive) {
-                            if timer.isRunning(task) { timer.stop() }
-                            let name = task.title
-                            context.delete(task)
-                            toasts.show("„\(name)“ gelöscht")
+                            TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
                             dismiss()
                         }
                     }
@@ -112,15 +116,14 @@ struct TaskEditSheet: View {
         if let task {
             item = task
         } else {
-            // Neue Aufgaben landen unten in der Liste.
-            item = TaskItem(title: trimmedTitle, day: day, sortIndex: Int(Date.now.timeIntervalSince1970))
+            item = TaskItem(title: trimmedTitle, day: someday ? nil : day)
             context.insert(item)
         }
         item.title = trimmedTitle
         item.quest = quest
         item.deliverable = deliverable
         item.estimatedMinutes = minutes
-        item.day = Calendar.current.startOfDay(for: day)
+        item.day = someday ? nil : Calendar.current.startOfDay(for: day)
         item.notes = notes
         dismiss()
     }

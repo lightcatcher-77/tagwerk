@@ -19,4 +19,11 @@ enum Icon {
     static let delete = "trash"
     static let menuBar = "circle.lefthalf.filled"
     static let more = "ellipsis"
+    static let send = "arrow.up"
+    static let settings = "gearshape"
+    static let review = "chart.bar"
+    static let backlog = "tray"
+    static let nextWeek = "calendar.badge.clock"
+    static let reopen = "arrow.counterclockwise"
+    static let completeQuest = "trophy"
 }

@@ -6,42 +6,69 @@ struct TaskRow: View {
     let task: TaskItem
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
-    @Environment(\.modelContext) private var context
-    @Query(sort: \Quest.createdAt) private var quests: [Quest]
+    @Environment(AppState.self) private var app
     @State private var editing = false
 
     var body: some View {
-        TaskCard(task: task, isActive: timer.isRunning(task), onToggleDone: toggleDone)
-            .onTapGesture { editing = true }
-            .swipeActions(edge: .leading) {
-                if !task.isDone {
-                    Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
-                        .tint(.twAccent)
+        TaskCard(task: task, isActive: timer.isCurrent(task)) {
+            TaskActions.toggleDone(task, timer: timer, toasts: toasts)
+        }
+        .onTapGesture { editing = true }
+        .onHover { inside in
+            if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
+        }
+        .swipeActions(edge: .leading) {
+            if !task.isDone {
+                Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
+                    .tint(.twAccent)
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button(task.isDone ? "Nicht erledigt" : "Erledigt", systemImage: Icon.done) {
+                TaskActions.toggleDone(task, timer: timer, toasts: toasts)
+            }
+            .tint(.twSuccess)
+            if !task.isDone {
+                Button("Auf morgen", systemImage: Icon.tomorrow) {
+                    TaskActions.move(task, to: Day.adding(1), toasts: toasts)
                 }
             }
-            .swipeActions(edge: .trailing) {
-                Button(task.isDone ? "Nicht erledigt" : "Erledigt", systemImage: Icon.done, action: toggleDone)
-                    .tint(.twSuccess)
-                if !task.isDone {
-                    Button("Auf morgen", systemImage: Icon.tomorrow, action: moveToTomorrow)
-                }
-            }
-            .contextMenu { menu }
-            .accessibilityElement(children: .combine)
-            .accessibilityAction(named: "Timer starten") { timer.start(task) }
-            .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") { toggleDone() }
-            .accessibilityAction(named: "Auf morgen") { moveToTomorrow() }
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
-                                      bottom: TW.Space.rowGap, trailing: TW.Space.m))
-            .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
+        }
+        .contextMenu { TaskMenu(task: task) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Timer starten") { timer.start(task) }
+        .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
+            TaskActions.toggleDone(task, timer: timer, toasts: toasts)
+        }
+        .accessibilityAction(named: "Auf morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
+                                  bottom: TW.Space.rowGap, trailing: TW.Space.m))
+        .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
     }
+}
 
-    @ViewBuilder private var menu: some View {
+/// Kontextmenü einer Aufgabe (5.14), erweitert um Quests Verschieben-Ziele.
+struct TaskMenu: View {
+    let task: TaskItem
+    @Environment(TimerStore.self) private var timer
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var quests: [Quest]
+
+    var body: some View {
         if !task.isDone {
             Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
-            Button("Auf morgen", systemImage: Icon.tomorrow, action: moveToTomorrow)
+            Menu {
+                Button("Heute") { TaskActions.move(task, to: Day.today, toasts: toasts) }
+                Button("Morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
+                Button("Nächste Woche") { TaskActions.move(task, to: Day.nextWeek, toasts: toasts) }
+                Button("Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
+            } label: {
+                Label("Verschieben", systemImage: Icon.week)
+            }
         }
         Menu {
             Button("Sonstiges") { task.quest = nil; task.deliverable = nil }
@@ -59,40 +86,8 @@ struct TaskRow: View {
             Label("Quest ändern", systemImage: Icon.changeQuest)
         }
         Divider()
-        Button("Löschen", systemImage: Icon.delete, role: .destructive, action: delete)
-    }
-
-    private func toggleDone() {
-        if task.isDone {
-            task.isDone = false
-            task.doneAt = nil
-            return
+        Button("Löschen", systemImage: Icon.delete, role: .destructive) {
+            TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
         }
-        if timer.isRunning(task) { timer.stop() }
-        withAnimation(TW.Motion.quick) {
-            task.isDone = true
-            task.doneAt = .now
-        }
-        let item = task
-        toasts.show("„\(task.title)“ erledigt") {
-            item.isDone = false
-            item.doneAt = nil
-        }
-    }
-
-    private func moveToTomorrow() {
-        let previous = task.day
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
-                                             to: Calendar.current.startOfDay(for: .now)) ?? previous
-        task.day = tomorrow
-        let item = task
-        toasts.show("Auf morgen verschoben") { item.day = previous }
-    }
-
-    private func delete() {
-        if timer.isRunning(task) { timer.stop() }
-        let title = task.title
-        context.delete(task)
-        toasts.show("„\(title)“ gelöscht")
     }
 }

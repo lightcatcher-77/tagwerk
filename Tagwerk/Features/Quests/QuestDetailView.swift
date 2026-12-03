@@ -6,6 +6,7 @@ struct QuestDetailView: View {
     let quest: Quest
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts
     @State private var showNewTask = false
     @State private var newTaskDeliverable: Deliverable?
     @State private var showNewDeliverable = false
@@ -19,7 +20,7 @@ struct QuestDetailView: View {
     private func sorted(_ tasks: [TaskItem]) -> [TaskItem] {
         tasks.sorted { a, b in
             if a.isDone != b.isDone { return !a.isDone }
-            if a.day != b.day { return a.day < b.day }
+            if a.day != b.day { return (a.day ?? .distantFuture) < (b.day ?? .distantFuture) }
             return a.sortIndex < b.sortIndex
         }
     }
@@ -69,6 +70,11 @@ struct QuestDetailView: View {
                         showNewDeliverable = true
                     }
                     Divider()
+                    if quest.isActive {
+                        Button("Quest abschließen", systemImage: Icon.completeQuest, action: completeQuest)
+                    } else {
+                        Button("Wieder aktivieren", systemImage: Icon.reopen) { quest.completedAt = nil }
+                    }
                     Button("Quest löschen", systemImage: Icon.delete, role: .destructive) {
                         confirmDelete = true
                     }
@@ -101,13 +107,24 @@ struct QuestDetailView: View {
         }
     }
 
+    /// Wie bei Quest: kurz innehalten, Stunden bleiben in den Auswertungen. Ohne Konfetti (Design-System 1).
+    private func completeQuest() {
+        quest.completedAt = .now
+        let q = quest
+        toasts.show("Halte kurz inne. Du hast es geschafft.") { q.completedAt = nil }
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: TW.Space.m) {
             QuestTile(quest: quest, size: TW.Size.questTileLarge)
             VStack(alignment: .leading, spacing: TW.Space.xxs) {
                 Text(quest.name).font(.twLargeTitle).lineLimit(2)
                 Group {
-                    if let target = quest.targetDate { Text("bis \(TWFormat.dayMonth(target))") }
+                    if let done = quest.completedAt {
+                        Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
+                    } else if let target = quest.targetDate {
+                        Text("bis \(TWFormat.dayMonth(target))")
+                    }
                     Text("\(TWFormat.duration(quest.trackedTime(since: .distantPast))) erfasst · \(TWFormat.duration(quest.trackedTime(since: weekStart))) diese Woche")
                 }
                 .font(.twMeta)

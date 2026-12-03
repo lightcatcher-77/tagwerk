@@ -74,6 +74,15 @@ enum TW {
         static let sheetMinWidth:  CGFloat = 440
         static let sheetMinHeight: CGFloat = 480
         static let sidebarWidth:   CGFloat = 220
+        static let sendButton:     CGFloat = 40
+        static let quickInputHeight: CGFloat = 52
+        static let suggestionDot:  CGFloat = 12
+        static let boardColumn:    CGFloat = 260
+        static let statTileMinHeight: CGFloat = 92
+        static let chartHeight:    CGFloat = 180
+        static let pastDayOpacity: Double  = 0.6
+        static let reflectionMinHeight: CGFloat = 72
+        static let statsColumn:    CGFloat = 230
         static let questTint:      Double  = 0.16
         static let questTintReduced: Double = 0.24
         static let tileTint:       Double  = 0.18

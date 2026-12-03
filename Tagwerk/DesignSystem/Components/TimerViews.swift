@@ -1,14 +1,29 @@
 import SwiftUI
 
-/// Restzeit der laufenden Phase; zählt selbstständig herunter.
+/// Laufende Zeit: im Pomodoro-Modus die Restzeit der Phase (zählt herunter),
+/// sonst die heute an der Aufgabe erfasste Zeit (zählt hoch, springt nie auf 0).
 struct TimerText: View {
     @Environment(TimerStore.self) private var timer
     var body: some View {
-        if let end = timer.phaseEnd {
-            Text(timerInterval: Date.now...max(end, Date.now), countsDown: true)
+        if timer.usesPomodoro {
+            if let end = timer.phaseEnd {
+                Text(timerInterval: Date.now...max(end, Date.now), countsDown: true)
+            } else {
+                Text(TWFormat.countdown(timer.remaining()))
+            }
+        } else if let start = timer.segmentStart, let task = timer.task {
+            Text(timerInterval: start.addingTimeInterval(-task.trackedToday)...Date.distantFuture, countsDown: false)
         } else {
-            Text(TWFormat.countdown(timer.remaining()))
+            Text(TWFormat.countdown(timer.elapsedToday()))
         }
+    }
+}
+
+/// Farbe des laufenden Timers: Akzent, pausiert Warnung, Pomodoro-Pause Erfolg.
+extension TimerStore {
+    var tint: Color {
+        if isPaused { return .twWarning }
+        return usesPomodoro && phase == .rest ? .twSuccess : .twAccent
     }
 }
 
@@ -31,10 +46,7 @@ struct LiveDot: View {
 /// Live-Kapsel in der aktiven Aufgabenkarte (5.3).
 struct LiveTimeCapsule: View {
     @Environment(TimerStore.self) private var timer
-    private var tint: Color {
-        if timer.isPaused { return .twWarning }
-        return timer.phase == .rest ? .twSuccess : .twAccent
-    }
+    private var tint: Color { timer.tint }
     var body: some View {
         HStack(spacing: TW.Space.dot) {
             LiveDot(color: tint, size: TW.Size.liveDot, pulsing: !timer.isPaused)
@@ -53,12 +65,9 @@ struct TimerPill: View {
     var onOpen: () -> Void = {}
     @Environment(TimerStore.self) private var timer
 
-    private var tint: Color {
-        if timer.isPaused { return .twWarning }
-        return timer.phase == .rest ? .twSuccess : .twAccent
-    }
+    private var tint: Color { timer.tint }
     private var title: String {
-        timer.phase == .rest ? "Pause" : (timer.task?.title ?? "")
+        timer.usesPomodoro && timer.phase == .rest ? "Pause" : (timer.task?.title ?? "")
     }
 
     var body: some View {
@@ -91,6 +100,9 @@ struct TimerPill: View {
         .padding(.trailing, compact ? TW.Space.xxs : TW.Space.xs)
         .frame(height: compact ? TW.Size.pillMac : TW.Size.pillPhone)
         .twGlass(interactive: true)
+        .contextMenu {
+            Button("Timer beenden", systemImage: Icon.stop, action: timer.clear)
+        }
     }
 }
 

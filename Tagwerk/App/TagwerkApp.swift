@@ -5,28 +5,33 @@ import SwiftData
 struct TagwerkApp: App {
     @State private var toasts: ToastCenter
     @State private var timer: TimerStore
+    @State private var app = AppState()
     private let container: ModelContainer
 
     init() {
         let toasts = ToastCenter()
         _toasts = State(initialValue: toasts)
-        _timer = State(initialValue: TimerStore(toasts: toasts))
+        let timer = TimerStore(toasts: toasts)
+        _timer = State(initialValue: timer)
 
         // Prototyp: Daten nur lokal auf dem Gerät. Für iCloud-Sync später
         // `cloudKitDatabase: .automatic` setzen und die iCloud-Fähigkeit aktivieren.
-        let config = ModelConfiguration(cloudKitDatabase: .none)
+        // Neuer Name, weil sich das Schema geändert hat (Tag optional, Reflexion):
+        // So startet die App mit frischer Datenbank statt an einer Migration zu scheitern.
+        let config = ModelConfiguration("Tagwerk-v2", cloudKitDatabase: .none)
         do {
             container = try ModelContainer(for: Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self,
-                                           configurations: config)
+                                           WeekReflection.self, configurations: config)
         } catch {
             fatalError("Datenbank konnte nicht geöffnet werden: \(error)")
         }
 
-        let sampleKey = "didInsertSampleData"
+        let sampleKey = "didInsertSampleData-v2"
         if !UserDefaults.standard.bool(forKey: sampleKey) {
-            SampleData.insertIfEmpty(into: container.mainContext)
+            SampleData.insert(into: container.mainContext)
             UserDefaults.standard.set(true, forKey: sampleKey)
         }
+        timer.restore(from: container.mainContext)
     }
 
     var body: some Scene {
@@ -34,15 +39,21 @@ struct TagwerkApp: App {
             RootView()
                 .environment(toasts)
                 .environment(timer)
+                .environment(app)
                 .tint(.twAccent)
         }
         .modelContainer(container)
+
+        #if os(macOS)
+        Settings { SettingsView() }
+        #endif
 
         #if os(macOS)
         MenuBarExtra {
             MenuBarTimerPanel()
                 .environment(toasts)
                 .environment(timer)
+                .environment(app)
                 .modelContainer(container)
         } label: {
             MenuBarLabel().environment(timer)
@@ -70,25 +81,33 @@ struct RootView: View {
     }
 }
 
-/// Steuerebene unten: Undo-Toast und Timer-Pille (Glas über soliden Inhalten).
+/// Steuerebene unten: Schnelleingabe, Undo-Toast und Timer-Pille (Glas über soliden Inhalten).
 struct ControlLayer: View {
     var showPill = true
-    var onOpenFocus: () -> Void = {}
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppState.self) private var app
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
+            #if os(iOS)
+            // Auf dem Mac steht die Schnelleingabe fest unter „Heute“.
+            if app.showQuickInput {
+                QuickInputBar { app.showQuickInput = false }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            #endif
             if let toast = toasts.current {
                 UndoToast(message: toast.message, canUndo: toast.undo != nil) { toasts.undoCurrent() }
             }
             if showPill && timer.isActive {
-                TimerPill(onOpen: onOpenFocus)
+                TimerPill { app.showFocus = true }
                     .transition(.scale.combined(with: .opacity))
             }
         }
         .padding(.horizontal, TW.Space.m)
         .padding(.bottom, TW.Space.xs)
         .animation(TW.Motion.morph, value: timer.isActive)
+        .animation(TW.Motion.standard, value: app.showQuickInput)
     }
 }

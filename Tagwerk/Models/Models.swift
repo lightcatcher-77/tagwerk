@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-// Datenmodell (Design-System 1): Quest → Deliverable → Aufgabe → Zeiteintrag.
+// Datenmodell (Design-System 1, Aufbau wie Quest): Quest → Deliverable → Aufgabe → Zeiteintrag.
 // Alle Felder haben Standardwerte und alle Beziehungen sind optional,
 // damit später iCloud-Sync (CloudKit) ohne Umbau eingeschaltet werden kann.
 
@@ -12,6 +12,9 @@ final class Quest {
     var symbol: String = "flag.fill"
     var targetDate: Date?
     var createdAt: Date = Date.now
+    var sortIndex: Int = 0
+    /// Abgeschlossen am; nil = aktiv.
+    var completedAt: Date?
 
     @Relationship(deleteRule: .cascade, inverse: \Deliverable.quest)
     var deliverables: [Deliverable]? = []
@@ -23,9 +26,11 @@ final class Quest {
         self.name = name
         self.colorRaw = color.rawValue
         self.targetDate = targetDate
+        self.sortIndex = Int(Date.now.timeIntervalSince1970)
     }
 
     var color: QuestColor { QuestColor(rawValue: colorRaw) ?? .mint }
+    var isActive: Bool { completedAt == nil }
 
     var sortedDeliverables: [Deliverable] {
         (deliverables ?? []).sorted { $0.createdAt < $1.createdAt }
@@ -34,8 +39,8 @@ final class Quest {
     /// Anteil erledigter Aufgaben über alle Aufgaben der Quest.
     var progress: Double { TaskItem.doneRatio(tasks ?? []) }
 
-    func trackedTime(since start: Date) -> TimeInterval {
-        (tasks ?? []).reduce(0) { $0 + $1.trackedTime(since: start) }
+    func trackedTime(since start: Date, until end: Date = .distantFuture) -> TimeInterval {
+        (tasks ?? []).reduce(0) { $0 + $1.trackedTime(since: start, until: end) }
     }
 }
 
@@ -61,9 +66,11 @@ final class Deliverable {
 
 @Model
 final class TaskItem {
+    /// Stabile Kennung, z. B. für Ziehen & Ablegen und den laufenden Timer.
+    var uid: UUID = UUID()
     var title: String = ""
-    /// Tag, an dem die Aufgabe geplant ist (Tagesanfang).
-    var day: Date = Calendar.current.startOfDay(for: .now)
+    /// Geplanter Tag (Tagesanfang); nil = „Irgendwann“ (Backlog).
+    var day: Date?
     var sortIndex: Int = 0
     /// Geschätzte Dauer in Minuten, 0 = keine Angabe.
     var estimatedMinutes: Int = 0
@@ -78,19 +85,22 @@ final class TaskItem {
     @Relationship(deleteRule: .cascade, inverse: \TimeEntry.task)
     var entries: [TimeEntry]? = []
 
-    init(title: String, day: Date, sortIndex: Int, estimatedMinutes: Int = 0,
-         quest: Quest? = nil, deliverable: Deliverable? = nil) {
+    init(title: String, day: Date?, quest: Quest? = nil, deliverable: Deliverable? = nil,
+         estimatedMinutes: Int = 0) {
         self.title = title
-        self.day = Calendar.current.startOfDay(for: day)
-        self.sortIndex = sortIndex
-        self.estimatedMinutes = estimatedMinutes
+        self.day = day.map { Calendar.current.startOfDay(for: $0) }
+        // Neue Aufgaben landen unten in der Liste.
+        self.sortIndex = Int(Date.now.timeIntervalSince1970)
         self.quest = quest
         self.deliverable = deliverable
+        self.estimatedMinutes = estimatedMinutes
     }
 
-    func trackedTime(since start: Date) -> TimeInterval {
-        (entries ?? []).filter { $0.start >= start }.reduce(0) { $0 + $1.duration }
+    func trackedTime(since start: Date, until end: Date = .distantFuture) -> TimeInterval {
+        (entries ?? []).filter { $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
     }
+
+    var trackedToday: TimeInterval { trackedTime(since: Calendar.current.startOfDay(for: .now)) }
 
     static func doneRatio(_ tasks: [TaskItem]) -> Double {
         tasks.isEmpty ? 0 : Double(tasks.filter(\.isDone).count) / Double(tasks.count)
@@ -101,6 +111,7 @@ final class TaskItem {
 final class TimeEntry {
     var start: Date = Date.now
     var end: Date = Date.now
+    /// true = per Timer erfasst, false = nachgetragen.
     var isPomodoro: Bool = true
     var task: TaskItem?
 
@@ -111,4 +122,17 @@ final class TimeEntry {
     }
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
+}
+
+/// Antworten auf die drei Fragen der Wochenreflexion (Design-System 6.6).
+@Model
+final class WeekReflection {
+    var weekStart: Date = Date.now
+    var wentWell: String = ""
+    var heldBack: String = ""
+    var nextFocus: String = ""
+
+    init(weekStart: Date) {
+        self.weekStart = weekStart
+    }
 }
