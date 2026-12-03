@@ -9,8 +9,12 @@ import UIKit
 /// - Die große Zahl zeigt die heute an der Aufgabe erfasste Zeit (springt nie auf 0),
 ///   im Pomodoro-Modus die Restzeit der Phase.
 /// - „Abschließen“ bucht die Zeit, hakt ab und springt pausiert zur nächsten offenen Aufgabe.
+/// - Aufbau wie Quests Fokus: Zurück-Pfeil, „FOKUS · QUEST“, Status „LÄUFT / PAUSIERT“,
+///   Textknöpfe „Pausieren / Fortsetzen“ und „Abschließen“.
 struct FocusView: View {
     var platform: TimerHeroFont.Platform = .phone
+    /// Mac: Fokus liegt als Bereich im Fenster, Zurück führt zu Start. nil = Sheet/Vollbild schließen.
+    var onClose: (() -> Void)? = nil
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
@@ -42,18 +46,7 @@ struct FocusView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: Icon.close)
-                    .font(.body.weight(.semibold))
-                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
-            }
-            .buttonStyle(.plain)
-            .twGlass(in: Circle(), interactive: true)
-            .keyboardShortcut(.cancelAction)
-            .padding(TW.Space.m)
-            .accessibilityLabel("Schließen")
-        }
+        .overlay(alignment: .top) { topBar }
         .background(AmbientBackground(primary: questColor))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
         .onAppear {
@@ -63,6 +56,36 @@ struct FocusView: View {
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
+    }
+
+    /// Oben links zurück, oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
+    private var topBar: some View {
+        HStack {
+            Button { close() } label: {
+                Image(systemName: Icon.back)
+                    .font(.body.weight(.semibold))
+                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
+            }
+            .buttonStyle(.plain)
+            .twGlass(in: Circle(), interactive: true)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Zurück")
+            Spacer()
+            if let quest = timer.task?.quest {
+                HStack(spacing: TW.Space.dot) {
+                    Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                    Text("FOKUS · \(quest.name.uppercased())").lineLimit(1)
+                }
+                .font(.twCaption)
+                .tracking(1)
+                .foregroundStyle(Color.twTextSecondary)
+            }
+        }
+        .padding(TW.Space.m)
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func content(_ task: TaskItem) -> some View {
@@ -79,6 +102,11 @@ struct FocusView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     clock(task, at: context.date)
                 }
+
+                Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
+                    .font(.twCaption)
+                    .tracking(1)
+                    .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
 
                 if timer.usesPomodoro {
                     PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
@@ -137,38 +165,43 @@ struct FocusView: View {
         return target > 0 ? "heute · geplant \(TWFormat.duration(target))" : "heute an dieser Aufgabe"
     }
 
+    /// Wie bei Quest zwei Textknöpfe; der Primärknopf (Akzent) ist „Fortsetzen“, solange pausiert.
+    /// Im Pomodoro-Modus zusätzlich „Überspringen“ für die nächste Phase.
     private func controls(_ task: TaskItem) -> some View {
-        GlassEffectContainer(spacing: TW.Space.focusControls) {
-            HStack(spacing: TW.Space.focusControls) {
-                Button { complete(task) } label: {
-                    Image(systemName: Icon.done)
-                        .font(.title3.weight(.semibold))
-                        .frame(width: TW.Size.focusSecondary, height: TW.Size.focusSecondary)
-                }
-                .buttonStyle(.plain)
-                .twGlass(in: Circle(), interactive: true, clear: true)
-                .keyboardShortcut(.return, modifiers: .command)
-                .accessibilityLabel("Abschließen")
-
+        let paused = !timer.isRunning
+        let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
+        return GlassEffectContainer(spacing: TW.Space.s) {
+            HStack(spacing: TW.Space.s) {
                 Button(action: timer.togglePause) {
-                    Image(systemName: timer.isRunning ? Icon.pause : Icon.play)
-                        .font(.title.weight(.semibold))
-                        .foregroundStyle(Color.twOnAccent)
-                        .frame(width: TW.Size.focusPrimary, height: TW.Size.focusPrimary)
+                    Label(toggleTitle, systemImage: timer.isRunning ? Icon.pause : Icon.play)
+                        .font(.twTask)
+                        .foregroundStyle(paused ? Color.twOnAccent : Color.twTextPrimary)
+                        .padding(.horizontal, TW.Space.l)
+                        .frame(height: TW.Size.tapTarget)
                 }
                 .buttonStyle(.plain)
-                .twGlass(in: Circle(), tint: .twAccent, interactive: true)
-                .accessibilityLabel(timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten"))
+                .twGlass(tint: paused ? Color.twAccent : nil, interactive: true)
 
-                Button { skip(task) } label: {
-                    Image(systemName: Icon.skip)
-                        .font(.title3)
-                        .frame(width: TW.Size.focusSecondary, height: TW.Size.focusSecondary)
+                Button { complete(task) } label: {
+                    Label("Abschließen", systemImage: Icon.done)
+                        .font(.twTask)
+                        .padding(.horizontal, TW.Space.l)
+                        .frame(height: TW.Size.tapTarget)
                 }
                 .buttonStyle(.plain)
-                .twGlass(in: Circle(), interactive: true, clear: true)
-                .disabled(!timer.usesPomodoro && nextTask(after: task) == nil)
-                .accessibilityLabel(timer.usesPomodoro ? "Phase überspringen" : "Nächste Aufgabe")
+                .twGlass(interactive: true)
+                .opacity(paused ? 0.6 : 1)
+                .keyboardShortcut(.return, modifiers: .command)
+
+                if timer.usesPomodoro {
+                    Button { timer.skip() } label: {
+                        Image(systemName: Icon.skip)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                    }
+                    .buttonStyle(.plain)
+                    .twGlass(in: Circle(), interactive: true)
+                    .accessibilityLabel("Phase überspringen")
+                }
             }
         }
     }
@@ -184,14 +217,6 @@ struct FocusView: View {
 
     private func complete(_ task: TaskItem) {
         TaskActions.toggleDone(task, timer: timer, toasts: toasts, next: nextTask(after: task))
-    }
-
-    private func skip(_ task: TaskItem) {
-        if timer.usesPomodoro {
-            timer.skip()
-        } else if let next = nextTask(after: task) {
-            timer.select(next)
-        }
     }
 }
 

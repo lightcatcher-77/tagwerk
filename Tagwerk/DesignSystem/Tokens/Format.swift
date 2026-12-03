@@ -25,8 +25,4 @@ enum TWFormat {
     }
     /// "62 %" mit schmalem Leerzeichen
     static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))\u{202F}%" }
-    /// "3 h 10 geplant · 1 h 05 erfasst"
-    static func daySummary(planned: TimeInterval, tracked: TimeInterval) -> String {
-        "\(duration(planned)) geplant · \(duration(tracked)) erfasst"
-    }
 }

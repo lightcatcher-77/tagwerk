@@ -1,7 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Quests-Übersicht (6.4), wie bei Quest: Kennzahlen, Aktiv/Abgeschlossen, Karten.
+/// Quests-Übersicht (6.4), aufgebaut wie bei Quest: Kopf mit „Neue Quest“, drei Kennzahlen,
+/// Umschalter „Aktiv · n / Abgeschlossen · n“, Karten-Raster mit gestrichelter „+ Neue Quest“-Karte.
+/// Abweichung: Ein Klick öffnet die Detailseite mit Deliverables statt nur den Bearbeiten-Dialog.
 struct QuestsView: View {
     enum Filter: Hashable { case active, completed }
 
@@ -10,12 +12,10 @@ struct QuestsView: View {
     @State private var filter: Filter = .active
     @State private var showNew = false
 
+    private var activeCount: Int { quests.filter(\.isActive).count }
+    private var completedCount: Int { quests.count - activeCount }
     private var shown: [Quest] {
         quests.filter { filter == .active ? $0.isActive : !$0.isActive }
-    }
-    private var weekQuestTime: TimeInterval {
-        let start = Day.weekStart()
-        return entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
     }
     private var totalQuestTime: TimeInterval {
         entries.filter { $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
@@ -23,56 +23,73 @@ struct QuestsView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: TW.Space.s) {
+            VStack(alignment: .leading, spacing: TW.Space.m) {
+                PageHeader(title: "Quests", subtitle: "Große Ziele, die deiner Zeit eine Richtung geben.") {
+                    Button("Neue Quest", systemImage: Icon.add) { showNew = true }
+                        .buttonStyle(.glassProminent)
+                }
                 HStack(spacing: TW.Space.s) {
-                    StatTile(label: "Diese Woche", value: TWFormat.duration(weekQuestTime))
-                    StatTile(label: "Gesamt", value: TWFormat.duration(totalQuestTime))
-                    StatTile(label: "Aktiv", value: "\(quests.filter(\.isActive).count)")
+                    StatTile(label: "Quest-Stunden · insgesamt", value: TWFormat.duration(totalQuestTime))
+                    StatTile(label: "In Arbeit", value: "\(activeCount)")
+                    StatTile(label: "Abgeschlossen", value: "\(completedCount)")
                 }
                 Picker("Filter", selection: $filter) {
-                    Text("Aktiv").tag(Filter.active)
-                    Text("Abgeschlossen").tag(Filter.completed)
+                    Text("Aktiv · \(activeCount)").tag(Filter.active)
+                    Text("Abgeschlossen · \(completedCount)").tag(Filter.completed)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .padding(.vertical, TW.Space.xs)
+                .fixedSize()
 
-                if shown.isEmpty {
-                    if filter == .active {
-                        EmptyStateView(symbol: Icon.quests, title: "Noch keine Quest",
-                                       message: "Eine Quest ist ein großes Ziel mit eigener Farbe.",
-                                       actionTitle: "Quest anlegen") { showNew = true }
-                    } else {
-                        EmptyStateView(symbol: Icon.completeQuest, title: "Noch nichts abgeschlossen",
-                                       message: "Abgeschlossene Quests behalten ihre Stunden in den Auswertungen.")
+                if shown.isEmpty && filter == .completed {
+                    EmptyStateView(symbol: Icon.completeQuest, title: "Hier finden deine Meilensteine ihren Platz",
+                                   message: "Hast du ein Ziel erreicht, öffne die Quest und wähle „Quest abschließen“. Ihre Stunden zählen weiter in jedem Rückblick.")
+                } else {
+                    Text(filter == .active
+                         ? "Klicke auf eine Quest, um Deliverables und Aufgaben zu sehen."
+                         : "Sieh, wie weit du gekommen bist.")
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: TW.Size.questGridMin), spacing: TW.Space.s)],
+                              spacing: TW.Space.s) {
+                        ForEach(shown) { quest in
+                            NavigationLink(value: quest) {
+                                QuestCard(quest: quest)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if filter == .active {
+                            Button { showNew = true } label: { newQuestCard }
+                                .buttonStyle(.plain)
+                        }
                     }
-                }
-                ForEach(shown) { quest in
-                    NavigationLink(value: quest) {
-                        QuestCard(quest: quest)
-                    }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, TW.Space.m)
+            .padding(.horizontal, TW.Space.l)
             .padding(.bottom, TW.Space.l)
-            .frame(maxWidth: TW.Size.listMaxWidth)
-            .frame(maxWidth: .infinity)
         }
         .background(Color.twBackground)
         .navigationTitle("Quests")
         .navigationDestination(for: Quest.self) { QuestDetailView(quest: $0) }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Neue Quest", systemImage: Icon.add) { showNew = true }
-            }
-        }
         .sheet(isPresented: $showNew) { NewQuestSheet() }
+    }
+
+    /// Gestrichelte Karte am Ende des Rasters wie bei Quest.
+    private var newQuestCard: some View {
+        Label("Neue Quest", systemImage: Icon.add)
+            .font(.twTask)
+            .foregroundStyle(Color.twTextSecondary)
+            .frame(maxWidth: .infinity, minHeight: TW.Size.statTileMinHeight * 2)
+            .overlay {
+                RoundedRectangle.tw(TW.Radius.card)
+                    .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
+            }
+            .contentShape(RoundedRectangle.tw(TW.Radius.card))
     }
 }
 
-/// Neue Quest: Name, Farbe aus 10 Kreisen, Zieldatum.
+/// Neue Quest bzw. Quest bearbeiten (wie Quests Dialog): Name, Farbe aus 10 Kreisen, Zieldatum.
 struct NewQuestSheet: View {
+    var quest: Quest? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var quests: [Quest]
@@ -122,24 +139,40 @@ struct NewQuestSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Neue Quest")
+            .navigationTitle(quest == nil ? "Neue Quest" : "Quest bearbeiten")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen", systemImage: Icon.close) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern", systemImage: Icon.done) {
-                        context.insert(Quest(name: trimmedName, color: selectedColor,
-                                             targetDate: hasTarget ? target : nil))
-                        dismiss()
-                    }
-                    .disabled(trimmedName.isEmpty)
+                    Button("Sichern", systemImage: Icon.done, action: save)
+                        .disabled(trimmedName.isEmpty)
                 }
             }
+            .onAppear(perform: load)
         }
         .presentationDetents([.medium, .large])
         #if os(macOS)
         .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
         #endif
+    }
+
+    private func load() {
+        guard let quest else { return }
+        name = quest.name
+        color = quest.color
+        hasTarget = quest.targetDate != nil
+        if let date = quest.targetDate { target = date }
+    }
+
+    private func save() {
+        if let quest {
+            quest.name = trimmedName
+            quest.colorRaw = selectedColor.rawValue
+            quest.targetDate = hasTarget ? target : nil
+        } else {
+            context.insert(Quest(name: trimmedName, color: selectedColor, targetDate: hasTarget ? target : nil))
+        }
+        dismiss()
     }
 }

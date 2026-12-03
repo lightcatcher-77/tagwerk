@@ -1,14 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// Heute (6.1), aufgebaut wie Quests Start: eine gemeinsame, frei sortierbare Liste aus
-/// Quest-Aufgaben und sonstigen Aufgaben, Quest-Zeit heute und diese Woche, Erledigtes unten.
+/// Start (6.1), aufgebaut wie Quests Start: Datum als Überschrift, rechts oben Zeit heute und
+/// Wochenbalken, links die Aufgaben mit Eingabefeld oben (Oben/Unten, # für Quest),
+/// Filter und Auge, Erledigtes als Stapel; rechts die Tages-Zeitleiste mit erfasster Zeit.
+/// Abweichung von Quest: eine gemeinsame, frei sortierbare Liste statt „Quest-Aufgaben“ und „Sonstiges“.
 struct TodayView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
     @Query private var entries: [TimeEntry]
-    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
-    private var quests: [Quest]
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
@@ -23,20 +23,18 @@ struct TodayView: View {
             return day <= today
         }
     }
+    private var shownOpen: [TaskItem] { openTasks.filter { app.shows($0) } }
     private var doneTasks: [TaskItem] {
-        allTasks.filter { $0.isDone && Calendar.current.isDateInToday($0.doneAt ?? .distantPast) }
+        allTasks.filter { $0.isDone && Calendar.current.isDateInToday($0.doneAt ?? .distantPast) && app.shows($0) }
             .sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
     }
-    private func questTime(since start: Date) -> TimeInterval {
-        entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
+    private var todayEntries: [TimeEntry] { entries.filter { $0.start >= today } }
+    private var trackedToday: TimeInterval { todayEntries.reduce(0) { $0 + $1.duration } }
+    private var weekQuestTime: TimeInterval {
+        let start = Day.weekStart()
+        return entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
     }
-    private var trackedToday: TimeInterval {
-        entries.filter { $0.start >= today }.reduce(0) { $0 + $1.duration }
-    }
-    private var planned: TimeInterval {
-        (openTasks + doneTasks).reduce(0) { $0 + TimeInterval($1.estimatedMinutes * 60) }
-    }
-    private var showsStatsColumn: Bool {
+    private var showsTimeline: Bool {
         #if os(macOS)
         true
         #else
@@ -45,58 +43,68 @@ struct TodayView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            list
-            if showsStatsColumn {
-                stats
-                    .frame(width: TW.Size.statsColumn)
-                    .padding(.trailing, TW.Space.l)
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeader(title: TWFormat.dayTitle(.now)) { dayStats }
+            HStack(alignment: .top, spacing: TW.Space.l) {
+                list
+                if showsTimeline {
+                    timeline.frame(width: TW.Size.timelineColumn)
+                }
             }
         }
+        .padding(.horizontal, TW.Space.l)
         .background(Color.twBackground)
-        .navigationTitle("Heute")
-        #if os(macOS)
-        .safeAreaInset(edge: .bottom) {
-            QuickInputBar(day: today)
-                .padding(.horizontal, TW.Space.l)
-                .padding(.bottom, TW.Space.s)
-                .frame(maxWidth: TW.Size.listMaxWidth)
+        .navigationTitle("Start")
+    }
+
+    /// Rechts oben wie bei Quest: „16 min heute“ und Quest-Zeit der Woche als Balken gegen das Ziel.
+    private var dayStats: some View {
+        HStack(alignment: .center, spacing: TW.Space.m) {
+            HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
+                Text(TWFormat.duration(trackedToday)).font(.twSection).monospacedDigit()
+                Text("heute").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            }
+            VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                ProgressBarTW(value: weekQuestTime / TimeInterval(weekGoal * 3600), color: .twAccent)
+                    .frame(width: TW.Size.weekBarWidth)
+                Text("\(TWFormat.duration(weekQuestTime)) diese Woche")
+                    .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
+            }
         }
-        #endif
+        .accessibilityElement(children: .combine)
     }
 
     private var list: some View {
         List {
-            VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                Text(TWFormat.dayTitle(.now))
-                Text(TWFormat.daySummary(planned: planned, tracked: trackedToday)).monospacedDigit()
-                if !showsStatsColumn {
-                    Text("Quest-Zeit heute \(TWFormat.duration(questTime(since: today))) · Woche \(TWFormat.duration(questTime(since: Day.weekStart()))) von \(weekGoal) h")
-                        .monospacedDigit()
-                }
+            HStack {
+                Text("AUFGABEN").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
+                Spacer()
+                TaskFilterButtons()
             }
-            .font(.twMeta)
-            .foregroundStyle(Color.twTextSecondary)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+            .plainRow()
+
+            QuickInputBar(day: today, inline: true)
+                .plainRow()
 
             if openTasks.isEmpty && doneTasks.isEmpty {
                 EmptyStateView(symbol: Icon.today,
                                title: "Noch nichts für heute",
-                               message: "Plane aus der Woche oder lege mit + etwas an.",
-                               actionTitle: "Aufgabe anlegen") { app.showQuickInput = true }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                               message: "Tippe oben eine Aufgabe ein oder hol dir welche aus dem Plan.")
+                    .plainRow()
+            } else if !openTasks.isEmpty && shownOpen.isEmpty {
+                Text("Keine Aufgaben passen zu diesen Filtern.")
+                    .font(.twMeta)
+                    .foregroundStyle(Color.twTextSecondary)
+                    .plainRow()
             } else if openTasks.isEmpty {
                 Text("Alles erledigt.")
                     .font(.twMeta)
                     .foregroundStyle(Color.twTextSecondary)
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    .plainRow()
             }
 
             Section {
-                ForEach(openTasks) { TaskRow(task: $0) }
+                ForEach(shownOpen) { TaskRow(task: $0) }
                     .onMove(perform: move)
             }
 
@@ -112,7 +120,7 @@ struct TodayView: View {
                         HStack {
                             Text("\(doneTasks.count) erledigt")
                             Spacer()
-                            Text(showDone ? "Ausblenden" : "Alle anzeigen")
+                            Text(showDone ? "Einklappen" : "Alle anzeigen")
                         }
                         .font(.twMeta)
                         .foregroundStyle(Color.twTextSecondary)
@@ -125,60 +133,58 @@ struct TodayView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .frame(maxWidth: TW.Size.listMaxWidth)
         .frame(maxWidth: .infinity)
     }
 
-    /// Rechte Spalte (Mac/iPad): Quest-Zeit heute und Woche gegen das Ziel, Deliverables.
-    private var stats: some View {
-        let week = questTime(since: Day.weekStart())
-        let goal = TimeInterval(weekGoal * 3600)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: TW.Space.s) {
-                StatTile(label: "Quest-Zeit heute", value: TWFormat.duration(questTime(since: today)))
-                HStack(spacing: TW.Space.s) {
-                    StatTile(label: "Diese Woche", value: TWFormat.duration(week),
-                             detail: "von \(weekGoal) h · \(TWFormat.percent(min(1, week / goal)))")
-                    ProgressRingTW(value: week / goal, color: .twAccent, size: TW.Size.ringMedium)
+    /// Tages-Zeitleiste wie bei Quest, scrollt beim Öffnen zur aktuellen Uhrzeit.
+    private var timeline: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                HStack(alignment: .top, spacing: 0) {
+                    HourLabels()
+                    DayTimeline(day: today, entries: todayEntries)
                 }
-                let deliverables = quests.flatMap(\.sortedDeliverables).filter { $0.progress < 1 }
-                if !deliverables.isEmpty {
-                    SectionHeader(title: "Deliverables")
-                        .padding(.top, TW.Space.s)
-                    ForEach(deliverables) { d in
-                        HStack(spacing: TW.Space.s) {
-                            ProgressRingTW(value: d.progress, color: d.quest?.color.color ?? .twAccent,
-                                           size: TW.Size.ringSmall)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(d.name).font(.subheadline.weight(.medium)).lineLimit(2)
-                                Text("\(d.doneCount) von \(d.totalCount)").font(.twMeta).monospacedDigit()
-                                    .foregroundStyle(Color.twTextSecondary)
-                            }
-                        }
-                    }
-                }
+                .padding(TW.Space.s)
             }
-            .padding(.top, TW.Space.m)
+            .onAppear {
+                let hour = Calendar.current.component(.hour, from: .now)
+                proxy.scrollTo(max(0, hour - 4), anchor: .top)
+            }
         }
+        .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+        .padding(.bottom, TW.Space.m)
     }
 
+    /// Verschiebt innerhalb der sichtbaren Aufgaben; ausgefilterte behalten ihren Platz dahinter.
     private func move(from source: IndexSet, to destination: Int) {
-        var tasks = openTasks
+        var tasks = shownOpen
         tasks.move(fromOffsets: source, toOffset: destination)
         for (index, task) in tasks.enumerated() { task.sortIndex = index }
     }
 }
 
-/// Kennzahl-Kachel (solide), z. B. im Rückblick und in der Heute-Spalte.
+private extension View {
+    /// Zeile ohne Trenner und Hintergrund (Kopfzeile, Eingabe, Hinweise in der Liste).
+    func plainRow() -> some View {
+        listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: TW.Space.xxs, leading: TW.Space.m,
+                                      bottom: TW.Space.xxs, trailing: TW.Space.m))
+    }
+}
+
+/// Kennzahl-Kachel (solide), z. B. im Rückblick und in der Quests-Übersicht.
 struct StatTile: View {
     let label: String
     let value: String
     var detail: String? = nil
+    var valueColor: Color = .twTextPrimary
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             Text(label).font(.twMeta).foregroundStyle(Color.twTextSecondary)
             Text(value).font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(valueColor)
             if let detail {
                 Text(detail).font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }

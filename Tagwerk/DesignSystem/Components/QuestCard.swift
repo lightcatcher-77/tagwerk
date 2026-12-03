@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Quest-Karte (5.5): Kopf mit Symbol-Kachel und Ring, darunter die Deliverables.
+/// Quest-Karte (5.5) im Aufbau von Quests Karten: Symbol-Kachel und Titel oben,
+/// groß die Zeit dieser Woche, klein die Gesamtzeit. Darunter (Tagwerk) die Deliverables.
 struct QuestCard: View {
     let quest: Quest
 
@@ -8,40 +9,48 @@ struct QuestCard: View {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
     }
 
-    private var meta: String {
-        let count = quest.deliverables?.count ?? 0
-        var text = count == 1 ? "1 Deliverable" : "\(count) Deliverables"
-        if let target = quest.targetDate { text += " · bis \(TWFormat.dayMonth(target))" }
-        return text
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            HStack(spacing: TW.Space.s) {
+            HStack(alignment: .top, spacing: TW.Space.s) {
                 QuestTile(quest: quest, size: TW.Size.questTile)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(quest.name).font(.twTask.weight(.semibold))
-                    Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    Text(quest.name).font(.twTask.weight(.semibold)).lineLimit(2)
+                    if let done = quest.completedAt {
+                        Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
+                            .font(.twMeta).foregroundStyle(Color.twSuccess)
+                    } else if let target = quest.targetDate {
+                        Text("bis \(TWFormat.dayMonth(target))").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(TWFormat.duration(quest.trackedTime(since: weekStart)))
+                        .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                    Text("DIESE WOCHE").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
                 }
                 Spacer()
-                ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringSmall)
+                Text("\(TWFormat.duration(quest.trackedTime(since: .distantPast))) insgesamt")
+                    .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }
             ForEach(quest.sortedDeliverables) { d in
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     HStack {
-                        Text(d.name).font(.subheadline)
+                        Text(d.name).font(.subheadline).lineLimit(1)
                         Spacer()
-                        Text(TWFormat.percent(d.progress)).font(.twMeta).monospacedDigit()
+                        Text("\(d.doneCount) von \(d.totalCount)").font(.twMeta).monospacedDigit()
                     }
                     .foregroundStyle(d.progress == 0 ? Color.twTextSecondary : Color.twTextPrimary)
                     ProgressBarTW(value: d.progress, color: quest.color.color)
                 }
             }
-            Text("\(TWFormat.duration(quest.trackedTime(since: weekStart))) erfasst diese Woche")
-                .font(.twMeta).foregroundStyle(Color.twTextSecondary)
         }
         .padding(TW.Space.m)
+        .frame(maxWidth: .infinity, minHeight: TW.Size.statTileMinHeight * 2, alignment: .topLeading)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+        .contentShape(RoundedRectangle.tw(TW.Radius.card))
         .accessibilityElement(children: .combine)
     }
 }

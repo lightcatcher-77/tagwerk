@@ -59,7 +59,7 @@ struct LogbookView: View {
             }
             #endif
             ToolbarItem(placement: .primaryAction) {
-                Button("Zeit nachtragen", systemImage: Icon.add) { showManual = true }
+                Button("Arbeit erfassen", systemImage: Icon.add) { showManual = true }
             }
         }
         .sheet(isPresented: $showManual) { ManualEntrySheet() }
@@ -139,13 +139,13 @@ struct ManualEntrySheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Zeit nachtragen")
+            .navigationTitle("Arbeit erfassen")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen", systemImage: Icon.close) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern", systemImage: Icon.done, action: save)
+                    Button("Arbeit erfassen", systemImage: Icon.done, action: save)
                         .disabled(!canSave)
                 }
             }

@@ -1,8 +1,9 @@
 #if os(iOS)
 import SwiftUI
 
-/// iPhone/iPad: Tab-Leiste mit Heute, Woche, Quests, Logbuch und separatem Plus (5.7).
+/// iPhone/iPad: Tab-Leiste mit Start, Plan, Quests, Logbuch und separatem Plus (5.7).
 /// Rückblick liegt im Logbuch, Fokus öffnet sich über die Timer-Pille oder den Fokus-Knopf.
+/// (Der Mac hat stattdessen Tabs oben wie Quest, mit Kalender und Fokus als eigenen Bereichen.)
 struct PhoneRootView: View {
     enum TabID: Hashable { case today, plan, quests, logbook, new }
 
@@ -12,17 +13,17 @@ struct PhoneRootView: View {
     private var tab: Binding<TabID> {
         Binding {
             switch app.section {
-            case .today: .today
+            case .today, .focus: .today
             case .plan: .plan
-            case .quests, .quest: .quests
-            case .logbook, .review: .logbook
+            case .quests: .quests
+            case .calendar, .review: .logbook
             }
         } set: { new in
             switch new {
             case .today: app.section = .today
             case .plan: app.section = .plan
             case .quests: app.section = .quests
-            case .logbook: app.section = .logbook
+            case .logbook: app.section = .calendar
             case .new: app.showQuickInput = true   // Plus öffnet die Schnelleingabe statt einer Suche.
             }
         }
@@ -31,13 +32,13 @@ struct PhoneRootView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: tab) {
-            Tab("Heute", systemImage: Icon.today, value: TabID.today) {
+            Tab("Start", systemImage: Icon.today, value: TabID.today) {
                 NavigationStack {
                     TodayView().toolbar { todayToolbar }
                 }
                 .safeAreaInset(edge: .bottom) { ControlLayer() }
             }
-            Tab("Woche", systemImage: Icon.week, value: TabID.plan) {
+            Tab("Plan", systemImage: Icon.week, value: TabID.plan) {
                 NavigationStack { PlanView() }
                     .safeAreaInset(edge: .bottom) { ControlLayer() }
             }

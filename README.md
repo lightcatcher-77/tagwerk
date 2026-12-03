@@ -2,19 +2,20 @@
 
 Persönliche Aufgaben- und Fokus-App für Mac, iPhone und iPad (SwiftUI, iOS 26 / macOS 26, Liquid Glass).
 
-## Stand: Prototyp 0.2 (Aufbau wie die Vorbild-App Quest)
+## Stand: Prototyp 0.3 (Screens und Abläufe eng an der Vorbild-App Quest)
 
-- **Heute:** gemeinsame, frei sortierbare Liste aus Quest-Aufgaben und sonstigen Aufgaben, liegengebliebene Aufgaben rutschen mit. Schnelleingabe mit `#Quest` (auch neue Quest direkt anlegen). Quest-Zeit heute und diese Woche gegen das Wochenziel. Erledigtes unten, Undo-Toast statt Rückfrage.
-- **Woche planen:** jede Aufgabe hat genau einen Tag oder steht unter „Irgendwann“ (Backlog). Mac/iPad: eine Spalte pro Tag mit Ziehen & Ablegen, iPhone: Liste nach Tagen.
-- **Fokus:** öffnen startet keinen Timer. Es läuft immer nur ein Timer; ein zweiter Start pausiert den ersten. Pausieren bucht die Zeit ins Logbuch. „Abschließen“ springt zur nächsten Aufgabe. Pomodoro ist optional (Einstellungen).
-- **Quests:** Quest → Deliverable → Aufgabe, Aktiv/Abgeschlossen, Quest abschließen.
-- **Logbuch:** alle Zeiten nach Tag, „Zeit nachtragen“.
-- **Rückblick:** Stunden gegen das Wochenziel, Stunden pro Tag und pro Quest, Deliverables, drei Reflexionsfragen pro Woche.
-- **Einstellungen:** Wochenziel, Pomodoro (Mac: Tagwerk › Einstellungen…, iPhone: Zahnrad unter „Heute“).
-- **Mac-Kürzel** auf der Aufgabe unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen, W nächste Woche. ⌘N neu, ⇧⌘F Fokus. Laufender Timer auch in der Menüleiste.
+- **Navigation (Mac):** Tabs oben wie in Quest: Start · Plan · Kalender · Fokus · Quests · Rückblick. iPhone: Tab-Leiste Start, Plan, Quests, Logbuch, Plus.
+- **Start:** Datum als Überschrift, rechts oben Zeit heute und Wochenbalken. Links eine gemeinsame, frei sortierbare Liste aus Quest- und sonstigen Aufgaben mit Eingabefeld oben (Oben/Unten, `#Quest`), Quest-Filter und Auge für „Sonstiges“, Play/Pause direkt an der Karte, Erledigtes als Stapel. Rechts die Tages-Zeitleiste mit erfasster Zeit und Jetzt-Linie.
+- **Plan:** eine Spalte pro Wochentag mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, dazu die Spalte „Irgendwann“ (Backlog). Filter und Auge wie auf Start.
+- **Kalender:** Wochenraster mit Stundenachse und erfassten Zeitblöcken, Tagessummen, Wochensumme gegen das Ziel, „Arbeit erfassen“.
+- **Fokus:** Zurück-Pfeil, „FOKUS · QUEST“, großer Timer, Status „LÄUFT / PAUSIERT“, Knöpfe „Pausieren/Fortsetzen“ und „Abschließen“ (springt zur nächsten Aufgabe). Pomodoro optional.
+- **Quests:** Kennzahlen, Aktiv · n / Abgeschlossen · n, Karten-Raster mit Wochenzeit, Gesamtzeit und Deliverables, „+ Neue Quest“-Karte. Detailseite mit Deliverables, Quest bearbeiten/abschließen.
+- **Rückblick:** Quest-Stunden gegen das Wochenziel, Tagesdurchschnitt, Anteil Quest-Arbeit, Stunden pro Tag und nach Quest, letzte Wochen, Deliverables, drei Reflexionsfragen.
+- **Einstellungen:** Wochenziel, Pomodoro (Mac: Tagwerk › Einstellungen…, iPhone: Zahnrad unter „Start“).
+- **Mac-Kürzel** wie in Quest (nur wenn kein Textfeld aktiv ist, Esc löst den Fokus): H P C F Q R wechseln die Ansicht, N neue Aufgabe, V Sonstiges ein/aus. Auf der Aufgabe unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen, W nächste Woche, ⌘⌫ löschen. Laufender Timer auch in der Menüleiste.
 - Daten lokal per SwiftData (kein Apple-Developer-Account nötig). Die Modelle sind so gebaut, dass iCloud-Sync später eingeschaltet werden kann. Beim ersten Start werden Beispiel-Daten angelegt.
 
-Noch nicht enthalten: Kalender mit Zeitblöcken, ⌘K-Befehlspalette, Live Activity / Dynamic Island, iCloud-Sync.
+Noch nicht enthalten: wiederkehrende Aufgaben, ⌘K-Befehlsleiste, Kürzel-Übersicht (?), Zeitblöcke planen, Live Activity / Dynamic Island, iCloud-Sync.
 
 ## Starten
 
