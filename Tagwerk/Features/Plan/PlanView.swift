@@ -1,12 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// Woche planen (6.2), aufgebaut wie Quests Plan: jede Aufgabe steht an genau einem Tag
-/// oder unter „Irgendwann“. Mac/iPad: eine Spalte pro Tag mit Ziehen & Ablegen,
+/// Woche planen (6.2), aufgebaut wie Quests Plan: eine Spalte pro Wochentag mit eigenem
+/// Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
+/// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum.
 /// iPhone: Liste mit einem Abschnitt pro Tag.
 struct PlanView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
+    @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var weekStart = Day.weekStart()
     @State private var newTaskDay: Date?
@@ -20,57 +22,47 @@ struct PlanView: View {
         #endif
     }
 
-    private var backlog: [TaskItem] { allTasks.filter { $0.day == nil && !$0.isDone } }
+    private var backlog: [TaskItem] { allTasks.filter { $0.day == nil && !$0.isDone && app.shows($0) } }
 
-    /// Vergangene Tage zeigen nur Erledigtes, heute und später nur Offenes (wie Quest).
+    /// Wie bei Quest: offene Aufgaben stehen an ihrem Tag, Erledigtes an dem Tag, an dem es
+    /// erledigt wurde. Vergangene Tage zeigen nur Erledigtes (Offenes rutscht auf Start nach heute).
     private func tasks(on day: Date) -> [TaskItem] {
         let isPast = day < Day.today
-        return allTasks.filter { task in
-            if isPast {
-                return task.isDone && Calendar.current.isDate(task.doneAt ?? .distantPast, inSameDayAs: day)
-            }
-            return !task.isDone && task.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
+        let shown = allTasks.filter { app.shows($0) }
+        let open: [TaskItem] = isPast ? [] : shown.filter { task in
+            !task.isDone && task.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
         }
-    }
-
-    private func planned(_ tasks: [TaskItem]) -> String {
-        TWFormat.duration(tasks.reduce(0) { $0 + TimeInterval($1.estimatedMinutes * 60) })
+        let done = shown.filter { $0.isDone && Calendar.current.isDate($0.doneAt ?? .distantPast, inSameDayAs: day) }
+        return open + done
     }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
+            PageHeader(title: "Woche planen") {
+                TaskFilterButtons()
+                if usesBoard {
+                    Text(weekStart.formatted(.dateTime.month(.wide).year()))
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                }
+                WeekSwitcher(weekStart: $weekStart)
+            }
+            .padding(.horizontal, TW.Space.l)
             if usesBoard { board } else { list }
         }
         .background(Color.twBackground)
         .navigationTitle("Woche planen")
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Vorige Woche", systemImage: "chevron.left") { shiftWeek(-1) }
-                Button("KW \(Day.weekNumber(weekStart))") { weekStart = Day.weekStart() }
-                Button("Nächste Woche", systemImage: "chevron.right") { shiftWeek(1) }
-            }
-        }
         .sheet(isPresented: $showNewTask) { TaskEditSheet(day: newTaskDay) }
-    }
-
-    private func shiftWeek(_ delta: Int) {
-        weekStart = Day.adding(7 * delta, to: weekStart)
-    }
-
-    private func addTask(on day: Date?) {
-        newTaskDay = day
-        showNewTask = true
     }
 
     // MARK: iPhone
 
     private var list: some View {
         List {
-            section(title: "Irgendwann", day: nil, tasks: backlog)
             ForEach(Day.days(ofWeek: weekStart), id: \.self) { day in
                 section(title: day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)),
                         day: day, tasks: tasks(on: day))
             }
+            section(title: "Irgendwann", day: nil, tasks: backlog)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -88,9 +80,12 @@ struct PlanView: View {
                 .opacity(isPast ? TW.Size.pastDayOpacity : 1)
         } header: {
             HStack(alignment: .firstTextBaseline) {
-                SectionHeader(title: title, trailing: tasks.isEmpty ? nil : planned(tasks))
+                SectionHeader(title: title)
                 if !isPast {
-                    Button { addTask(on: day) } label: {
+                    Button {
+                        newTaskDay = day
+                        showNewTask = true
+                    } label: {
                         Image(systemName: Icon.add)
                             .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                     }
@@ -106,56 +101,47 @@ struct PlanView: View {
     // MARK: Mac / iPad
 
     private var board: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: TW.Space.s) {
-                DayColumn(title: "Irgendwann", day: nil, tasks: backlog, onAdd: { addTask(on: nil) })
-                ForEach(Day.days(ofWeek: weekStart), id: \.self) { day in
-                    DayColumn(title: day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)),
-                              day: day, tasks: tasks(on: day), onAdd: { addTask(on: day) })
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: TW.Space.s) {
+                    ForEach(Day.days(ofWeek: weekStart), id: \.self) { day in
+                        DayColumn(day: day, tasks: tasks(on: day)).id(day)
+                    }
+                    DayColumn(day: nil, tasks: backlog)
                 }
+                .padding(.horizontal, TW.Space.l)
+                .padding(.bottom, TW.Space.l)
             }
-            .padding(TW.Space.l)
+            // Heute in den Blick holen, wie Quest beim Öffnen des Plans.
+            .onAppear { proxy.scrollTo(Day.today, anchor: .center) }
         }
     }
 }
 
-/// Eine Tagesspalte im Wochen-Board. Aufgaben lassen sich zwischen Spalten ziehen.
+/// Eine Tagesspalte im Wochen-Board wie bei Quest: Kopf „Mi 2“ (heute mit Akzent-Linie),
+/// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen.
 struct DayColumn: View {
-    let title: String
     let day: Date?
     let tasks: [TaskItem]
-    var onAdd: () -> Void
     @Environment(\.modelContext) private var context
     @State private var isTargeted = false
 
     private var isToday: Bool { day.map { Calendar.current.isDateInToday($0) } ?? false }
     private var isPast: Bool { day.map { $0 < Day.today } ?? false }
-    private var plannedMinutes: Int { tasks.reduce(0) { $0 + $1.estimatedMinutes } }
+    private var plannedMinutes: Int { tasks.filter { !$0.isDone }.reduce(0) { $0 + $1.estimatedMinutes } }
     /// Tageskapazität (Design-System 6.2): 6 h.
     private let capacityMinutes = 6 * 60
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.twSection)
-                    .foregroundStyle(isToday ? Color.twAccent : Color.twTextPrimary)
-                Spacer()
-                if plannedMinutes > 0 {
-                    Text(TWFormat.duration(TimeInterval(plannedMinutes * 60)))
-                        .font(.twMeta).monospacedDigit()
-                        .foregroundStyle(plannedMinutes > capacityMinutes ? Color.twWarning : Color.twTextSecondary)
-                }
-                if !isPast {
-                    Button(action: onAdd) { Image(systemName: Icon.add) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.twAccent)
-                        .accessibilityLabel("Aufgabe für \(title) hinzufügen")
-                }
+            header
+            if !isPast {
+                QuickInputBar(day: day, inline: true)
             }
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
                     ForEach(tasks) { task in
-                        BoardCard(task: task)
+                        TaskRow(task: task)
                             .draggable(task.uid.uuidString)
                     }
                 }
@@ -165,7 +151,7 @@ struct DayColumn: View {
         .padding(TW.Space.s)
         .frame(width: TW.Size.boardColumn)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.twSurface2.opacity(isToday ? 0.6 : 0.3),
+        .background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.twSurface2.opacity(0.3),
                     in: RoundedRectangle.tw(TW.Radius.card))
         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
         .dropDestination(for: String.self) { items, _ in
@@ -175,49 +161,37 @@ struct DayColumn: View {
         } isTargeted: { isTargeted = $0 }
     }
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: TW.Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
+                if let day {
+                    Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                        .font(.twSection)
+                        .foregroundStyle(isToday ? Color.twTextPrimary : Color.twTextSecondary)
+                    Text(day.formatted(.dateTime.day()))
+                        .font(.twSection)
+                        .foregroundStyle(isToday ? Color.twAccent : Color.twTextSecondary)
+                } else {
+                    Text("Irgendwann").font(.twSection).foregroundStyle(Color.twTextSecondary)
+                }
+                Spacer()
+                if plannedMinutes > 0 {
+                    Text(TWFormat.duration(TimeInterval(plannedMinutes * 60)))
+                        .font(.twMeta).monospacedDigit()
+                        .foregroundStyle(plannedMinutes > capacityMinutes ? Color.twWarning : Color.twTextSecondary)
+                }
+            }
+            Rectangle()
+                .fill(isToday ? Color.twAccent : Color.twHairline)
+                .frame(height: isToday ? 2 : 1)
+        }
+    }
+
     private func moveTask(_ raw: String) {
         guard let uid = UUID(uuidString: raw) else { return }
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
         guard let task = try? context.fetch(descriptor).first else { return }
         task.day = day
         task.sortIndex = Int(Date.now.timeIntervalSince1970)
-    }
-}
-
-/// Kompakte Karte im Wochen-Board: Farbpunkt, Titel, Kontextmenü, Tippen öffnet Details.
-struct BoardCard: View {
-    let task: TaskItem
-    @Environment(TimerStore.self) private var timer
-    @Environment(AppState.self) private var app
-    @State private var editing = false
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
-            Circle()
-                .fill(task.quest?.color.color ?? Color.twTextSecondary)
-                .frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-            Text(task.title)
-                .font(.subheadline.weight(.medium))
-                .strikethrough(task.isDone, color: .twTextSecondary)
-                .foregroundStyle(task.isDone ? Color.twTextSecondary : Color.twTextPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if timer.isCurrent(task) { LiveDot(color: timer.tint, pulsing: timer.isRunning) }
-        }
-        .padding(.horizontal, TW.Space.s)
-        .padding(.vertical, TW.Space.xs)
-        .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.s))
-        .overlay {
-            if timer.isCurrent(task) {
-                RoundedRectangle.tw(TW.Radius.s).strokeBorder(Color.twAccent, lineWidth: 1.5)
-            }
-        }
-        .contentShape(RoundedRectangle.tw(TW.Radius.s))
-        .onTapGesture { editing = true }
-        .contextMenu { TaskMenu(task: task) }
-        .onHover { inside in
-            if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
-        }
-        .accessibilityElement(children: .combine)
-        .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
     }
 }

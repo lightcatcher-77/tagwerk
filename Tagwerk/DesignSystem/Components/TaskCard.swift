@@ -5,6 +5,9 @@ struct TaskCard: View {
     let task: TaskItem
     var isActive = false
     var onToggleDone: () -> Void = {}
+    /// Play/Pause direkt an der Karte wie bei Quest; nil = kein Knopf.
+    var onToggleTimer: (() -> Void)? = nil
+    var isRunning = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -50,7 +53,7 @@ struct TaskCard: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.dot))
             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
-        if task.quest != nil || !meta.isEmpty || isActive {
+        if task.quest != nil || !meta.isEmpty || isActive || (onToggleTimer != nil && !task.isDone) {
             layout {
                 if let quest = task.quest {
                     QuestChip(name: quest.name, color: quest.color)
@@ -59,6 +62,17 @@ struct TaskCard: View {
                     Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
                 }
                 if isActive { LiveTimeCapsule() }
+                if let onToggleTimer, !task.isDone {
+                    Button(action: onToggleTimer) {
+                        Image(systemName: isActive && isRunning ? Icon.pause : Icon.play)
+                            .font(.twCaption)
+                            .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
+                            .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isActive && isRunning ? "Pausieren" : "Timer starten")
+                }
             }
         }
     }

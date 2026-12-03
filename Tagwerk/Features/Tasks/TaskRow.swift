@@ -1,7 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Aufgabenkarte als Listenzeile mit Gesten, Kontextmenü und Detail-Sheet (5.3, 5.14).
+/// Aufgabenkarte mit Gesten, Kontextmenü und Detail-Sheet (5.3, 5.14).
+/// Als Listenzeile (Start, Quest-Detail) und als Karte im Wochen-Board.
 struct TaskRow: View {
     let task: TaskItem
     @Environment(TimerStore.self) private var timer
@@ -10,9 +11,10 @@ struct TaskRow: View {
     @State private var editing = false
 
     var body: some View {
-        TaskCard(task: task, isActive: timer.isCurrent(task)) {
-            TaskActions.toggleDone(task, timer: timer, toasts: toasts)
-        }
+        TaskCard(task: task, isActive: timer.isCurrent(task),
+                 onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
+                 onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : timer.start(task) },
+                 isRunning: timer.isRunning)
         .onTapGesture { editing = true }
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }

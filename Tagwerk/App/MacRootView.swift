@@ -2,107 +2,68 @@
 import SwiftUI
 import SwiftData
 
-/// Mac: Seitenleiste wie Quest (Heute, Woche planen, Fokus, Logbuch, Rückblick, Quests),
-/// Timer-Pille in der Toolbar und Einzeltasten-Kürzel auf der Aufgabe unter dem Mauszeiger.
+/// Mac: Tabs oben wie bei Quest (Start · Plan · Kalender · Fokus · Quests · Rückblick),
+/// Timer-Pille in der Toolbar und Einzeltasten-Kürzel wie bei Quest.
+/// Im Fokus verschwindet die Leiste, Zurück (Esc) führt zu Start.
 struct MacRootView: View {
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
-    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
-    private var quests: [Quest]
-    @Query private var tasks: [TaskItem]
+    @Environment(\.modelContext) private var context
     @State private var showNew = false
     @FocusState private var detailFocused: Bool
 
-    private var openTodayCount: Int {
-        tasks.filter { task in
-            guard !task.isDone, let day = task.day else { return false }
-            return day <= Day.today
-        }.count
-    }
-
-    /// Seitenleiste bindet an den gemeinsamen Bereich.
-    private var selection: Binding<AppState.Section?> {
-        Binding { app.section } set: { if let new = $0 { app.section = new } }
-    }
-
     var body: some View {
         @Bindable var app = app
-        NavigationSplitView {
-            List(selection: selection) {
-                Label("Heute", systemImage: Icon.today)
-                    .badge(openTodayCount)
-                    .tag(AppState.Section.today)
-                Label("Woche planen", systemImage: Icon.week)
-                    .tag(AppState.Section.plan)
-                Button { app.showFocus = true } label: {
-                    Label("Fokus", systemImage: Icon.focus)
-                }
-                .buttonStyle(.plain)
-                Label("Logbuch", systemImage: Icon.logbook)
-                    .tag(AppState.Section.logbook)
-                Label("Rückblick", systemImage: Icon.review)
-                    .tag(AppState.Section.review)
-                Label("Alle Quests", systemImage: Icon.quests)
-                    .tag(AppState.Section.quests)
-                Section("Quests") {
-                    ForEach(quests) { quest in
-                        HStack(spacing: TW.Space.xs) {
-                            Circle().fill(quest.color.color)
-                                .frame(width: TW.Size.sidebarDot, height: TW.Size.sidebarDot)
-                            Text(quest.name).lineLimit(1)
-                            Spacer()
-                            Text(TWFormat.percent(quest.progress))
-                                .font(.twCaption).monospacedDigit()
-                                .foregroundStyle(Color.twTextSecondary)
-                        }
-                        .tag(AppState.Section.quest(quest))
+        NavigationStack { detail }
+            // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
+            .id(app.section)
+            .safeAreaInset(edge: .bottom) { ControlLayer(showPill: false) }
+            .focusable()
+            .focused($detailFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down, action: handleKey)
+            .toolbar(removing: .title)
+            .toolbar(app.section == .focus ? .hidden : .visible, for: .windowToolbar)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Picker("Bereich", selection: $app.section) {
+                        Text("Start").tag(AppState.Section.today)
+                        Text("Plan").tag(AppState.Section.plan)
+                        Text("Kalender").tag(AppState.Section.calendar)
+                        Text("Fokus").tag(AppState.Section.focus)
+                        Text("Quests").tag(AppState.Section.quests)
+                        Text("Rückblick").tag(AppState.Section.review)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                if timer.isActive {
+                    ToolbarItem(placement: .principal) {
+                        TimerPill(compact: true) { app.section = .focus }
+                            .frame(width: TW.Size.pillMacWidth)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Neue Aufgabe", systemImage: Icon.add) { showNew = true }
+                        .keyboardShortcut("n", modifiers: .command)
                 }
             }
-            .navigationSplitViewColumnWidth(TW.Size.sidebarWidth)
-        } detail: {
-            NavigationStack { detail }
-                .safeAreaInset(edge: .bottom) { ControlLayer(showPill: false) }
-                .focusable()
-                .focused($detailFocused)
-                .focusEffectDisabled()
-                .onKeyPress(phases: .down, action: handleKey)
-        }
-        .toolbar {
-            if timer.isActive {
-                ToolbarItem(placement: .principal) {
-                    TimerPill(compact: true) { app.showFocus = true }
-                        .frame(width: TW.Size.pillMacWidth)
-                }
-                .sharedBackgroundVisibility(.hidden)
+            .onAppear { detailFocused = true }
+            .onChange(of: app.section) { detailFocused = true }
+            .onChange(of: app.showFocus) { _, show in
+                // Timer-Pille und Menüleiste öffnen den Fokus als Bereich im Fenster.
+                guard show else { return }
+                app.showFocus = false
+                app.section = .focus
             }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Fokus", systemImage: Icon.focus) { app.showFocus = true }
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
-                Button("Neu", systemImage: Icon.add) { showNew = true }
-                    .keyboardShortcut("n", modifiers: .command)
+            .onChange(of: app.showQuickInput) { _, show in
+                guard show else { return }
+                app.showQuickInput = false
+                showNew = true
             }
-        }
-        .onAppear { detailFocused = true }
-        .onChange(of: app.showQuickInput) { _, show in
-            // Auf dem Mac steht die Schnelleingabe fest unter „Heute“; sonst das Formular.
-            guard show else { return }
-            app.showQuickInput = false
-            if app.section != .today { showNew = true }
-        }
-        .onChange(of: quests.count) {
-            // Gelöschte oder abgeschlossene Quest nicht weiter anzeigen.
-            if case .quest(let q) = app.section,
-               !quests.contains(where: { $0.persistentModelID == q.persistentModelID }) {
-                app.section = .quests
-            }
-        }
-        .sheet(isPresented: $showNew) { TaskEditSheet(day: app.section == .plan ? nil : .now) }
-        .sheet(isPresented: $app.showFocus) {
-            FocusView(platform: .mac)
-                .frame(minWidth: TW.Size.focusWindowWidth, minHeight: TW.Size.focusWindowHeight)
-        }
+            .sheet(isPresented: $showNew) { TaskEditSheet(day: app.section == .plan ? nil : .now) }
     }
 
     @ViewBuilder private var detail: some View {
@@ -111,21 +72,47 @@ struct MacRootView: View {
             TodayView()
         case .plan:
             PlanView()
-        case .logbook:
-            LogbookView().frame(maxWidth: TW.Size.listMaxWidth)
-        case .review:
-            ReviewView()
+        case .calendar:
+            CalendarView()
+        case .focus:
+            FocusView(platform: .mac) { app.section = .today }
         case .quests:
             QuestsView()
-        case .quest(let quest):
-            QuestDetailView(quest: quest).frame(maxWidth: TW.Size.listMaxWidth)
+        case .review:
+            ReviewView()
         }
     }
 
-    /// Kürzel wie in Quest: Leertaste Timer, X erledigt, T heute, D morgen, W nächste Woche.
-    /// Sie wirken nur, wenn kein Textfeld den Fokus hat (sonst erreicht der Tastendruck die Liste nicht).
+    /// Kürzel wie in Quest. Sie wirken nur, wenn kein Textfeld den Fokus hat (Esc löst ihn).
+    /// Ansichten: H Start, P Plan, C Kalender, F Fokus, Q Quests, R Rückblick; N neue Aufgabe,
+    /// V Sonstiges ein/aus. Unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen,
+    /// W nächste Woche, ⌘⌫ löschen. Im Fokus: Leertaste startet/pausiert.
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
-        guard press.modifiers.isEmpty, let task = app.hoveredTask, !task.isDeleted else { return .ignored }
+        let hovered = app.hoveredTask.flatMap { $0.isDeleted ? nil : $0 }
+        if press.modifiers == .command, press.key == .delete, let task = hovered {
+            TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+            return .handled
+        }
+        guard press.modifiers.isEmpty else { return .ignored }
+        switch press.characters {
+        case "h": app.section = .today
+        case "p": app.section = .plan
+        case "c": app.section = .calendar
+        case "f": app.section = .focus
+        case "q": app.section = .quests
+        case "r": app.section = .review
+        case "n": showNew = true
+        case "v": app.hideOther.toggle()
+        case " " where app.section == .focus:
+            timer.togglePause()
+        default:
+            guard let task = hovered else { return .ignored }
+            return handleTaskKey(press, task)
+        }
+        return .handled
+    }
+
+    private func handleTaskKey(_ press: KeyPress, _ task: TaskItem) -> KeyPress.Result {
         switch press.characters {
         case " ":
             timer.isCurrent(task) ? timer.togglePause() : timer.start(task)
@@ -147,12 +134,29 @@ struct MacRootView: View {
 /// Menüleisten-Symbol mit Restzeit (5.19).
 struct MenuBarLabel: View {
     @Environment(TimerStore.self) private var timer
+    @State private var now = Date.now
+
     var body: some View {
-        if timer.isActive {
-            // TEST: vorübergehend nur ein Symbol, um die Ursache des Hängers einzugrenzen.
-            Image(systemName: Icon.menuBar)
-        } else {
-            Image(systemName: Icon.focus)
+        // Kein zeitabhängiger Inhalt (TimerText, TimelineView) im Menüleisten-Label:
+        // Damit bleibt AppKit in einer Layout-Schleife hängen und die App friert ein.
+        // Stattdessen statischer Text, der einmal pro Sekunde neu berechnet wird.
+        Group {
+            if timer.isActive {
+                HStack(spacing: TW.Space.xxs) {
+                    Image(systemName: Icon.menuBar)
+                    Text(TWFormat.countdown(timer.usesPomodoro ? timer.remaining(at: now)
+                                                               : timer.elapsedToday(at: now)))
+                        .monospacedDigit()
+                }
+            } else {
+                Image(systemName: Icon.focus)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                now = .now
+            }
         }
     }
 }

@@ -27,4 +27,13 @@ enum Icon {
     static let nextWeek = "calendar.badge.clock"
     static let reopen = "arrow.counterclockwise"
     static let completeQuest = "trophy"
+    static let calendar = "calendar.day.timeline.left"
+    static let back = "chevron.left"
+    static let filter = "line.3.horizontal.decrease"
+    static let filterActive = "line.3.horizontal.decrease.circle.fill"
+    static let visible = "eye"
+    static let hidden = "eye.slash"
+    static let insertTop = "arrow.up.to.line"
+    static let insertBottom = "arrow.down.to.line"
+    static let edit = "pencil"
 }

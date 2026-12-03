@@ -1,0 +1,60 @@
+import SwiftUI
+import SwiftData
+
+/// Trichter (Quest-Filter) und Auge („Sonstiges“ ein-/ausblenden) wie auf Quests Start und Plan.
+/// Der Zustand liegt in AppState und gilt für beide Ansichten.
+struct TaskFilterButtons: View {
+    @Environment(AppState.self) private var app
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var quests: [Quest]
+
+    private var activeQuest: Quest? {
+        quests.first { $0.persistentModelID == app.questFilter }
+    }
+
+    var body: some View {
+        HStack(spacing: TW.Space.xs) {
+            Menu {
+                Button("Alle Quests") { app.questFilter = nil }
+                Divider()
+                ForEach(quests) { q in
+                    Button {
+                        app.questFilter = q.persistentModelID
+                    } label: {
+                        Label { Text(q.name) } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(q.color.color)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: app.isFiltering ? Icon.filterActive : Icon.filter)
+                    .foregroundStyle(app.isFiltering ? Color.twAccent : Color.twTextSecondary)
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(activeQuest.map { "Filter: \($0.name)" } ?? "Nach Quest filtern")
+            .accessibilityLabel("Nach Quest filtern")
+
+            if let activeQuest {
+                Button { app.questFilter = nil } label: {
+                    HStack(spacing: TW.Space.xxs) {
+                        QuestChip(name: activeQuest.name, color: activeQuest.color)
+                        Image(systemName: Icon.close).font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Filter zurücksetzen")
+            }
+
+            Button {
+                app.hideOther.toggle()
+            } label: {
+                Image(systemName: app.hideOther ? Icon.hidden : Icon.visible)
+                    .foregroundStyle(app.hideOther ? Color.twAccent : Color.twTextSecondary)
+            }
+            .buttonStyle(.plain)
+            .help(app.hideOther ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
+            .accessibilityLabel(app.hideOther ? "Sonstige Aufgaben einblenden" : "Sonstige Aufgaben ausblenden")
+        }
+    }
+}

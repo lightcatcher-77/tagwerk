@@ -3,9 +3,12 @@ import SwiftData
 
 /// Schnelleingabe (5.15) wie bei Quest: Titel tippen, mit „#“ eine Quest wählen,
 /// Enter legt die Aufgabe an und das Feld bleibt für die nächste offen.
+/// `inline`: Feld mit gestricheltem Rand direkt in der Liste (Start, Plan-Spalten) und
+/// Umschalter „Oben / Unten“ wie bei Quest; sonst schwebende Glas-Leiste (iPhone).
 struct QuickInputBar: View {
     /// Tag für neue Aufgaben; nil = „Irgendwann“.
     var day: Date? = Day.today
+    var inline = false
     var onClose: () -> Void = {}
 
     @Environment(\.modelContext) private var context
@@ -13,6 +16,7 @@ struct QuickInputBar: View {
     private var quests: [Quest]
     @State private var text = ""
     @State private var quest: Quest?
+    @State private var insertAtTop = true
     @FocusState private var focused: Bool
 
     /// Text nach dem letzten „#“, solange eine Quest gesucht wird.
@@ -28,52 +32,113 @@ struct QuickInputBar: View {
         let base = questQuery != nil ? String(text[..<(text.range(of: "#", options: .backwards)?.lowerBound ?? text.endIndex)]) : text
         return base.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    private var placeholder: String {
+        if inline { return day == nil ? "Irgendwann …" : "Aufgabe hinzufügen …" }
+        return day == nil ? "Irgendwann … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)"
+    }
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
-            if questQuery != nil {
+            if questQuery != nil && !inline {
                 suggestionList
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            HStack(spacing: TW.Space.xs) {
-                if let quest {
-                    Button { self.quest = nil } label: {
-                        QuestChip(name: quest.name, color: quest.color)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Entfernt die Quest")
-                }
-                TextField(day == nil ? "Irgendwann … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)", text: $text)
-                    .font(.twTask)
-                    .textFieldStyle(.plain)
-                    .focused($focused)
-                    .onSubmit(submit)
-                    .submitLabel(.done)
-                Button(action: submit) {
-                    Image(systemName: Icon.send)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.twOnAccent)
-                        .frame(width: TW.Size.sendButton, height: TW.Size.sendButton)
-                }
-                .buttonStyle(.plain)
-                .twGlass(in: Circle(), tint: .twAccent, interactive: true)
-                .disabled(title.isEmpty)
-                .accessibilityLabel("Anlegen")
-                Button(action: onClose) {
-                    Image(systemName: Icon.close)
-                        .font(.footnote.weight(.semibold))
-                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.twTextSecondary)
-                .accessibilityLabel("Schließen")
+            if inline { inlineField } else { floatingField }
+            if questQuery != nil && inline {
+                suggestionList
+                    .transition(.opacity)
             }
-            .padding(.leading, TW.Space.m)
-            .frame(minHeight: TW.Size.quickInputHeight)
-            .twGlass()
         }
         .animation(TW.Motion.standard, value: questQuery != nil)
-        .onAppear { focused = true }
+        .onAppear { if !inline { focused = true } }
+    }
+
+    private var textField: some View {
+        TextField(placeholder, text: $text)
+            .font(.twTask)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit(submit)
+            .submitLabel(.done)
+            #if os(macOS)
+            .onExitCommand { focused = false }   // Esc löst den Fokus, damit Einzeltasten wieder wirken
+            #endif
+    }
+
+    @ViewBuilder private var questChip: some View {
+        if let quest {
+            Button { self.quest = nil } label: {
+                QuestChip(name: quest.name, color: quest.color)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Entfernt die Quest")
+        }
+    }
+
+    private var floatingField: some View {
+        HStack(spacing: TW.Space.xs) {
+            questChip
+            textField
+            Button(action: submit) {
+                Image(systemName: Icon.send)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.twOnAccent)
+                    .frame(width: TW.Size.sendButton, height: TW.Size.sendButton)
+            }
+            .buttonStyle(.plain)
+            .twGlass(in: Circle(), tint: .twAccent, interactive: true)
+            .disabled(title.isEmpty)
+            .accessibilityLabel("Anlegen")
+            Button(action: onClose) {
+                Image(systemName: Icon.close)
+                    .font(.footnote.weight(.semibold))
+                    .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.twTextSecondary)
+            .accessibilityLabel("Schließen")
+        }
+        .padding(.leading, TW.Space.m)
+        .frame(minHeight: TW.Size.quickInputHeight)
+        .twGlass()
+    }
+
+    private var inlineField: some View {
+        HStack(spacing: TW.Space.xs) {
+            questChip
+            textField
+            HStack(spacing: 0) {
+                insertButton(top: true)
+                insertButton(top: false)
+            }
+            .background(Color.twSurface2.opacity(0.5), in: RoundedRectangle.tw(TW.Radius.xs))
+        }
+        .padding(.leading, TW.Space.s)
+        .padding(.trailing, TW.Space.xxs)
+        .frame(minHeight: TW.Size.inputHeight)
+        .overlay {
+            RoundedRectangle.tw(TW.Radius.s)
+                .strokeBorder(focused ? Color.twAccent : Color.twHairline,
+                              style: StrokeStyle(lineWidth: 1, dash: focused ? [] : TW.Size.inputDash))
+        }
+        .contentShape(RoundedRectangle.tw(TW.Radius.s))
+        .onTapGesture { focused = true }
+    }
+
+    /// Umschalter wie Quests „Oben / Unten“: legt fest, wo Enter die neue Aufgabe einfügt.
+    private func insertButton(top: Bool) -> some View {
+        let selected = insertAtTop == top
+        return Button { insertAtTop = top } label: {
+            Image(systemName: top ? Icon.insertTop : Icon.insertBottom)
+                .font(.twCaption)
+                .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
+                .background(selected ? Color.twSurface2 : Color.clear, in: RoundedRectangle.tw(TW.Radius.xs))
+                .foregroundStyle(selected ? Color.twTextPrimary : Color.twTextSecondary)
+        }
+        .buttonStyle(.plain)
+        .help(top ? "Oben einfügen" : "Unten einfügen")
+        .accessibilityLabel(top ? "Oben einfügen" : "Unten einfügen")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var suggestionList: some View {
@@ -126,10 +191,16 @@ struct QuickInputBar: View {
 
     private func submit() {
         guard !title.isEmpty else {
-            if text.isEmpty { onClose() }
+            if text.isEmpty && !inline { onClose() }
             return
         }
-        context.insert(TaskItem(title: title, day: day, quest: quest))
+        let item = TaskItem(title: title, day: day, quest: quest)
+        if inline && insertAtTop {
+            var first = FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortIndex)])
+            first.fetchLimit = 1
+            item.sortIndex = ((try? context.fetch(first))?.first?.sortIndex ?? 0) - 1
+        }
+        context.insert(item)
         text = ""
         focused = true
     }

@@ -12,6 +12,7 @@ struct QuestDetailView: View {
     @State private var showNewDeliverable = false
     @State private var newDeliverableName = ""
     @State private var confirmDelete = false
+    @State private var showEdit = false
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -61,6 +62,7 @@ struct QuestDetailView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
                     Button("Aufgabe hinzufügen", systemImage: Icon.add) {
                         newTaskDeliverable = nil
                         showNewTask = true
@@ -83,6 +85,7 @@ struct QuestDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showEdit) { NewQuestSheet(quest: quest) }
         .sheet(isPresented: $showNewTask) {
             TaskEditSheet(quest: quest, deliverable: newTaskDeliverable)
         }

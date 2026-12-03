@@ -17,8 +17,6 @@ enum TW {
         static let rowGap: CGFloat = 5
         /// Abstand zwischen Elementen im Fokus
         static let focusStack: CGFloat = 20
-        /// Abstand der Fokus-Steuerknöpfe
-        static let focusControls: CGFloat = 18
     }
     enum Radius {
         static let xs:    CGFloat = 6
@@ -46,34 +44,26 @@ enum TW {
         static let pillButtonMac:  CGFloat = 28
         static let toastHeight:    CGFloat = 50
         static let toastButton:    CGFloat = 36
-        static let focusSecondary: CGFloat = 60
-        static let focusPrimary:   CGFloat = 84
         static let focusHeader:    CGFloat = 44
         static let focusRingPhone: CGFloat = 290
         static let focusRingMac:   CGFloat = 340
-        static let focusWindowWidth:  CGFloat = 560
-        static let focusWindowHeight: CGFloat = 760
         static let pomodoroDot:    CGFloat = 10
         static let ringStrokeRatio: CGFloat = 0.06
         static let ringMinStroke:  CGFloat = 3
-        static let ringSmall:      CGFloat = 44
         static let ringMedium:     CGFloat = 48
         static let ringLarge:      CGFloat = 76
         static let progressBar:    CGFloat = 8
         static let questTile:      CGFloat = 40
         static let questTileLarge: CGFloat = 56
         static let colorSwatch:    CGFloat = 36
-        static let sidebarDot:     CGFloat = 10
         static let logColorBar:    CGFloat = 4
         static let logColorBarHeight: CGFloat = 28
         static let logRowMinHeight: CGFloat = 52
         static let emptyIcon:      CGFloat = 44
         static let menuBarWidth:   CGFloat = 300
         static let menuBarButton:  CGFloat = 38
-        static let listMaxWidth:   CGFloat = 720
         static let sheetMinWidth:  CGFloat = 440
         static let sheetMinHeight: CGFloat = 480
-        static let sidebarWidth:   CGFloat = 220
         static let sendButton:     CGFloat = 40
         static let quickInputHeight: CGFloat = 52
         static let suggestionDot:  CGFloat = 12
@@ -82,7 +72,19 @@ enum TW {
         static let chartHeight:    CGFloat = 180
         static let pastDayOpacity: Double  = 0.6
         static let reflectionMinHeight: CGFloat = 72
-        static let statsColumn:    CGFloat = 230
+        /// Zeitleiste (Start) und Kalender: Höhe einer Stunde, Breite der Uhrzeit-Spalte
+        static let hourHeight:     CGFloat = 48
+        static let hourLabelWidth: CGFloat = 44
+        static let timelineColumn: CGFloat = 340
+        static let calendarDayMinWidth: CGFloat = 96
+        static let timeBlockMinHeight: CGFloat = 3
+        static let timeBlockTitleMinHeight: CGFloat = 18
+        static let nowDot:         CGFloat = 7
+        static let weekBarWidth:   CGFloat = 120
+        static let questGridMin:   CGFloat = 280
+        /// Gestrichelter Rand für Eingabefelder („hier etwas hinzufügen“)
+        static let inputDash:      [CGFloat] = [4, 3]
+        static let inputHeight:    CGFloat = 40
         static let questTint:      Double  = 0.16
         static let questTintReduced: Double = 0.24
         static let tileTint:       Double  = 0.18
