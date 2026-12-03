@@ -1,0 +1,32 @@
+import Foundation
+
+enum TWFormat {
+    /// "45 min", "1 h 05"
+    static func duration(_ seconds: TimeInterval) -> String {
+        let m = Int(seconds) / 60
+        return m < 60 ? "\(m) min" : String(format: "%d h %02d", m / 60, m % 60)
+    }
+    /// "Mittwoch, 2. Dezember"
+    static func dayTitle(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+    /// "31. Januar"
+    static func dayMonth(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.wide))
+    }
+    /// "09:12"
+    static func clock(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+    }
+    /// "14:32" bzw. "1:02:05"
+    static func countdown(_ seconds: TimeInterval) -> String {
+        let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return Duration.seconds(Int(seconds.rounded(.up))).formatted(.time(pattern: pattern))
+    }
+    /// "62 %" mit schmalem Leerzeichen
+    static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))\u{202F}%" }
+    /// "3 h 10 geplant · 1 h 05 erfasst"
+    static func daySummary(planned: TimeInterval, tracked: TimeInterval) -> String {
+        "\(duration(planned)) geplant · \(duration(tracked)) erfasst"
+    }
+}

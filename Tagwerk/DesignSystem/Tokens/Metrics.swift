@@ -1,0 +1,110 @@
+import SwiftUI
+
+enum TW {
+    enum Space {
+        static let xxs: CGFloat = 4
+        static let xs:  CGFloat = 8
+        static let s:   CGFloat = 12
+        static let m:   CGFloat = 16
+        static let l:   CGFloat = 24
+        static let xl:  CGFloat = 32
+        static let xxl: CGFloat = 48
+        /// Abstand Punkt ↔ Text in Chips und Kapseln
+        static let dot: CGFloat = 6
+        /// vertikaler Innenabstand der Aufgabenkarte
+        static let cardVertical: CGFloat = 14
+        /// Abstand zwischen Karten in Listen (halb, pro Zeile oben/unten)
+        static let rowGap: CGFloat = 5
+        /// Abstand zwischen Elementen im Fokus
+        static let focusStack: CGFloat = 20
+        /// Abstand der Fokus-Steuerknöpfe
+        static let focusControls: CGFloat = 18
+    }
+    enum Radius {
+        static let xs:    CGFloat = 6
+        static let s:     CGFloat = 10
+        static let tile:  CGFloat = 12
+        static let m:     CGFloat = 16
+        static let field: CGFloat = 18
+        static let panel: CGFloat = 24
+        static let card:  CGFloat = 26
+        static let sheet: CGFloat = 38
+    }
+    enum Size {
+        static let tapTarget:      CGFloat = 44
+        static let chipSmall:      CGFloat = 24
+        static let chipLarge:      CGFloat = 30
+        static let chipDot:        CGFloat = 8
+        static let check:          CGFloat = 24
+        static let checkStroke:    CGFloat = 2
+        static let liveDot:        CGFloat = 7
+        static let liveCapsule:    CGFloat = 26
+        static let pillPhone:      CGFloat = 48
+        static let pillMac:        CGFloat = 36
+        static let pillMacWidth:   CGFloat = 290
+        static let pillButtonPhone: CGFloat = 34
+        static let pillButtonMac:  CGFloat = 28
+        static let toastHeight:    CGFloat = 50
+        static let toastButton:    CGFloat = 36
+        static let focusSecondary: CGFloat = 60
+        static let focusPrimary:   CGFloat = 84
+        static let focusHeader:    CGFloat = 44
+        static let focusRingPhone: CGFloat = 290
+        static let focusRingMac:   CGFloat = 340
+        static let focusWindowWidth:  CGFloat = 560
+        static let focusWindowHeight: CGFloat = 760
+        static let pomodoroDot:    CGFloat = 10
+        static let ringStrokeRatio: CGFloat = 0.06
+        static let ringMinStroke:  CGFloat = 3
+        static let ringSmall:      CGFloat = 44
+        static let ringMedium:     CGFloat = 48
+        static let ringLarge:      CGFloat = 76
+        static let progressBar:    CGFloat = 8
+        static let questTile:      CGFloat = 40
+        static let questTileLarge: CGFloat = 56
+        static let colorSwatch:    CGFloat = 36
+        static let sidebarDot:     CGFloat = 10
+        static let logColorBar:    CGFloat = 4
+        static let logColorBarHeight: CGFloat = 28
+        static let logRowMinHeight: CGFloat = 52
+        static let emptyIcon:      CGFloat = 44
+        static let menuBarWidth:   CGFloat = 300
+        static let menuBarButton:  CGFloat = 38
+        static let listMaxWidth:   CGFloat = 720
+        static let sheetMinWidth:  CGFloat = 440
+        static let sheetMinHeight: CGFloat = 480
+        static let sidebarWidth:   CGFloat = 220
+        static let questTint:      Double  = 0.16
+        static let questTintReduced: Double = 0.24
+        static let tileTint:       Double  = 0.18
+        static let accentTint:     Double  = 0.16
+        static let toastActionTint: Double = 0.14
+        static let pillButtonTint: Double  = 0.10
+        static let dragHandleOpacity: Double = 0.45
+    }
+    enum Motion {
+        static let morph    = Animation.spring(duration: 0.45, bounce: 0.15)
+        static let standard = Animation.spring(duration: 0.35, bounce: 0.1)
+        static let quick    = Animation.easeOut(duration: 0.2)
+        static let pulse    = Animation.easeInOut(duration: 1).repeatForever(autoreverses: true) // 2-s-Zyklus
+        static let pulseDim: Double = 0.35
+        static let toastDuration: Duration = .seconds(4)
+        /// Verzögerung, bevor eine erledigte Karte in „Erledigt“ rutscht
+        static let doneSlideDelay: Duration = .milliseconds(600)
+
+        /// Ersetzt Bewegung durch Überblendung, wenn „Bewegung reduzieren“ aktiv ist.
+        static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation {
+            reduceMotion ? quick : animation
+        }
+    }
+}
+
+extension RoundedRectangle {
+    static func tw(_ radius: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+    }
+}
+
+extension Comparable {
+    func clamped(to r: ClosedRange<Self>) -> Self { min(max(self, r.lowerBound), r.upperBound) }
+}
