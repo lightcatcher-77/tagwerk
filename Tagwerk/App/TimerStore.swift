@@ -1,158 +1,228 @@
 import SwiftUI
 import SwiftData
 
-/// Der eine Fokus-Timer der App (immer nur einer gleichzeitig).
-/// Arbeitet nach Pomodoro: Fokus-Phase → Pause → nächste Runde.
-/// Nur Fokus-Zeit wird als Zeiteintrag im Logbuch gespeichert.
+/// Der eine Timer der App, aufgebaut wie bei Quest:
+/// - Es gibt immer nur eine aktuelle Aufgabe. Startet man eine andere, wird die erste pausiert.
+/// - Pausieren bucht den laufenden Block sofort als Zeiteintrag.
+/// - Angezeigt wird die heute an der Aufgabe erfasste Zeit plus der laufende Block.
+/// Optional (Einstellungen) läuft der Timer im Pomodoro-Modus: Fokus-Phase → Pause → nächste Runde.
 @MainActor @Observable
 final class TimerStore {
     enum Phase { case focus, rest }
 
-    // Einstellungen (später in den Einstellungen änderbar)
-    let focusLength: TimeInterval = 25 * 60
-    let restLength: TimeInterval = 5 * 60
-    let rounds = 4
-
+    /// Aktuelle Aufgabe (läuft oder pausiert); nil = kein Timer.
     private(set) var task: TaskItem?
+    /// Beginn des laufenden, noch nicht gebuchten Blocks; nil = pausiert oder Pomodoro-Pause.
+    private(set) var segmentStart: Date?
+
+    // Pomodoro
+    private(set) var usesPomodoro = false
     private(set) var phase: Phase = .focus
     private(set) var round = 1
-    /// Ende der laufenden Phase; nil, wenn pausiert oder kein Timer läuft.
+    /// Ende der laufenden Pomodoro-Phase; nil = pausiert.
     private(set) var phaseEnd: Date?
     /// Restzeit der Phase, solange pausiert.
     private(set) var pausedRemaining: TimeInterval?
     /// Zählt Phasenwechsel hoch (Auslöser für Haptik).
     private(set) var phaseChanges = 0
 
-    private var segmentStart: Date?
-    private var sessionEntries: [TimeEntry] = []
     private var ticker: Task<Void, Never>?
     private let toasts: ToastCenter
+
+    private enum Stored {
+        static let taskUID = "timer.taskUID"
+        static let segmentStart = "timer.segmentStart"
+    }
 
     init(toasts: ToastCenter) {
         self.toasts = toasts
     }
 
+    // MARK: Zustand
+
     var isActive: Bool { task != nil }
-    var isPaused: Bool { pausedRemaining != nil }
+    var isRunning: Bool { segmentStart != nil || phaseEnd != nil }
+    var isPaused: Bool { isActive && !isRunning }
+
+    var rounds: Int { Self.setting(SettingKey.rounds, SettingDefault.rounds) }
+    var focusLength: TimeInterval { TimeInterval(Self.setting(SettingKey.focusMinutes, SettingDefault.focusMinutes) * 60) }
+    var restLength: TimeInterval { TimeInterval(Self.setting(SettingKey.breakMinutes, SettingDefault.breakMinutes) * 60) }
     var phaseLength: TimeInterval { phase == .focus ? focusLength : restLength }
 
-    func isRunning(_ item: TaskItem) -> Bool {
+    func isCurrent(_ item: TaskItem) -> Bool {
         task?.persistentModelID == item.persistentModelID
     }
 
+    /// Heute an der aktuellen Aufgabe erfasste Zeit inklusive laufendem Block.
+    func elapsedToday(at date: Date = .now) -> TimeInterval {
+        guard let task else { return 0 }
+        return task.trackedToday + (segmentStart.map { date.timeIntervalSince($0) } ?? 0)
+    }
+
+    /// Restzeit der Pomodoro-Phase.
     func remaining(at date: Date = .now) -> TimeInterval {
         if let pausedRemaining { return pausedRemaining }
         guard let phaseEnd else { return phaseLength }
         return max(0, phaseEnd.timeIntervalSince(date))
     }
 
-    func progress(at date: Date = .now) -> Double {
+    func phaseProgress(at date: Date = .now) -> Double {
         1 - remaining(at: date) / phaseLength
     }
 
     // MARK: Steuerung
 
+    /// Startet den Timer an einer Aufgabe. Läuft schon eine andere, wird sie pausiert.
     func start(_ item: TaskItem) {
-        if isActive { stop() }
+        if let current = task, !isCurrent(item), isRunning {
+            pause()
+            toasts.show("„\(current.title)“ pausiert")
+        }
+        if !isCurrent(item) { select(item) }
+        resume()
+    }
+
+    /// Macht eine Aufgabe zur aktuellen, ohne den Timer zu starten.
+    func select(_ item: TaskItem) {
+        pause()
         task = item
+        usesPomodoro = UserDefaults.standard.bool(forKey: SettingKey.pomodoroEnabled)
         phase = .focus
         round = 1
+        phaseEnd = nil
         pausedRemaining = nil
-        phaseEnd = Date.now.addingTimeInterval(focusLength)
-        segmentStart = .now
-        sessionEntries = []
+        persist()
+    }
+
+    func resume() {
+        guard isActive, !isRunning else { return }
+        if usesPomodoro {
+            phaseEnd = Date.now.addingTimeInterval(pausedRemaining ?? phaseLength)
+            pausedRemaining = nil
+            if phase == .focus { segmentStart = .now }
+        } else {
+            segmentStart = .now
+        }
+        persist()
         startTicking()
     }
 
-    func togglePause() {
-        guard isActive else { return }
-        if let remaining = pausedRemaining {
-            pausedRemaining = nil
-            phaseEnd = Date.now.addingTimeInterval(remaining)
-            if phase == .focus { segmentStart = .now }
-        } else {
+    /// Pausiert und bucht den laufenden Block sofort.
+    func pause() {
+        guard isRunning else { return }
+        recordSegment()
+        if usesPomodoro {
             pausedRemaining = remaining()
             phaseEnd = nil
-            recordSegment()
         }
+        ticker?.cancel()
+        ticker = nil
+        persist()
     }
 
-    /// Beendet die Sitzung und zeigt „42 min erfasst“ mit Widerrufen.
-    func stop() {
-        guard isActive else { return }
-        recordSegment()
-        let entries = sessionEntries
-        let total = entries.reduce(0) { $0 + $1.duration }
-        reset()
-        guard !entries.isEmpty else { return }
-        toasts.show("\(TWFormat.duration(total)) erfasst") {
-            for entry in entries { entry.modelContext?.delete(entry) }
-        }
+    func togglePause() {
+        isRunning ? pause() : resume()
     }
 
-    /// Springt zur nächsten Phase (Fokus → Pause → nächste Runde).
+    /// Beendet den Timer ganz (Zeit wird gebucht).
+    func clear() {
+        pause()
+        task = nil
+        phase = .focus
+        round = 1
+        pausedRemaining = nil
+        persist()
+    }
+
+    /// Wird aufgerufen, wenn eine Aufgabe erledigt wurde: Zeit buchen und
+    /// entweder zur nächsten Aufgabe weitergehen (pausiert) oder den Timer beenden.
+    func finish(_ item: TaskItem, next: TaskItem? = nil) {
+        guard isCurrent(item) else { return }
+        if let next { select(next) } else { clear() }
+    }
+
+    /// Pomodoro: springt zur nächsten Phase.
     func skip() {
-        guard isActive else { return }
+        guard isActive, usesPomodoro else { return }
         advancePhase()
+    }
+
+    /// Stellt nach einem Neustart der App einen laufenden Timer wieder her.
+    func restore(from context: ModelContext) {
+        let defaults = UserDefaults.standard
+        guard let raw = defaults.string(forKey: Stored.taskUID), let uid = UUID(uuidString: raw) else { return }
+        let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
+        guard let item = try? context.fetch(descriptor).first, !item.isDone else {
+            persist()
+            return
+        }
+        task = item
+        if let start = defaults.object(forKey: Stored.segmentStart) as? Date {
+            segmentStart = start
+            startTicking()
+        }
     }
 
     // MARK: Intern
 
+    private static func setting(_ key: String, _ fallback: Int) -> Int {
+        let value = UserDefaults.standard.integer(forKey: key)
+        return value > 0 ? value : fallback
+    }
+
     private func advancePhase() {
-        let wasPaused = isPaused
-        pausedRemaining = nil
+        let wasRunning = isRunning
+        recordSegment()
         switch phase {
         case .focus:
-            recordSegment()
             if round >= rounds {
-                stop()
+                phase = .focus
+                round = 1
+                phaseEnd = nil
+                pausedRemaining = nil
+                ticker?.cancel()
+                ticker = nil
+                persist()
+                phaseChanges += 1
+                toasts.show("Alle \(rounds) Runden beendet")
                 return
             }
             phase = .rest
-            phaseEnd = Date.now.addingTimeInterval(restLength)
         case .rest:
             round += 1
             phase = .focus
-            phaseEnd = Date.now.addingTimeInterval(focusLength)
-            segmentStart = .now
         }
-        if wasPaused { keepPaused() }
+        if wasRunning {
+            phaseEnd = Date.now.addingTimeInterval(phaseLength)
+            pausedRemaining = nil
+            if phase == .focus { segmentStart = .now }
+        } else {
+            phaseEnd = nil
+            pausedRemaining = phaseLength
+        }
+        persist()
         phaseChanges += 1
-    }
-
-    /// Bleibt nach einem Phasenwechsel pausiert, wenn vorher pausiert war.
-    private func keepPaused() {
-        pausedRemaining = remaining()
-        phaseEnd = nil
-        segmentStart = nil
     }
 
     private func recordSegment() {
         defer { segmentStart = nil }
-        guard phase == .focus, let start = segmentStart, let task,
-              let context = task.modelContext else { return }
+        guard let start = segmentStart, let task, let context = task.modelContext else { return }
         let end = Date.now
         guard end.timeIntervalSince(start) >= 5 else { return }
         let entry = TimeEntry(start: start, end: end)
         context.insert(entry)
         entry.task = task
-        sessionEntries.append(entry)
     }
 
-    private func reset() {
-        ticker?.cancel()
-        ticker = nil
-        task = nil
-        phase = .focus
-        round = 1
-        phaseEnd = nil
-        pausedRemaining = nil
-        segmentStart = nil
-        sessionEntries = []
+    private func persist() {
+        let defaults = UserDefaults.standard
+        defaults.set(task?.uid.uuidString, forKey: Stored.taskUID)
+        defaults.set(segmentStart, forKey: Stored.segmentStart)
     }
 
     private func startTicking() {
         ticker?.cancel()
+        guard usesPomodoro else { return }
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))

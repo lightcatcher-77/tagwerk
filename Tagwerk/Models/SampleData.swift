@@ -3,10 +3,7 @@ import SwiftData
 
 /// Legt beim ersten Start ein paar Beispiel-Daten an, damit der Prototyp nicht leer ist.
 enum SampleData {
-    static func insertIfEmpty(into context: ModelContext) {
-        let count = (try? context.fetchCount(FetchDescriptor<Quest>())) ?? 0
-        guard count == 0 else { return }
-
+    static func insert(into context: ModelContext) {
         let today = Date.now
         let tagwerk = Quest(name: "Tagwerk v1", color: .mint,
                             targetDate: Calendar.current.date(byAdding: .month, value: 2, to: today))
@@ -20,18 +17,18 @@ enum SampleData {
         [prototyp, design, laeufe].forEach { context.insert($0) }
 
         let tasks = [
-            TaskItem(title: "Onboarding-Flow skizzieren", day: today, sortIndex: 0, estimatedMinutes: 45,
-                     quest: tagwerk, deliverable: prototyp),
-            TaskItem(title: "Lauf, 5 km", day: today, sortIndex: 1, estimatedMinutes: 30,
-                     quest: fit, deliverable: laeufe),
-            TaskItem(title: "Steuerunterlagen sortieren", day: today, sortIndex: 2, estimatedMinutes: 20),
-            TaskItem(title: "Farbtafel prüfen", day: today, sortIndex: 3, estimatedMinutes: 25,
-                     quest: tagwerk, deliverable: design),
+            TaskItem(title: "Onboarding-Flow skizzieren", day: today, quest: tagwerk, deliverable: prototyp, estimatedMinutes: 45),
+            TaskItem(title: "Lauf, 5 km", day: today, quest: fit, deliverable: laeufe, estimatedMinutes: 30),
+            TaskItem(title: "Steuerunterlagen sortieren", day: today, estimatedMinutes: 20),
+            TaskItem(title: "Farbtafel prüfen", day: Day.adding(1), quest: tagwerk, deliverable: design, estimatedMinutes: 25),
+            TaskItem(title: "Laufschuhe kaufen", day: nil, quest: fit),
         ]
-        tasks.forEach { context.insert($0) }
+        for (index, task) in tasks.enumerated() {
+            task.sortIndex = index
+            context.insert(task)
+        }
 
-        let done = TaskItem(title: "Typo-Skala festlegen", day: today, sortIndex: 4, estimatedMinutes: 30,
-                            quest: tagwerk, deliverable: design)
+        let done = TaskItem(title: "Typo-Skala festlegen", day: today, quest: tagwerk, deliverable: design, estimatedMinutes: 30)
         done.isDone = true
         done.doneAt = today
         context.insert(done)

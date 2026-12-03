@@ -5,6 +5,7 @@ import SwiftData
 struct LogbookView: View {
     @Query(sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
     @Environment(\.modelContext) private var context
+    @State private var showManual = false
 
     private struct DayGroup: Identifiable {
         let day: Date
@@ -49,6 +50,19 @@ struct LogbookView: View {
         .scrollContentBackground(.hidden)
         .background(Color.twBackground)
         .navigationTitle("Logbuch")
+        .toolbar {
+            #if os(iOS)
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationLink { ReviewView() } label: {
+                    Label("Rückblick", systemImage: Icon.review)
+                }
+            }
+            #endif
+            ToolbarItem(placement: .primaryAction) {
+                Button("Zeit nachtragen", systemImage: Icon.add) { showManual = true }
+            }
+        }
+        .sheet(isPresented: $showManual) { ManualEntrySheet() }
     }
 }
 
@@ -78,5 +92,83 @@ struct LogRow: View {
         .frame(minHeight: TW.Size.logRowMinHeight)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Arbeit nachträglich erfassen (wie Quests „Arbeit erfassen“): bestehende Aufgabe wählen
+/// oder eine neue, bereits erledigte anlegen; Zeitraum vorbelegt mit den letzten 15 Minuten.
+struct ManualEntrySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Query(sort: \TaskItem.createdAt, order: .reverse) private var tasks: [TaskItem]
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var quests: [Quest]
+
+    @State private var task: TaskItem?
+    @State private var newTitle = ""
+    @State private var quest: Quest?
+    @State private var start = Date.now.addingTimeInterval(-15 * 60)
+    @State private var end = Date.now
+
+    private var canSave: Bool {
+        end > start && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Woran hast du gearbeitet?") {
+                    Picker("Aufgabe", selection: $task) {
+                        Text("Neue Aufgabe").tag(TaskItem?.none)
+                        ForEach(tasks.prefix(40)) { t in
+                            Text(t.title).tag(Optional(t))
+                        }
+                    }
+                    if task == nil {
+                        TextField("Titel", text: $newTitle)
+                        Picker("Quest", selection: $quest) {
+                            Text("Sonstiges").tag(Quest?.none)
+                            ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
+                        }
+                    }
+                }
+                Section {
+                    DatePicker("Beginn", selection: $start)
+                    DatePicker("Ende", selection: $end, in: start...)
+                    LabeledContent("Dauer", value: TWFormat.duration(max(0, end.timeIntervalSince(start))))
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Zeit nachtragen")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Abbrechen", systemImage: Icon.close) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern", systemImage: Icon.done, action: save)
+                        .disabled(!canSave)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        #if os(macOS)
+        .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
+        #endif
+    }
+
+    private func save() {
+        let target: TaskItem
+        if let task {
+            target = task
+        } else {
+            target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespaces), day: start, quest: quest)
+            target.isDone = true
+            target.doneAt = end
+            context.insert(target)
+        }
+        let entry = TimeEntry(start: start, end: end, isPomodoro: false)
+        context.insert(entry)
+        entry.task = target
+        dismiss()
     }
 }

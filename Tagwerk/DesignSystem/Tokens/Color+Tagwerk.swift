@@ -18,14 +18,22 @@ extension Color {
     init(light: UInt32, dark: UInt32) {
         #if canImport(UIKit)
         self.init(uiColor: UIColor { trait in
-            UIColor(Color(hex: trait.userInterfaceStyle == .dark ? dark : light))
+            let hex = trait.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: Color.channel(hex, 16), green: Color.channel(hex, 8),
+                           blue: Color.channel(hex, 0), alpha: 1)
         })
         #else
         self.init(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(Color(hex: isDark ? dark : light))
+            let hex = isDark ? dark : light
+            return NSColor(srgbRed: Color.channel(hex, 16), green: Color.channel(hex, 8),
+                           blue: Color.channel(hex, 0), alpha: 1)
         })
         #endif
+    }
+
+    private static func channel(_ hex: UInt32, _ shift: UInt32) -> CGFloat {
+        CGFloat((hex >> shift) & 0xFF) / 255
     }
 
     // Semantische Farben (Design-System 3.1)
