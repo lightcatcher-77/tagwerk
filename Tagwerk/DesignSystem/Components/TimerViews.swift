@@ -38,8 +38,12 @@ struct LiveDot: View {
     var body: some View {
         Circle().fill(color)
             .frame(width: size, height: size)
-            .opacity(dim && pulsing && !reduceMotion ? TW.Motion.pulseDim : 1)
-            .onAppear { withAnimation(TW.Motion.pulse) { dim = true } }
+            // Animation nur auf die Deckkraft begrenzen: withAnimation(.repeatForever) hat
+            // sonst auch Layout-Änderungen erfasst und die Timer-Pille endlos hin und her bewegt.
+            .animation(TW.Motion.pulse) {
+                $0.opacity(dim && pulsing && !reduceMotion ? TW.Motion.pulseDim : 1)
+            }
+            .onAppear { dim = true }
     }
 }
 
