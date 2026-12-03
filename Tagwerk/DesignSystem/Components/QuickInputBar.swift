@@ -1,7 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Schnelleingabe (5.15) wie bei Quest: Titel tippen, mit „#“ eine Quest wählen,
+/// Schnelleingabe (5.15) wie bei Quest: Titel tippen, die aktiven Quests werden gleich vorgeschlagen
+/// (mit „#“ lässt sich danach suchen). Ohne Auswahl landet die Aufgabe in „Sonstiges“.
+/// Nach der Quest kann optional ein Deliverable gewählt werden.
 /// Enter legt die Aufgabe an und das Feld bleibt für die nächste offen.
 /// `inline`: Feld mit gestricheltem Rand direkt in der Liste (Start, Plan-Spalten) und
 /// Umschalter „Oben / Unten“ wie bei Quest; sonst schwebende Glas-Leiste (iPhone).
@@ -16,6 +18,7 @@ struct QuickInputBar: View {
     private var quests: [Quest]
     @State private var text = ""
     @State private var quest: Quest?
+    @State private var deliverable: Deliverable?
     @State private var insertAtTop = true
     @FocusState private var focused: Bool
 
@@ -25,9 +28,19 @@ struct QuickInputBar: View {
         return String(text[range.upperBound...])
     }
     private var suggestions: [Quest] {
-        guard let query = questQuery?.trimmingCharacters(in: .whitespaces) else { return [] }
+        let query = questQuery?.trimmingCharacters(in: .whitespaces) ?? ""
         return query.isEmpty ? quests : quests.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
+    /// Quests vorschlagen: nach „#“ oder sobald ein Titel ohne Quest getippt wird.
+    private var showsQuestList: Bool {
+        questQuery != nil || (quest == nil && !title.isEmpty && !quests.isEmpty)
+    }
+    /// Deliverables der gewählten Quest, solange noch keines gewählt ist.
+    private var deliverableOptions: [Deliverable] {
+        guard let quest, deliverable == nil, questQuery == nil, !title.isEmpty else { return [] }
+        return quest.sortedDeliverables
+    }
+    private var showsSuggestions: Bool { showsQuestList || !deliverableOptions.isEmpty }
     private var title: String {
         let base = questQuery != nil ? String(text[..<(text.range(of: "#", options: .backwards)?.lowerBound ?? text.endIndex)]) : text
         return base.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -39,17 +52,17 @@ struct QuickInputBar: View {
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
-            if questQuery != nil && !inline {
+            if showsSuggestions && !inline {
                 suggestionList
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if inline { inlineField } else { floatingField }
-            if questQuery != nil && inline {
+            if showsSuggestions && inline {
                 suggestionList
                     .transition(.opacity)
             }
         }
-        .animation(TW.Motion.standard, value: questQuery != nil)
+        .animation(TW.Motion.standard, value: showsSuggestions)
         .onAppear { if !inline { focused = true } }
     }
 
@@ -67,8 +80,11 @@ struct QuickInputBar: View {
 
     @ViewBuilder private var questChip: some View {
         if let quest {
-            Button { self.quest = nil } label: {
-                QuestChip(name: quest.name, color: quest.color)
+            Button {
+                self.quest = nil
+                deliverable = nil
+            } label: {
+                QuestChip(name: deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name, color: quest.color)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Entfernt die Quest")
@@ -143,41 +159,75 @@ struct QuickInputBar: View {
 
     private var suggestionList: some View {
         VStack(spacing: 0) {
-            ForEach(suggestions) { q in
-                Button { choose(q) } label: {
-                    HStack(spacing: TW.Space.s) {
-                        Circle().fill(q.color.color).frame(width: TW.Size.suggestionDot, height: TW.Size.suggestionDot)
-                        Text(q.name).font(.twTask)
-                        Spacer()
-                        Text("Quest").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            if !deliverableOptions.isEmpty {
+                ForEach(deliverableOptions) { d in
+                    Button { deliverable = d; focused = true } label: {
+                        HStack(spacing: TW.Space.s) {
+                            Circle().strokeBorder(d.quest?.color.color ?? Color.twTextSecondary, lineWidth: TW.Size.checkStroke)
+                                .frame(width: TW.Size.suggestionDot, height: TW.Size.suggestionDot)
+                            Text(d.name).font(.twTask)
+                            Spacer()
+                            Text("Deliverable").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        }
+                        .padding(.horizontal, TW.Space.s)
+                        .frame(minHeight: TW.Size.tapTarget)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, TW.Space.s)
-                    .frame(minHeight: TW.Size.tapTarget)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-            }
-            if let query = questQuery?.trimmingCharacters(in: .whitespaces), !query.isEmpty,
-               !quests.contains(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }) {
-                Button { createQuest(named: query) } label: {
-                    HStack(spacing: TW.Space.s) {
-                        Image(systemName: Icon.add).foregroundStyle(Color.twAccent)
-                        Text("Neue Quest „\(query)“ anlegen").font(.twTask)
-                        Spacer()
-                    }
-                    .padding(.horizontal, TW.Space.s)
-                    .frame(minHeight: TW.Size.tapTarget)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                hint("Enter ohne Auswahl: ohne Deliverable")
+            } else {
+                questSuggestions
+                if questQuery == nil { hint("Enter ohne Auswahl: Sonstiges") }
             }
         }
         .padding(TW.Space.dot)
         .twGlass(in: RoundedRectangle.tw(TW.Radius.panel))
     }
 
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.twCaption)
+            .foregroundStyle(Color.twTextSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, TW.Space.s)
+            .padding(.vertical, TW.Space.xxs)
+    }
+
+    @ViewBuilder private var questSuggestions: some View {
+        ForEach(suggestions) { q in
+            Button { choose(q) } label: {
+                HStack(spacing: TW.Space.s) {
+                    Circle().fill(q.color.color).frame(width: TW.Size.suggestionDot, height: TW.Size.suggestionDot)
+                    Text(q.name).font(.twTask)
+                    Spacer()
+                    Text("Quest").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                }
+                .padding(.horizontal, TW.Space.s)
+                .frame(minHeight: TW.Size.tapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        if let query = questQuery?.trimmingCharacters(in: .whitespaces), !query.isEmpty,
+           !quests.contains(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }) {
+            Button { createQuest(named: query) } label: {
+                HStack(spacing: TW.Space.s) {
+                    Image(systemName: Icon.add).foregroundStyle(Color.twAccent)
+                    Text("Neue Quest „\(query)“ anlegen").font(.twTask)
+                    Spacer()
+                }
+                .padding(.horizontal, TW.Space.s)
+                .frame(minHeight: TW.Size.tapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private func choose(_ q: Quest) {
         quest = q
+        deliverable = nil
         text = title.isEmpty ? "" : title + " "
         focused = true
     }
@@ -194,7 +244,7 @@ struct QuickInputBar: View {
             if text.isEmpty && !inline { onClose() }
             return
         }
-        let item = TaskItem(title: title, day: day, quest: quest)
+        let item = TaskItem(title: title, day: day, quest: quest, deliverable: deliverable)
         if inline && insertAtTop {
             var first = FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortIndex)])
             first.fetchLimit = 1

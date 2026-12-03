@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Trichter (Quest-Filter) und Auge („Sonstiges“ ein-/ausblenden) wie auf Quests Start und Plan.
+/// Trichter (Quest-Filter) und Knopf „Sonstiges“ mit Auge (ein-/ausblenden) wie auf Quests Start und Plan.
 /// Der Zustand liegt in AppState und gilt für beide Ansichten.
 struct TaskFilterButtons: View {
     @Environment(AppState.self) private var app
@@ -49,8 +49,13 @@ struct TaskFilterButtons: View {
             Button {
                 app.hideOther.toggle()
             } label: {
-                Image(systemName: app.hideOther ? Icon.hidden : Icon.visible)
-                    .foregroundStyle(app.hideOther ? Color.twAccent : Color.twTextSecondary)
+                Label("Sonstiges", systemImage: app.hideOther ? Icon.hidden : Icon.visible)
+                    .font(.twMeta)
+                    .padding(.horizontal, TW.Space.s)
+                    .frame(minHeight: TW.Size.chipSmall)
+                    .foregroundStyle(app.hideOther ? Color.twOnAccent : Color.twTextSecondary)
+                    .background(app.hideOther ? Color.twAccent : Color.twSurface2, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .help(app.hideOther ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
