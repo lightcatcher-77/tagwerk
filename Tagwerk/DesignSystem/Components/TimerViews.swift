@@ -28,22 +28,21 @@ extension TimerStore {
 }
 
 /// Pulsierender Live-Punkt (einzige Daueranimation, 3.6).
+/// Das Pulsieren übernimmt der Symbol-Effekt des Systems. Eine eigene Endlos-Animation
+/// (.repeatForever) hat in der Mac-Toolbar die ganze Timer-Pille endlos hin und her bewegt.
 struct LiveDot: View {
     var color: Color = .twAccent
     var size: CGFloat = TW.Size.chipDot
     var pulsing = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dim = false
 
     var body: some View {
-        Circle().fill(color)
+        Image(systemName: Icon.liveDot)
+            .resizable()
+            .foregroundStyle(color)
             .frame(width: size, height: size)
-            // Animation nur auf die Deckkraft begrenzen: withAnimation(.repeatForever) hat
-            // sonst auch Layout-Änderungen erfasst und die Timer-Pille endlos hin und her bewegt.
-            .animation(TW.Motion.pulse) {
-                $0.opacity(dim && pulsing && !reduceMotion ? TW.Motion.pulseDim : 1)
-            }
-            .onAppear { dim = true }
+            .symbolEffect(.pulse, options: .repeating, isActive: pulsing && !reduceMotion)
+            .accessibilityHidden(true)
     }
 }
 

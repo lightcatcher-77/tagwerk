@@ -95,8 +95,6 @@ enum TW {
         static let morph    = Animation.spring(duration: 0.45, bounce: 0.15)
         static let standard = Animation.spring(duration: 0.35, bounce: 0.1)
         static let quick    = Animation.easeOut(duration: 0.2)
-        static let pulse    = Animation.easeInOut(duration: 1).repeatForever(autoreverses: true) // 2-s-Zyklus
-        static let pulseDim: Double = 0.35
         static let toastDuration: Duration = .seconds(4)
         /// Verzögerung, bevor eine erledigte Karte in „Erledigt“ rutscht
         static let doneSlideDelay: Duration = .milliseconds(600)
