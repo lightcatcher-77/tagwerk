@@ -149,10 +149,8 @@ struct MenuBarLabel: View {
     @Environment(TimerStore.self) private var timer
     var body: some View {
         if timer.isActive {
-            HStack(spacing: TW.Space.xxs) {
-                Image(systemName: Icon.menuBar)
-                TimerText().monospacedDigit()
-            }
+            // TEST: vorübergehend nur ein Symbol, um die Ursache des Hängers einzugrenzen.
+            Image(systemName: Icon.menuBar)
         } else {
             Image(systemName: Icon.focus)
         }
