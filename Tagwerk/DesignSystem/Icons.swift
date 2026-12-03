@@ -1,0 +1,22 @@
+/// SF-Symbol-Namen (Design-System 4).
+enum Icon {
+    static let today = "sun.max"
+    static let week = "calendar"
+    static let quests = "flag"
+    static let logbook = "book.closed"
+    static let focus = "scope"
+    static let add = "plus"
+    static let play = "play.fill"
+    static let pause = "pause.fill"
+    static let stop = "stop.fill"
+    static let skip = "forward.end"
+    static let done = "checkmark"
+    static let undo = "arrow.uturn.backward"
+    static let tomorrow = "moon"
+    static let changeQuest = "tag"
+    static let note = "note.text"
+    static let close = "xmark"
+    static let delete = "trash"
+    static let menuBar = "circle.lefthalf.filled"
+    static let more = "ellipsis"
+}

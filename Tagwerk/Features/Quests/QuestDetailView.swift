@@ -1,0 +1,150 @@
+import SwiftUI
+import SwiftData
+
+/// Quest-Detail (6.4): Kopf mit Ring, darunter Deliverables mit ihren Aufgaben.
+struct QuestDetailView: View {
+    let quest: Quest
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var showNewTask = false
+    @State private var newTaskDeliverable: Deliverable?
+    @State private var showNewDeliverable = false
+    @State private var newDeliverableName = ""
+    @State private var confirmDelete = false
+
+    private var weekStart: Date {
+        Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+    }
+
+    private func sorted(_ tasks: [TaskItem]) -> [TaskItem] {
+        tasks.sorted { a, b in
+            if a.isDone != b.isDone { return !a.isDone }
+            if a.day != b.day { return a.day < b.day }
+            return a.sortIndex < b.sortIndex
+        }
+    }
+
+    private var looseTasks: [TaskItem] {
+        sorted((quest.tasks ?? []).filter { $0.deliverable == nil })
+    }
+
+    var body: some View {
+        List {
+            header
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+
+            ForEach(quest.sortedDeliverables) { d in
+                Section {
+                    ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0) }
+                } header: {
+                    deliverableHeader(d)
+                }
+            }
+
+            if !looseTasks.isEmpty {
+                Section {
+                    ForEach(looseTasks) { TaskRow(task: $0) }
+                } header: {
+                    SectionHeader(title: "Ohne Deliverable")
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color.twBackground)
+        .navigationTitle(quest.name)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Aufgabe hinzufügen", systemImage: Icon.add) {
+                        newTaskDeliverable = nil
+                        showNewTask = true
+                    }
+                    Button("Deliverable hinzufügen", systemImage: "shippingbox") {
+                        newDeliverableName = ""
+                        showNewDeliverable = true
+                    }
+                    Divider()
+                    Button("Quest löschen", systemImage: Icon.delete, role: .destructive) {
+                        confirmDelete = true
+                    }
+                } label: {
+                    Label("Mehr", systemImage: Icon.more)
+                }
+            }
+        }
+        .sheet(isPresented: $showNewTask) {
+            TaskEditSheet(quest: quest, deliverable: newTaskDeliverable)
+        }
+        .alert("Neues Deliverable", isPresented: $showNewDeliverable) {
+            TextField("z. B. „Klickbarer Prototyp“", text: $newDeliverableName)
+            Button("Abbrechen", role: .cancel) {}
+            Button("Anlegen") {
+                let name = newDeliverableName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                context.insert(Deliverable(name: name, quest: quest))
+            }
+        } message: {
+            Text("Ein Deliverable ist ein konkretes Ergebnis innerhalb der Quest.")
+        }
+        .confirmationDialog("„\(quest.name)“ löschen?", isPresented: $confirmDelete) {
+            Button("Quest löschen", role: .destructive) {
+                context.delete(quest)
+                dismiss()
+            }
+        } message: {
+            Text("Deliverables werden gelöscht. Aufgaben bleiben unter „Sonstiges“ erhalten.")
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: TW.Space.m) {
+            QuestTile(quest: quest, size: TW.Size.questTileLarge)
+            VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                Text(quest.name).font(.twLargeTitle).lineLimit(2)
+                Group {
+                    if let target = quest.targetDate { Text("bis \(TWFormat.dayMonth(target))") }
+                    Text("\(TWFormat.duration(quest.trackedTime(since: .distantPast))) erfasst · \(TWFormat.duration(quest.trackedTime(since: weekStart))) diese Woche")
+                }
+                .font(.twMeta)
+                .foregroundStyle(Color.twTextSecondary)
+            }
+            Spacer(minLength: 0)
+            ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
+        }
+        .padding(.vertical, TW.Space.s)
+    }
+
+    private func deliverableHeader(_ d: Deliverable) -> some View {
+        VStack(alignment: .leading, spacing: TW.Space.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
+                Spacer()
+                if d.totalCount > 0 && d.progress >= 1 {
+                    Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
+                }
+                Button {
+                    newTaskDeliverable = d
+                    showNewTask = true
+                } label: {
+                    Image(systemName: Icon.add)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.twAccent)
+                .accessibilityLabel("Aufgabe zu \(d.name) hinzufügen")
+            }
+            ProgressBarTW(value: d.progress, color: quest.color.color)
+            Text("\(d.doneCount) von \(d.totalCount) · \(TWFormat.duration(d.trackedTime)) erfasst")
+                .font(.twMeta)
+                .monospacedDigit()
+                .foregroundStyle(Color.twTextSecondary)
+        }
+        .textCase(nil)
+        .padding(.top, TW.Space.s)
+    }
+}
