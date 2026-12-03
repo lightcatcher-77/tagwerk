@@ -134,21 +134,29 @@ struct MacRootView: View {
 /// Menüleisten-Symbol mit Restzeit (5.19).
 struct MenuBarLabel: View {
     @Environment(TimerStore.self) private var timer
+    @State private var now = Date.now
+
     var body: some View {
-        if timer.isActive {
-            // Kein Live-Text (TimerText) hier: Die Menüleiste zeichnet das Label als Bild
-            // und würde es ununterbrochen neu setzen – das blockiert die ganze App.
-            // Deshalb nur einmal pro Sekunde neu zeichnen.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Kein zeitabhängiger Inhalt (TimerText, TimelineView) im Menüleisten-Label:
+        // Damit bleibt AppKit in einer Layout-Schleife hängen und die App friert ein.
+        // Stattdessen statischer Text, der einmal pro Sekunde neu berechnet wird.
+        Group {
+            if timer.isActive {
                 HStack(spacing: TW.Space.xxs) {
                     Image(systemName: Icon.menuBar)
-                    Text(TWFormat.countdown(timer.usesPomodoro ? timer.remaining(at: context.date)
-                                                               : timer.elapsedToday(at: context.date)))
+                    Text(TWFormat.countdown(timer.usesPomodoro ? timer.remaining(at: now)
+                                                               : timer.elapsedToday(at: now)))
                         .monospacedDigit()
                 }
+            } else {
+                Image(systemName: Icon.focus)
             }
-        } else {
-            Image(systemName: Icon.focus)
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                now = .now
+            }
         }
     }
 }
