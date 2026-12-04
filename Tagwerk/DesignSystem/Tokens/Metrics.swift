@@ -47,6 +47,13 @@ enum TW {
         static let focusHeader:    CGFloat = 44
         static let focusRingPhone: CGFloat = 290
         static let focusRingMac:   CGFloat = 340
+        /// Kleinster Fokus-Ring, wenn das Fenster schrumpft
+        static let focusRingMin:   CGFloat = 140
+        /// Mac: kleinste Fenstergröße; darunter passt der Fokus-Timer nicht mehr ganz hinein
+        static let windowMinWidth:  CGFloat = 400
+        static let windowMinHeight: CGFloat = 480
+        /// Ab dieser Breite stehen Liste und Zeitleiste (Start) bzw. Diagramm und Liste (Rückblick) nebeneinander
+        static let wideLayoutMinWidth: CGFloat = 760
         static let pomodoroDot:    CGFloat = 10
         static let ringStrokeRatio: CGFloat = 0.06
         static let ringMinStroke:  CGFloat = 3

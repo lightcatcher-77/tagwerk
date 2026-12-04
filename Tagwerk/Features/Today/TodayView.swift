@@ -13,6 +13,7 @@ struct TodayView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var showDone = false
+    @State private var isWideWindow = true
 
     private var today: Date { Day.today }
 
@@ -36,7 +37,7 @@ struct TodayView: View {
     }
     private var showsTimeline: Bool {
         #if os(macOS)
-        true
+        isWideWindow
         #else
         sizeClass == .regular
         #endif
@@ -53,6 +54,9 @@ struct TodayView: View {
             }
         }
         .padding(.horizontal, TW.Space.l)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
+            isWideWindow = $0
+        }
         .background(Color.twBackground)
         .navigationTitle("Start")
     }

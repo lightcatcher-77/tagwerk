@@ -23,6 +23,10 @@ struct FocusView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
     @Query private var entries: [TimeEntry]
+    /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Ring: daraus ergibt sich die Ringgröße,
+    /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
+    @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
+    @State private var chromeHeight: CGFloat = 0
 
     /// Offene Aufgaben von heute (inkl. liegengebliebener) in der Reihenfolge der Heute-Liste.
     private var openToday: [TaskItem] {
@@ -34,6 +38,14 @@ struct FocusView: View {
     private var questColor: QuestColor { timer.task?.quest?.color ?? .mint }
     private var trackedToday: TimeInterval {
         entries.filter { $0.start >= Day.today }.reduce(0) { $0 + $1.duration }
+    }
+    private var ringMax: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
+    /// Innenabstand des Inhalts: oben Platz für die Kopfzeile, unten wie seitlich.
+    private let topInset = TW.Space.l + TW.Space.xxl
+    private var ringSize: CGFloat {
+        let fitsHeight = viewport.height - topInset - TW.Space.l - chromeHeight
+        let fitsWidth = viewport.width - 2 * TW.Space.l
+        return min(ringMax, fitsHeight, fitsWidth).clamped(to: TW.Size.focusRingMin...ringMax)
     }
 
     var body: some View {
@@ -65,6 +77,7 @@ struct FocusView: View {
                 Image(systemName: Icon.back)
                     .font(.body.weight(.semibold))
                     .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .twGlass(in: Circle(), interactive: true)
@@ -91,30 +104,37 @@ struct FocusView: View {
     private func content(_ task: TaskItem) -> some View {
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
-                if let quest = task.quest {
-                    let label = task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name
-                    QuestChip(name: label, color: quest.color, size: .large, onGlass: true)
+                VStack(spacing: TW.Space.focusStack) {
+                    if let quest = task.quest {
+                        let label = task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name
+                        QuestChip(name: label, color: quest.color, size: .large, onGlass: true)
+                    }
+                    Text(task.title)
+                        .font(.twFocusTitle)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        clock(task, at: context.date)
+                    }
+
+                    Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
+                        .font(.twCaption)
+                        .tracking(1)
+                        .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
+
+                    if timer.usesPomodoro {
+                        PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
+                                     current: timer.round, total: timer.rounds, color: questColor)
+                    }
+
+                    controls(task)
                 }
-                Text(task.title)
-                    .font(.twFocusTitle)
-                    .multilineTextAlignment(.center)
-
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    clock(task, at: context.date)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    chromeHeight = height - ringSize
                 }
 
-                Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
-                    .font(.twCaption)
-                    .tracking(1)
-                    .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
-
-                if timer.usesPomodoro {
-                    PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
-                                 current: timer.round, total: timer.rounds, color: questColor)
-                }
-
-                controls(task)
-
+                // Notizen und Tagessumme rücken im kleinen Fenster unter den sichtbaren Bereich (scrollbar).
                 FocusNotes(task: task)
                     .frame(maxWidth: TW.Size.focusRingMac)
 
@@ -126,11 +146,11 @@ struct FocusView: View {
             .padding(.top, TW.Space.xxl)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
     }
 
     @ViewBuilder
     private func clock(_ task: TaskItem, at date: Date) -> some View {
-        let ringSize = platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac
         let pomodoro = timer.usesPomodoro
         let seconds = pomodoro ? timer.remaining(at: date) : timer.elapsedToday(at: date)
         let target = TimeInterval(task.estimatedMinutes * 60)
@@ -143,7 +163,7 @@ struct FocusView: View {
             }
             VStack(spacing: TW.Space.xs) {
                 Text(TWFormat.countdown(seconds))
-                    .twTimerHero(platform)
+                    .twTimerHero(platform, scale: ringSize / ringMax)
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
                     .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 Text(caption(task, pomodoro: pomodoro, target: target))
@@ -151,7 +171,7 @@ struct FocusView: View {
                     .foregroundStyle(Color.twTextSecondary)
             }
         }
-        .frame(minHeight: progress == nil ? nil : ringSize)
+        .frame(height: ringSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pomodoro
             ? "\(Int(seconds) / 60) Minuten \(Int(seconds) % 60) Sekunden verbleibend"
@@ -167,7 +187,15 @@ struct FocusView: View {
 
     /// Wie bei Quest zwei Textknöpfe; der Primärknopf (Akzent) ist „Fortsetzen“, solange pausiert.
     /// Im Pomodoro-Modus zusätzlich „Überspringen“ für die nächste Phase.
+    /// Ist das Fenster zu schmal für die Beschriftungen, zeigen die Knöpfe nur ihr Symbol.
     private func controls(_ task: TaskItem) -> some View {
+        ViewThatFits(in: .horizontal) {
+            controlButtons(task)
+            controlButtons(task).labelStyle(.iconOnly)
+        }
+    }
+
+    private func controlButtons(_ task: TaskItem) -> some View {
         let paused = !timer.isRunning
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: TW.Space.s) {
