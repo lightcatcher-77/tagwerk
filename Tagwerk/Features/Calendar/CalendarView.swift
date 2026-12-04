@@ -1,22 +1,42 @@
 import SwiftUI
 import SwiftData
 
-/// Kalender wie bei Quest: Raster von gestern bis in sieben Tagen mit Stundenachse und erfassten
-/// Zeitblöcken, Tagessummen im Kopf, Quest-Zeit dieser Woche gegen das Ziel und „Arbeit erfassen“.
-/// iPhone: Tagesleiste zum Antippen eines Tages, darunter die Zeitleiste dieses einen Tages.
-/// Dort öffnen sich auch Logbuch und Rückblick (am Mac ist der Rückblick ein eigener Tab).
+/// Kalender wie bei Quest: Raster über sieben Tage (anfangs gestern bis +5) mit Stundenachse und
+/// erfassten Zeitblöcken, Tagessummen im Kopf, Quest-Zeit dieser Woche gegen das Ziel und „Arbeit erfassen“.
+/// Mac: ‹ › blättert um sieben Tage. iPhone: wischbare Tagesleiste zum Antippen eines Tages,
+/// darunter die Zeitleiste dieses einen Tages. Dort öffnen sich auch Logbuch und Rückblick
+/// (am Mac ist der Rückblick ein eigener Tab). Die Monatsansicht zeigt die erfasste Zeit je Tag.
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var selectedDay = Day.today
+    /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
+    @State private var page: Int? = 0
+    @State private var showMonth = false
     @State private var showManual = false
     @State private var showLogbook = false
     @State private var showReview = false
 
     private var isCompact: Bool { sizeClass == .compact }
 
-    private var days: [Date] { Day.planDays }
+    /// Wischbereich der iPhone-Tagesleiste: rund fünf Jahre in beide Richtungen.
+    private static let pages = -260...260
+
+    private func days(ofPage page: Int) -> [Date] { (0..<7).map { Day.adding(page * 7 - 1 + $0) } }
+    private var days: [Date] { days(ofPage: page ?? 0) }
+
+    private func page(of day: Date) -> Int {
+        let offset = Calendar.current.dateComponents([.day], from: Day.adding(-1), to: day).day ?? 0
+        return Int((Double(offset) / 7).rounded(.down))
+    }
+
+    /// Springt zu einem Tag (aus der Monatsansicht oder „Heute“).
+    private func jump(to day: Date) {
+        selectedDay = day
+        page = page(of: day)
+        showMonth = false
+    }
 
     private func entries(on day: Date) -> [TimeEntry] {
         let end = Day.adding(1, to: day)
@@ -35,6 +55,8 @@ struct CalendarView: View {
                 compactHeader
             } else {
                 PageHeader(title: "Kalender") {
+                    if !showMonth { pageSwitcher }
+                    viewPicker
                     Button("Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                         .buttonStyle(.glass)
                     weekTotal
@@ -42,28 +64,15 @@ struct CalendarView: View {
                     pageLinks
                     #endif
                 }
-                dayHeaders
+                if !showMonth { dayHeaders }
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    HStack(alignment: .top, spacing: 0) {
-                        HourLabels()
-                        ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
-                            DayTimeline(day: day, entries: entries(on: day))
-                                .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
-                                .background(Calendar.current.isDateInToday(day)
-                                            ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
-                                .overlay(alignment: .leading) {
-                                    Rectangle().fill(Color.twHairline).frame(width: 1)
-                                }
-                        }
-                    }
-                    .padding(.vertical, TW.Space.xs)
-                }
-                .onAppear { scrollToNow(proxy) }
+            if showMonth {
+                MonthView(entries: entries, selectedDay: selectedDay, onSelect: jump(to:))
+                    .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+                    .padding(.bottom, TW.Space.m)
+            } else {
+                timeline
             }
-            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
-            .padding(.bottom, TW.Space.m)
         }
         .padding(.horizontal, isCompact ? TW.Space.m : TW.Space.l)
         .background(Color.twBackground)
@@ -77,6 +86,55 @@ struct CalendarView: View {
             ReviewView().navigationBarTitleDisplayMode(.inline)
         }
         #endif
+    }
+
+    private var timeline: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                HStack(alignment: .top, spacing: 0) {
+                    HourLabels()
+                    ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
+                        DayTimeline(day: day, entries: entries(on: day))
+                            .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
+                            .background(Calendar.current.isDateInToday(day)
+                                        ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(Color.twHairline).frame(width: 1)
+                            }
+                    }
+                }
+                .padding(.vertical, TW.Space.xs)
+            }
+            .onAppear { scrollToStart(proxy) }
+            .onChange(of: selectedDay) { scrollToStart(proxy) }
+            .onChange(of: page) { scrollToStart(proxy) }
+        }
+        .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+        .padding(.bottom, TW.Space.m)
+    }
+
+    /// Wechsel zwischen Tages- bzw. Wochenraster und Monatsansicht.
+    private var viewPicker: some View {
+        Picker("Ansicht", selection: $showMonth) {
+            Text("Woche").tag(false)
+            Text("Monat").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    /// Mac: ‹ Heute › blättert um sieben Tage.
+    private var pageSwitcher: some View {
+        HStack(spacing: TW.Space.xs) {
+            Button { page = (page ?? 0) - 1 } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel("Vorige sieben Tage")
+            Button("Heute") { jump(to: Day.today) }
+                .disabled(page == 0)
+            Button { page = (page ?? 0) + 1 } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Nächste sieben Tage")
+        }
+        .buttonStyle(.borderless)
     }
 
     #if os(iOS)
@@ -94,46 +152,72 @@ struct CalendarView: View {
                 #if os(iOS)
                 pageLinks
                 #endif
+                HeaderIconButton(title: showMonth ? "Tagesansicht" : "Monatsansicht",
+                                 systemImage: showMonth ? Icon.calendar : Icon.month) { showMonth.toggle() }
                 HeaderIconButton(title: "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
             }
-            weekTotal
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.bottom, TW.Space.s)
-            weekStrip
+            HStack(alignment: .bottom) {
+                if !showMonth && selectedDay != Day.today {
+                    Button("Heute") { jump(to: Day.today) }
+                        .buttonStyle(.glass)
+                }
+                Spacer(minLength: TW.Space.s)
+                weekTotal
+            }
+            .padding(.bottom, TW.Space.s)
+            if !showMonth { weekStrip }
         }
         .padding(.bottom, TW.Space.s)
     }
 
-    /// Neun Tage mit Summe; Tippen wählt den Tag.
+    /// Sieben Tage je Seite, seitenweise wischbar in Vergangenheit und Zukunft; Tippen wählt den Tag.
+    /// Beim Wischen wandert die Auswahl auf denselben Wochentag der neuen Seite.
     private var weekStrip: some View {
-        HStack(spacing: TW.Space.xxs) {
-            ForEach(days, id: \.self) { day in
-                let isSelected = day == selectedDay
-                let isToday = Calendar.current.isDateInToday(day)
-                Button { selectedDay = day } label: {
-                    VStack(spacing: 2) {
-                        Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.twCaption)
-                            .foregroundStyle(isSelected ? Color.twOnAccent : Color.twTextSecondary)
-                        Text(day.formatted(.dateTime.day()))
-                            .font(.twMeta.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccent : Color.twTextPrimary))
-                        Text(TWFormat.duration(total(entries(on: day))))
-                            .font(.twCaption).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.5)   // neun Tage auf iPhone-Breite
-                            .foregroundStyle(isSelected ? Color.twOnAccent : Color.twTextSecondary)
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Self.pages, id: \.self) { page in
+                    HStack(spacing: TW.Space.xs) {
+                        ForEach(days(ofPage: page), id: \.self) { dayButton($0) }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, TW.Space.xs)
-                    .background(isSelected ? Color.twAccent : Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.s))
-                    .contentShape(RoundedRectangle.tw(TW.Radius.s))
+                    .containerRelativeFrame(.horizontal)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(TWFormat.dayTitle(day))
-                .accessibilityValue(TWFormat.duration(total(entries(on: day))))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .onChange(of: page) { old, new in
+            guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
+            selectedDay = Day.adding((new - old) * 7, to: selectedDay)
+        }
+    }
+
+    private func dayButton(_ day: Date) -> some View {
+        let isSelected = day == selectedDay
+        let isToday = Calendar.current.isDateInToday(day)
+        return Button { selectedDay = day } label: {
+            VStack(spacing: TW.Space.xxs) {
+                Text(day.formatted(.dateTime.weekday(.narrow)))
+                    .font(.twCaption)
+                    .foregroundStyle(isSelected ? Color.twOnAccent : Color.twTextSecondary)
+                Text(day.formatted(.dateTime.day()))
+                    .font(.twMeta.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccent : Color.twTextPrimary))
+                Text(TWFormat.duration(total(entries(on: day))))
+                    .font(.twCaption).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(isSelected ? Color.twOnAccent : Color.twTextSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, TW.Space.s)
+            .background(isSelected ? Color.twAccent : Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.s))
+            .contentShape(RoundedRectangle.tw(TW.Radius.s))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(TWFormat.dayTitle(day))
+        .accessibilityValue(TWFormat.duration(total(entries(on: day))))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// „2 h 36 / 20 h Quest-Zeit“ mit Balken.
@@ -169,8 +253,17 @@ struct CalendarView: View {
         }
     }
 
-    private func scrollToNow(_ proxy: ScrollViewProxy) {
-        let hour = Calendar.current.component(.hour, from: .now)
-        proxy.scrollTo(max(0, hour - 3), anchor: .top)
+    /// Heute: kurz vor die aktuelle Uhrzeit. Andere Tage: zum ersten Eintrag, sonst 8 Uhr.
+    private func scrollToStart(_ proxy: ScrollViewProxy) {
+        let shown = isCompact ? [selectedDay] : days
+        let hour: Int
+        if shown.contains(Day.today) {
+            hour = Calendar.current.component(.hour, from: .now) - 3
+        } else if let first = shown.flatMap(entries(on:)).map(\.start).min() {
+            hour = Calendar.current.component(.hour, from: first) - 1
+        } else {
+            hour = 8
+        }
+        proxy.scrollTo(max(0, hour), anchor: .top)
     }
 }
