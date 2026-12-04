@@ -49,6 +49,8 @@ enum TW {
         static let focusRingMac:   CGFloat = 340
         /// Kleinster Fokus-Ring, wenn das Fenster schrumpft
         static let focusRingMin:   CGFloat = 140
+        /// Fokus: Platz für Notizen (Formatleiste + einige Zeilen), der beim Ring freigehalten wird
+        static let focusNotesMin:  CGFloat = 160
         /// Mac: kleinste Fenstergröße; darunter passt der Fokus-Timer nicht mehr ganz hinein
         static let windowMinWidth:  CGFloat = 400
         static let windowMinHeight: CGFloat = 480

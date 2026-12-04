@@ -11,6 +11,8 @@ import UIKit
 /// - „Abschließen“ bucht die Zeit, hakt ab und springt pausiert zur nächsten offenen Aufgabe.
 /// - Aufbau wie Quests Fokus: Zurück-Pfeil, „FOKUS · QUEST“, Status „LÄUFT / PAUSIERT“,
 ///   Textknöpfe „Pausieren / Fortsetzen“ und „Abschließen“.
+/// - Mac: Zurück sitzt in der Fensterleiste (MacRootView), iPhone: eigene Kopfzeile oben.
+///   Darunter beginnt der Inhalt direkt, damit die Notizen möglichst sichtbar bleiben.
 struct FocusView: View {
     var platform: TimerHeroFont.Platform = .phone
     /// Mac: Fokus liegt als Bereich im Fenster, Zurück führt zu Start. nil = Sheet/Vollbild schließen.
@@ -40,10 +42,10 @@ struct FocusView: View {
         entries.filter { $0.start >= Day.today }.reduce(0) { $0 + $1.duration }
     }
     private var ringMax: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
-    /// Innenabstand des Inhalts: oben Platz für die Kopfzeile, unten wie seitlich.
-    private let topInset = TW.Space.l + TW.Space.xxl
+    /// Innenabstand des Inhalts oben und unten.
+    private let verticalInset = TW.Space.m
     private var ringSize: CGFloat {
-        let fitsHeight = viewport.height - topInset - TW.Space.l - chromeHeight
+        let fitsHeight = viewport.height - 2 * verticalInset - chromeHeight - TW.Size.focusNotesMin
         let fitsWidth = viewport.width - 2 * TW.Space.l
         return min(ringMax, fitsHeight, fitsWidth).clamped(to: TW.Size.focusRingMin...ringMax)
     }
@@ -58,7 +60,9 @@ struct FocusView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .top) { topBar }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if onClose == nil { topBar }
+        }
         .background(AmbientBackground(primary: questColor))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
         .onAppear {
@@ -131,22 +135,28 @@ struct FocusView: View {
                     controls(task)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    chromeHeight = height - ringSize
+                    chromeHeight = height - (hasRing(task) ? ringSize : 0)
                 }
 
-                // Notizen und Tagessumme rücken im kleinen Fenster unter den sichtbaren Bereich (scrollbar).
-                FocusNotes(task: task)
+                // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
+                NotesEditor(task: task)
+                    .id(task.persistentModelID)
                     .frame(maxWidth: TW.Size.focusRingMac)
 
                 Text("Heute \(TWFormat.duration(trackedToday)) erfasst · \(openToday.count) offen")
                     .font(.twMeta)
                     .foregroundStyle(Color.twTextSecondary)
             }
-            .padding(TW.Space.l)
-            .padding(.top, TW.Space.xxl)
+            .padding(.horizontal, TW.Space.l)
+            .padding(.vertical, verticalInset)
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+    }
+
+    /// Ring nur mit Ziel (geplante Dauer oder Pomodoro); ohne Ring nimmt die Uhr keine Ringhöhe ein.
+    private func hasRing(_ task: TaskItem) -> Bool {
+        (timer.usesPomodoro || task.estimatedMinutes > 0) && !typeSize.isAccessibilitySize
     }
 
     @ViewBuilder
@@ -158,7 +168,7 @@ struct FocusView: View {
         let ringColor: Color = pomodoro && timer.phase == .rest ? .twSuccess : questColor.color
 
         ZStack {
-            if let progress, !typeSize.isAccessibilitySize {
+            if let progress, hasRing(task) {
                 ProgressRingTW(value: progress, color: ringColor, size: ringSize)
             }
             VStack(spacing: TW.Space.xs) {
@@ -171,7 +181,7 @@ struct FocusView: View {
                     .foregroundStyle(Color.twTextSecondary)
             }
         }
-        .frame(height: ringSize)
+        .frame(height: hasRing(task) ? ringSize : nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pomodoro
             ? "\(Int(seconds) / 60) Minuten \(Int(seconds) % 60) Sekunden verbleibend"
@@ -245,18 +255,5 @@ struct FocusView: View {
 
     private func complete(_ task: TaskItem) {
         TaskActions.toggleDone(task, timer: timer, toasts: toasts, next: nextTask(after: task))
-    }
-}
-
-/// Notiz zur Aufgabe unter dem Timer (solide Mulde, kein Glas).
-private struct FocusNotes: View {
-    @Bindable var task: TaskItem
-    var body: some View {
-        TextField("Notizen", text: $task.notes, axis: .vertical)
-            .font(.twBody)
-            .lineLimit(3...10)
-            .textFieldStyle(.plain)
-            .padding(TW.Space.m)
-            .background(Color.twTextPrimary.opacity(0.07), in: RoundedRectangle.tw(TW.Radius.field))
     }
 }
