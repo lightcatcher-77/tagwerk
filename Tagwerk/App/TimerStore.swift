@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(macOS)
+import MediaPlayer
+#endif
 
 /// Der eine Timer der App, aufgebaut wie bei Quest:
 /// - Es gibt immer nur eine aktuelle Aufgabe. Startet man eine andere, wird die erste pausiert.
@@ -36,6 +39,9 @@ final class TimerStore {
 
     init(toasts: ToastCenter) {
         self.toasts = toasts
+        #if os(macOS)
+        setUpRemoteCommands()
+        #endif
     }
 
     // MARK: Zustand
@@ -161,6 +167,9 @@ final class TimerStore {
             segmentStart = start
             startTicking()
         }
+        #if os(macOS)
+        publishNowPlaying()
+        #endif
     }
 
     // MARK: Intern
@@ -218,7 +227,55 @@ final class TimerStore {
         let defaults = UserDefaults.standard
         defaults.set(task?.uid.uuidString, forKey: Stored.taskUID)
         defaults.set(segmentStart, forKey: Stored.segmentStart)
+        #if os(macOS)
+        publishNowPlaying()
+        #endif
     }
+
+    #if os(macOS)
+    // MARK: Now Playing (Test: Anzeige in der Notch von Vorssaint und im Kontrollzentrum)
+
+    /// Meldet die aktuelle Aufgabe bei macOS als „Now Playing“. Notch-Apps wie
+    /// Vorssaint zeigen dann Titel, Quest und Zeit an.
+    private func publishNowPlaying() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard let task else {
+            center.nowPlayingInfo = nil
+            center.playbackState = .stopped
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: task.title,
+            MPMediaItemPropertyArtist: task.quest?.name ?? "Tagwerk",
+            MPNowPlayingInfoPropertyPlaybackRate: isRunning ? 1.0 : 0.0
+        ]
+        if usesPomodoro {
+            info[MPMediaItemPropertyPlaybackDuration] = phaseLength
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = phaseLength - remaining()
+        } else {
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedToday()
+        }
+        center.nowPlayingInfo = info
+        center.playbackState = isRunning ? .playing : .paused
+    }
+
+    /// Play/Pause-Taste und die Knöpfe in der Notch steuern den Timer.
+    private func setUpRemoteCommands() {
+        let commands = MPRemoteCommandCenter.shared()
+        commands.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePause() }
+            return .success
+        }
+        commands.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
+        }
+        commands.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+    }
+    #endif
 
     private func startTicking() {
         ticker?.cancel()
