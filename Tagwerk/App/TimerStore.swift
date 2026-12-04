@@ -253,7 +253,13 @@ final class TimerStore {
             info[MPMediaItemPropertyPlaybackDuration] = phaseLength
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = phaseLength - remaining()
         } else {
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsedToday()
+            // Ohne Dauer zeigt Vorssaint weder Balken noch Zeit. Dauer = Schätzung,
+            // sonst (oder wenn überschritten) die nächste volle Stunde.
+            let elapsed = elapsedToday()
+            let estimate = TimeInterval(task.estimatedMinutes * 60)
+            let nextHour = (floor(elapsed / 3600) + 1) * 3600
+            info[MPMediaItemPropertyPlaybackDuration] = estimate > elapsed ? estimate : nextHour
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
         }
         center.nowPlayingInfo = info
         center.playbackState = isRunning ? .playing : .paused
