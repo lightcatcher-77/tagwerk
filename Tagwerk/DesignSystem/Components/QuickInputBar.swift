@@ -128,6 +128,17 @@ struct QuickInputBar: View {
                 insertButton(top: false)
             }
             .background(Color.twSurface2.opacity(0.5), in: RoundedRectangle.tw(TW.Radius.xs))
+            Button(action: submit) {   // wie Enter, wichtig fürs iPhone
+                Image(systemName: Icon.add)
+                    .font(.twCaption.weight(.semibold))
+                    .foregroundStyle(Color.twOnAccent)
+                    .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
+                    .background(Color.twAccent, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(title.isEmpty)
+            .help("Anlegen")
+            .accessibilityLabel("Anlegen")
         }
         .padding(.leading, TW.Space.s)
         .padding(.trailing, TW.Space.xxs)
@@ -175,10 +186,10 @@ struct QuickInputBar: View {
                     }
                     .buttonStyle(.plain)
                 }
-                hint("Enter ohne Auswahl: ohne Deliverable")
+                hint("Enter oder + ohne Auswahl: ohne Deliverable")
             } else {
                 questSuggestions
-                if questQuery == nil { hint("Enter ohne Auswahl: Sonstiges") }
+                if questQuery == nil { hint("Enter oder + ohne Auswahl: Sonstiges") }
             }
         }
         .padding(TW.Space.dot)
