@@ -100,8 +100,14 @@ struct ManualEntrySheet: View {
     @State private var task: TaskItem?
     @State private var newTitle = ""
     @State private var quest: Quest?
-    @State private var start = Date.now.addingTimeInterval(-15 * 60)
-    @State private var end = Date.now
+    @State private var start: Date
+    @State private var end: Date
+
+    /// Ohne Angabe die letzten 15 Minuten; der Kalender übergibt die lange gedrückte Uhrzeit.
+    init(start: Date = .now.addingTimeInterval(-15 * 60), end: Date = .now) {
+        _start = State(initialValue: start)
+        _end = State(initialValue: end)
+    }
 
     private var canSave: Bool {
         end > start && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -155,8 +161,9 @@ struct ManualEntrySheet: View {
             target = task
         } else {
             target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespaces), day: start, quest: quest)
-            target.isDone = true
-            target.doneAt = end
+            // Im Kalender kann der Zeitraum in der Zukunft liegen: dann bleibt die Aufgabe offen.
+            target.isDone = end <= .now
+            target.doneAt = target.isDone ? end : nil
             context.insert(target)
         }
         let entry = TimeEntry(start: start, end: end, isPomodoro: false)

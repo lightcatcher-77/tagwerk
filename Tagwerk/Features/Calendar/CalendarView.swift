@@ -94,7 +94,7 @@ struct CalendarView: View {
                 HStack(alignment: .top, spacing: 0) {
                     HourLabels()
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
-                        DayTimeline(day: day, entries: entries(on: day))
+                        DayTimeline(day: day, entries: entries(on: day), onMoveToDay: jump(to:))
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)

@@ -21,17 +21,26 @@ struct HourLabels: View {
 /// auf Start und die Spalten im Kalender. Heute läuft eine Jetzt-Linie mit, ein laufender
 /// Timer erscheint als wachsender Block.
 /// Ein erfasster Block lässt sich wie in Apples Kalender bearbeiten: lange drücken (oder antippen),
-/// dann Anfang und Ende an den Griffen in 15-Minuten-Schritten ziehen.
+/// dann Anfang und Ende an den Griffen oder den ganzen Block in 15-Minuten-Schritten ziehen.
+/// Langes Drücken auf eine freie Uhrzeit öffnet „Arbeit erfassen“ mit 30 Minuten ab dort.
 struct DayTimeline: View {
     let day: Date
     let entries: [TimeEntry]
+    /// Gesetzt: Blöcke lassen sich seitlich auf andere Tage ziehen; erhält den neuen Tag.
+    var onMoveToDay: ((Date) -> Void)? = nil
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// Eintrag mit sichtbaren Griffen.
     @State private var editing: TimeEntry?
     /// Vorschau während des Ziehens, wird beim Loslassen gespeichert.
     @State private var draft: DateInterval?
+    /// Seitlicher Versatz beim Verschieben auf einen anderen Tag.
+    @State private var dragX: CGFloat = 0
+    @State private var width: CGFloat = 0
+    /// Beginn eines neuen Eintrags nach langem Drücken auf eine freie Uhrzeit.
+    @State private var newEntryStart: Date?
 
     private static let step: TimeInterval = 15 * 60
     private var dayStart: Date { Calendar.current.startOfDay(for: day) }
@@ -41,8 +50,6 @@ struct DayTimeline: View {
         TimelineView(.everyMinute) { timeline in
             ZStack(alignment: .topLeading) {
                 grid
-                    .contentShape(Rectangle())
-                    .onTapGesture { editing = nil }
                 ForEach(entries) { entry in
                     entryBlock(entry)
                 }
@@ -57,19 +64,48 @@ struct DayTimeline: View {
             .coordinateSpace(.named(Self.space))
         }
         .frame(height: TW.Size.hourHeight * 24, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: day) { editing = nil }
         .sensoryFeedback(.selection, trigger: draft)
+        .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
+        .sensoryFeedback(.impact, trigger: newEntryStart) { _, new in new != nil }
+        .sheet(isPresented: Binding(get: { newEntryStart != nil }, set: { if !$0 { newEntryStart = nil } })) {
+            if let start = newEntryStart {
+                ManualEntrySheet(start: start, end: start + Self.newEntryLength)
+            }
+        }
+    }
+
+    private static let newEntryLength: TimeInterval = 30 * 60
+
+    /// Tage, um die der gezogene Block seitlich versetzt ist. Mac: eine Spaltenbreite je Tag,
+    /// iPhone (eine Spalte über die ganze Breite): ein Drittel davon.
+    private var dayShift: Int {
+        let stepWidth = sizeClass == .compact ? width / 3 : width
+        guard onMoveToDay != nil, stepWidth > 0 else { return 0 }
+        return Int((dragX / stepWidth).rounded())
     }
 
     private static let space = "dayTimeline"
 
+    /// Stundenraster aus Viertelstunden: Antippen hebt die Auswahl auf, langes Drücken legt dort an.
     private var grid: some View {
         VStack(spacing: 0) {
-            ForEach(0..<24, id: \.self) { _ in
-                Rectangle().fill(Color.twHairline).frame(height: 1)
-                    .frame(maxWidth: .infinity, minHeight: TW.Size.hourHeight,
-                           maxHeight: TW.Size.hourHeight, alignment: .top)
+            ForEach(0..<24, id: \.self) { hour in
+                VStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { quarter in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { editing = nil }
+                            .onLongPressGesture(minimumDuration: 0.4) {
+                                editing = nil
+                                newEntryStart = dayStart.addingTimeInterval(TimeInterval(hour * 4 + quarter) * Self.step)
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: TW.Size.hourHeight, maxHeight: TW.Size.hourHeight)
+                .overlay(alignment: .top) { Rectangle().fill(Color.twHairline).frame(height: 1) }
             }
         }
     }
@@ -85,11 +121,14 @@ struct DayTimeline: View {
         let end = isEditing ? draft?.end ?? entry.end : entry.end
         let color = entry.task?.quest?.color.color ?? Color.twTextSecondary
         let title = entry.task?.title ?? "Gelöschte Aufgabe"
+        let targetDay = isEditing && dayShift != 0 ? Self.shifted(day, by: dayShift) : nil
         return block(title: title, color: color, start: start, end: end,
-                     done: entry.task?.isDone == true, editing: isEditing)
+                     done: entry.task?.isDone == true, editing: isEditing, targetDay: targetDay)
             .contentShape(Rectangle())
             .onTapGesture { editing = entry }
             .onLongPressGesture(minimumDuration: 0.3) { editing = entry }
+            // Vor den Griffen angehängt, damit deren eigene Gesten Vorrang behalten.
+            .highPriorityGesture(moveGesture(entry), including: isEditing ? .all : .subviews)
             .overlay(alignment: .top) {
                 if isEditing {
                     handle(color: color, alignment: .trailing)
@@ -122,7 +161,8 @@ struct DayTimeline: View {
             }
             #endif
             .accessibilityAction(named: "Eintrag löschen") { delete(entry) }
-            .offset(y: y(start))
+            .offset(x: isEditing ? dragX : 0, y: y(start))
+            .zIndex(isEditing ? 1 : 0)
     }
 
     /// Griff zum Ziehen: oben rechts für den Anfang, unten links für das Ende, wie in Apples Kalender.
@@ -159,13 +199,43 @@ struct DayTimeline: View {
             }
     }
 
+    /// Verschiebt den ganzen Block in 15-Minuten-Schritten, die Dauer bleibt gleich.
+    /// Seitlich gezogen landet er beim Loslassen auf einem anderen Tag (nur mit onMoveToDay).
+    private func moveGesture(_ entry: TimeEntry) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                let length = entry.duration
+                let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                let start = min(max(snapped(entry.start + delta), dayStart), Day.adding(1, to: day) - length)
+                draft = DateInterval(start: start, duration: length)
+                if onMoveToDay != nil { dragX = value.translation.width }
+            }
+            .onEnded { _ in
+                let shift = dayShift
+                if let draft {
+                    entry.start = Self.shifted(draft.start, by: shift)
+                    entry.end = Self.shifted(draft.end, by: shift)
+                }
+                draft = nil
+                dragX = 0
+                if shift != 0 {
+                    editing = nil
+                    onMoveToDay?(Self.shifted(day, by: shift))
+                }
+            }
+    }
+
+    private static func shifted(_ date: Date, by days: Int) -> Date {
+        Calendar.current.date(byAdding: .day, value: days, to: date) ?? date
+    }
+
     private func snapped(_ date: Date) -> Date {
         let steps = (date.timeIntervalSince(dayStart) / Self.step).rounded()
         return dayStart.addingTimeInterval(steps * Self.step)
     }
 
     private func block(title: String, color: Color, start: Date, end: Date, done: Bool,
-                       editing: Bool = false) -> some View {
+                       editing: Bool = false, targetDay: Date? = nil) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
@@ -174,7 +244,11 @@ struct DayTimeline: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(.twCaption).lineLimit(roomy && !editing ? 2 : 1)
                         .foregroundStyle(Color.twTextPrimary)
-                    if editing && roomy {
+                    if let targetDay {
+                        Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
+                            .font(.twCaption.weight(.semibold))
+                            .foregroundStyle(color)
+                    } else if editing && roomy {
                         Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
                             .font(.twCaption).monospacedDigit()
                             .foregroundStyle(Color.twTextSecondary)
