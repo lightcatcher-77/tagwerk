@@ -70,11 +70,11 @@ struct PlanView: View {
     private func section(title: String, day: Date?, tasks: [TaskItem]) -> some View {
         let isPast = day.map { $0 < Day.today } ?? false
         return Section {
-            ForEach(tasks) { TaskRow(task: $0) }
-                .onMove { source, destination in
-                    var items = tasks
-                    items.move(fromOffsets: source, toOffset: destination)
-                    for (index, task) in items.enumerated() { task.sortIndex = index }
+            // Ziehen statt .onMove: .onMove ordnet nur innerhalb eines Abschnitts um,
+            // zwischen Tagen kam deshalb nie etwas an.
+            ForEach(tasks) { TaskRow(task: $0).draggable($0.uid.uuidString) }
+                .dropDestination(for: String.self) { ids, index in
+                    drop(ids, on: day, into: tasks, at: index)
                 }
                 .opacity(isPast ? TW.Size.pastDayOpacity : 1)
         } header: {
@@ -94,7 +94,23 @@ struct PlanView: View {
                 }
             }
             .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
+            // Leere Tage haben keine Zeile als Ziel: Ablegen auf der Überschrift hängt hinten an.
+            .dropDestination(for: String.self) { ids, _ in
+                drop(ids, on: day, into: tasks, at: tasks.count)
+                return !isPast
+            }
         }
+    }
+
+    /// Legt gezogene Aufgaben an Position `index` des Tages ab und nummeriert den Tag neu.
+    private func drop(_ ids: [String], on day: Date?, into tasks: [TaskItem], at index: Int) {
+        guard !(day.map { $0 < Day.today } ?? false) else { return }
+        let moved = ids.compactMap { id in allTasks.first { $0.uid.uuidString == id && !$0.isDone } }
+        var items = tasks.filter { !moved.contains($0) }
+        let shift = tasks.prefix(index).filter { moved.contains($0) }.count
+        items.insert(contentsOf: moved, at: min(index - shift, items.count))
+        for task in moved { task.day = day }
+        for (position, task) in items.enumerated() { task.sortIndex = position }
     }
 
     // MARK: Mac / iPad
