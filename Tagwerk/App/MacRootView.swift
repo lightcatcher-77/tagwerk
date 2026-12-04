@@ -18,7 +18,7 @@ struct MacRootView: View {
         NavigationStack { detail }
             // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
             .id(app.section)
-            .safeAreaInset(edge: .bottom) { ControlLayer(showPill: false) }
+            .safeAreaBar(edge: .bottom) { ControlLayer(showPill: false) }
             .focusable()
             .focused($detailFocused)
             .focusEffectDisabled()
@@ -183,16 +183,17 @@ struct MenuBarTimerPanel: View {
                         Image(systemName: Icon.stop)
                             .frame(width: TW.Size.menuBarButton, height: TW.Size.menuBarButton)
                     }
-                    .buttonStyle(.plain)
-                    .twGlass(in: Circle(), interactive: true)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
                     .accessibilityLabel("Timer beenden")
                     Button(action: timer.togglePause) {
                         Image(systemName: timer.isPaused ? Icon.play : Icon.pause)
                             .foregroundStyle(Color.twOnAccent)
                             .frame(width: TW.Size.menuBarButton, height: TW.Size.menuBarButton)
                     }
-                    .buttonStyle(.plain)
-                    .twGlass(in: Circle(), tint: timer.tint, interactive: true)
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .tint(timer.tint)
                     .accessibilityLabel(timer.isPaused ? "Fortsetzen" : "Pausieren")
                 }
             } else {

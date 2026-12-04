@@ -100,9 +100,9 @@ struct QuickInputBar: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color.twOnAccent)
                     .frame(width: TW.Size.sendButton, height: TW.Size.sendButton)
+                    .background(Color.twAccent, in: Circle())   // solide, kein Glas auf der Glas-Leiste
             }
             .buttonStyle(.plain)
-            .twGlass(in: Circle(), tint: .twAccent, interactive: true)
             .disabled(title.isEmpty)
             .accessibilityLabel("Anlegen")
             Button(action: onClose) {
