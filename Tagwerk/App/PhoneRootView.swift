@@ -36,19 +36,19 @@ struct PhoneRootView: View {
                 NavigationStack {
                     TodayView().toolbar { todayToolbar }
                 }
-                .safeAreaInset(edge: .bottom) { ControlLayer() }
+                .safeAreaBar(edge: .bottom) { ControlLayer() }
             }
             Tab("Plan", systemImage: Icon.week, value: TabID.plan) {
                 NavigationStack { PlanView() }
-                    .safeAreaInset(edge: .bottom) { ControlLayer() }
+                    .safeAreaBar(edge: .bottom) { ControlLayer() }
             }
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
                 NavigationStack { QuestsView() }
-                    .safeAreaInset(edge: .bottom) { ControlLayer() }
+                    .safeAreaBar(edge: .bottom) { ControlLayer() }
             }
             Tab("Logbuch", systemImage: Icon.logbook, value: TabID.logbook) {
                 NavigationStack { LogbookView() }
-                    .safeAreaInset(edge: .bottom) { ControlLayer() }
+                    .safeAreaBar(edge: .bottom) { ControlLayer() }
             }
             Tab("Neu", systemImage: Icon.add, value: TabID.new, role: .search) {
                 Color.twBackground
