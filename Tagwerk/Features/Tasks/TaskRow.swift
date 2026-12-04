@@ -67,7 +67,13 @@ struct TaskMenu: View {
             Menu {
                 Button("Heute") { TaskActions.move(task, to: Day.today, toasts: toasts) }
                 Button("Morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
-                Button("Nächste Woche") { TaskActions.move(task, to: Day.nextWeek, toasts: toasts) }
+                // Die übrigen Tage des Plans (bis +7), damit man auch auf dem iPhone jeden Tag erreicht.
+                ForEach(2...7, id: \.self) { offset in
+                    let day = Day.adding(offset)
+                    Button(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) {
+                        TaskActions.move(task, to: day, toasts: toasts)
+                    }
+                }
                 Button("Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
             } label: {
                 Label("Verschieben", systemImage: Icon.week)
