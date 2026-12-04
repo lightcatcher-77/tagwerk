@@ -255,7 +255,7 @@ struct NotesEditor: View {
         let before = Array(old.characters)
         let after = Array(new.characters)
         guard after.count == before.count + 1 else { return }
-        let changed = zip(before, after).firstIndex { $0 != $1 } ?? before.count
+        let changed = before.indices.first { before[$0] != after[$0] } ?? before.count
         guard after[changed] == "\n" else { return }
 
         let lines = Self.lines(of: new)
