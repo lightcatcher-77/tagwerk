@@ -2,9 +2,9 @@
 import SwiftUI
 import SwiftData
 
-/// Mac: Tabs oben wie bei Quest (Start · Plan · Kalender · Fokus · Quests · Rückblick),
+/// Mac: Tabs oben (Start · Plan · Kalender · Quests · Rückblick),
 /// Timer-Pille in der Toolbar und Einzeltasten-Kürzel wie bei Quest.
-/// Im Fokus verschwindet die Leiste, Zurück (Esc) führt zu Start.
+/// Den Fokus öffnet die Timer-Pille (oder F); dort verschwindet die Leiste, Zurück (Esc) führt zu Start.
 struct MacRootView: View {
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
@@ -31,7 +31,6 @@ struct MacRootView: View {
                         Text("Start").tag(AppState.Section.today)
                         Text("Plan").tag(AppState.Section.plan)
                         Text("Kalender").tag(AppState.Section.calendar)
-                        Text("Fokus").tag(AppState.Section.focus)
                         Text("Quests").tag(AppState.Section.quests)
                         Text("Rückblick").tag(AppState.Section.review)
                     }
