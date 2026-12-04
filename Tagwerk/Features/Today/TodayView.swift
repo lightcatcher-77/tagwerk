@@ -4,12 +4,14 @@ import SwiftData
 /// Start (6.1), aufgebaut wie Quests Start: Datum als Überschrift, rechts oben Zeit heute und
 /// Wochenbalken, links die Aufgaben mit Eingabefeld oben (Oben/Unten, # für Quest),
 /// Filter und Auge, Erledigtes als Stapel; rechts die Tages-Zeitleiste mit erfasster Zeit.
-/// Abweichung von Quest: eine gemeinsame, frei sortierbare Liste statt „Quest-Aufgaben“ und „Sonstiges“.
+/// Abweichung von Quest: eine gemeinsame, frei sortierbare Liste statt „Quest-Aufgaben“ und „Sonstiges“,
+/// darüber liegengebliebene Aufgaben der Vortage mit „Heute“ bzw. Wahl eines anderen Tages.
 struct TodayView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
     @Query private var entries: [TimeEntry]
     @Environment(AppState.self) private var app
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var showDone = false
@@ -17,12 +19,14 @@ struct TodayView: View {
 
     private var today: Date { Day.today }
 
-    /// Offene Aufgaben von heute und liegengebliebene Aufgaben der Vortage.
+    /// Offene Aufgaben von heute.
     private var openTasks: [TaskItem] {
-        allTasks.filter { task in
-            guard !task.isDone, let day = task.day else { return false }
-            return day <= today
-        }
+        allTasks.filter { !$0.isDone && $0.day.map(Calendar.current.isDateInToday) == true }
+    }
+    /// Liegengebliebene Aufgaben der Vortage, älteste zuerst.
+    private var overdueTasks: [TaskItem] {
+        allTasks.filter { !$0.isDone && ($0.day ?? today) < today && app.shows($0) }
+            .sorted { ($0.day ?? today) < ($1.day ?? today) }
     }
     private var shownOpen: [TaskItem] { openTasks.filter { app.shows($0) } }
     private var doneTasks: [TaskItem] {
@@ -94,6 +98,17 @@ struct TodayView: View {
 
     private var list: some View {
         List {
+            if !overdueTasks.isEmpty {
+                Text("ÜBERFÄLLIG").font(.twCaption).tracking(1).foregroundStyle(Color.twWarning)
+                    .plainRow()
+                ForEach(overdueTasks) { task in
+                    TaskRow(task: task, accessory: AnyView(RescheduleButtons(task: task)))
+                        .accessibilityAction(named: "Auf heute") {
+                            TaskActions.move(task, to: today, toasts: toasts)
+                        }
+                }
+            }
+
             HStack {
                 Text("AUFGABEN").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
                 Spacer()
@@ -178,6 +193,34 @@ struct TodayView: View {
         var tasks = shownOpen
         tasks.move(fromOffsets: source, toOffset: destination)
         for (index, task) in tasks.enumerated() { task.sortIndex = index }
+    }
+}
+
+/// Überfällige Aufgabe: mit einem Klick auf heute, oder im Kalender einen der nächsten sieben Tage wählen
+/// (weiter voraus zeigt der Plan nicht).
+private struct RescheduleButtons: View {
+    let task: TaskItem
+    @Environment(ToastCenter.self) private var toasts
+    @State private var picking = false
+
+    var body: some View {
+        HStack(spacing: TW.Space.xs) {
+            Button("Heute") { TaskActions.move(task, to: Day.today, toasts: toasts) }
+            Button("Anderer Tag", systemImage: Icon.week) { picking = true }
+                .labelStyle(.iconOnly)
+                .popover(isPresented: $picking) {
+                    DatePicker("Tag", selection: Binding(get: { Day.today }, set: { day in
+                        picking = false
+                        TaskActions.move(task, to: day, toasts: toasts)
+                    }), in: Day.today...Day.adding(7), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .padding(TW.Space.m)
+                    .presentationCompactAdaptation(.popover)
+                }
+        }
+        .font(.twMeta)
+        .buttonStyle(.glass)
     }
 }
 

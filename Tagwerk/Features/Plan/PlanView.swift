@@ -1,8 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// Woche planen (6.2), aufgebaut wie Quests Plan: eine Spalte pro Wochentag mit eigenem
-/// Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
+/// Woche planen (6.2), aufgebaut wie Quests Plan: eine Spalte pro Tag (gestern bis in sieben Tagen)
+/// mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
+/// Ältere Tage zeigt der Rückblick.
 /// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum.
 /// iPhone: Liste mit einem Abschnitt pro Tag.
 struct PlanView: View {
@@ -10,7 +11,6 @@ struct PlanView: View {
     private var allTasks: [TaskItem]
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var weekStart = Day.weekStart()
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
 
@@ -41,10 +41,9 @@ struct PlanView: View {
             PageHeader(title: "Woche planen") {
                 TaskFilterButtons()
                 if usesBoard {
-                    Text(weekStart.formatted(.dateTime.month(.wide).year()))
+                    Text(Day.today.formatted(.dateTime.month(.wide).year()))
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                 }
-                WeekSwitcher(weekStart: $weekStart, compact: !usesBoard)
             }
             .padding(.horizontal, usesBoard ? TW.Space.l : TW.Space.m)
             if usesBoard { board } else { list }
@@ -58,7 +57,7 @@ struct PlanView: View {
 
     private var list: some View {
         List {
-            ForEach(Day.days(ofWeek: weekStart), id: \.self) { day in
+            ForEach(Day.planDays, id: \.self) { day in
                 section(title: day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)),
                         day: day, tasks: tasks(on: day))
             }
@@ -104,7 +103,7 @@ struct PlanView: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: TW.Space.s) {
-                    ForEach(Day.days(ofWeek: weekStart), id: \.self) { day in
+                    ForEach(Day.planDays, id: \.self) { day in
                         DayColumn(day: day, tasks: tasks(on: day)).id(day)
                     }
                     DayColumn(day: nil, tasks: backlog)

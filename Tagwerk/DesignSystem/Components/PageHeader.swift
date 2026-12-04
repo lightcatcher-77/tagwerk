@@ -59,10 +59,8 @@ struct HeaderIconButton: View {
 }
 
 /// Wochennavigation wie bei Quest: ‹ Zeitraum › und „Diese Woche“.
-/// `compact` (iPhone): ohne Knopf „Diese Woche“; Tippen auf den Zeitraum springt zur aktuellen Woche.
 struct WeekSwitcher: View {
     @Binding var weekStart: Date
-    var compact = false
 
     private var range: String {
         let end = Day.adding(6, to: weekStart)
@@ -73,20 +71,11 @@ struct WeekSwitcher: View {
         HStack(spacing: TW.Space.xs) {
             Button { weekStart = Day.adding(-7, to: weekStart) } label: { Image(systemName: "chevron.left") }
                 .accessibilityLabel("Vorige Woche")
-            if compact {
-                Button { weekStart = Day.weekStart() } label: {
-                    Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
-                }
-                .accessibilityHint("Springt zur aktuellen Woche")
-            } else {
-                Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
-            }
+            Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             Button { weekStart = Day.adding(7, to: weekStart) } label: { Image(systemName: "chevron.right") }
                 .accessibilityLabel("Nächste Woche")
-            if !compact {
-                Button("Diese Woche") { weekStart = Day.weekStart() }
-                    .disabled(weekStart == Day.weekStart())
-            }
+            Button("Diese Woche") { weekStart = Day.weekStart() }
+                .disabled(weekStart == Day.weekStart())
         }
         .buttonStyle(.borderless)
     }

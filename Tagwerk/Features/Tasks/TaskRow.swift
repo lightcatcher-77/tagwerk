@@ -5,6 +5,7 @@ import SwiftData
 /// Als Listenzeile (Start, Quest-Detail) und als Karte im Wochen-Board.
 struct TaskRow: View {
     let task: TaskItem
+    var accessory: AnyView? = nil
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -14,7 +15,7 @@ struct TaskRow: View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
                  onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : timer.start(task) },
-                 isRunning: timer.isRunning)
+                 isRunning: timer.isRunning, accessory: accessory)
         .onTapGesture { editing = true }
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
