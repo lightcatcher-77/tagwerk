@@ -88,6 +88,9 @@ enum TW {
         static let calendarDayMinWidth: CGFloat = 96
         static let timeBlockMinHeight: CGFloat = 3
         static let timeBlockTitleMinHeight: CGFloat = 18
+        /// Griffe zum Ziehen von Anfang und Ende eines Zeitblocks (Punkt und Trefferfläche)
+        static let timeHandleDot:  CGFloat = 10
+        static let timeHandleHit:  CGFloat = 32
         static let nowDot:         CGFloat = 7
         static let weekBarWidth:   CGFloat = 120
         static let questGridMin:   CGFloat = 280

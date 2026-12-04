@@ -28,6 +28,7 @@ enum Icon {
     static let reopen = "arrow.counterclockwise"
     static let completeQuest = "trophy"
     static let calendar = "calendar.day.timeline.left"
+    static let month = "calendar"
     static let back = "chevron.left"
     static let filter = "line.3.horizontal.decrease"
     static let filterActive = "line.3.horizontal.decrease.circle.fill"
