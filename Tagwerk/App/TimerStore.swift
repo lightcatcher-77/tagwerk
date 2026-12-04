@@ -1,8 +1,5 @@
 import SwiftUI
 import SwiftData
-#if os(macOS)
-import MediaPlayer
-#endif
 
 /// Der eine Timer der App, aufgebaut wie bei Quest:
 /// - Es gibt immer nur eine aktuelle Aufgabe. Startet man eine andere, wird die erste pausiert.
@@ -39,9 +36,6 @@ final class TimerStore {
 
     init(toasts: ToastCenter) {
         self.toasts = toasts
-        #if os(macOS)
-        setUpRemoteCommands()
-        #endif
     }
 
     // MARK: Zustand
@@ -168,7 +162,6 @@ final class TimerStore {
             startTicking()
         }
         #if os(macOS)
-        publishNowPlaying()
         syncVorssaint()
         #endif
     }
@@ -229,7 +222,6 @@ final class TimerStore {
         defaults.set(task?.uid.uuidString, forKey: Stored.taskUID)
         defaults.set(segmentStart, forKey: Stored.segmentStart)
         #if os(macOS)
-        publishNowPlaying()
         syncVorssaint()
         #endif
     }
@@ -246,8 +238,23 @@ final class TimerStore {
         let running = segmentStart != nil ? task?.uid : nil
         guard running != vorssaintTaskUID else { return }
         if vorssaintTaskUID != nil { openVorssaint("stop") }
-        if running != nil { openVorssaint("start?mode=stopwatch&elapsed=\(Int(elapsedToday()))") }
+        if let task, running != nil { openVorssaint(startCommand(for: task)) }
         vorssaintTaskUID = running
+    }
+
+    /// Stoppuhr ab der heute erfassten Zeit, dazu Aufgabe, Quest-Farbe und Ziel für den
+    /// Fortschritt: die Schätzung, sonst (oder wenn überschritten) die nächste volle Stunde.
+    private func startCommand(for task: TaskItem) -> String {
+        let elapsed = elapsedToday()
+        let estimate = TimeInterval(task.estimatedMinutes * 60)
+        let goal = estimate > elapsed ? estimate : (floor(elapsed / 3600) + 1) * 3600
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+?#"))
+        let title = task.title.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+        var command = "start?mode=stopwatch&elapsed=\(Int(elapsed))&goal=\(Int(goal))&title=\(title)"
+        if let raw = task.quest?.colorRaw, let color = QuestColor(rawValue: raw) {
+            command += "&color=\(color.onBlackHex)"
+        }
+        return command
     }
 
     private func openVorssaint(_ command: String) {
@@ -255,55 +262,6 @@ final class TimerStore {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         NSWorkspace.shared.open(url, configuration: configuration)
-    }
-
-    // MARK: Now Playing (Test: Anzeige in der Notch von Vorssaint und im Kontrollzentrum)
-
-    /// Meldet die aktuelle Aufgabe bei macOS als „Now Playing“. Notch-Apps wie
-    /// Vorssaint zeigen dann Titel, Quest und Zeit an.
-    private func publishNowPlaying() {
-        let center = MPNowPlayingInfoCenter.default()
-        guard let task else {
-            center.nowPlayingInfo = nil
-            center.playbackState = .stopped
-            return
-        }
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: task.title,
-            MPMediaItemPropertyArtist: task.quest?.name ?? "Tagwerk",
-            MPNowPlayingInfoPropertyPlaybackRate: isRunning ? 1.0 : 0.0
-        ]
-        if usesPomodoro {
-            info[MPMediaItemPropertyPlaybackDuration] = phaseLength
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = phaseLength - remaining()
-        } else {
-            // Ohne Dauer zeigt Vorssaint weder Balken noch Zeit. Dauer = Schätzung,
-            // sonst (oder wenn überschritten) die nächste volle Stunde.
-            let elapsed = elapsedToday()
-            let estimate = TimeInterval(task.estimatedMinutes * 60)
-            let nextHour = (floor(elapsed / 3600) + 1) * 3600
-            info[MPMediaItemPropertyPlaybackDuration] = estimate > elapsed ? estimate : nextHour
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed
-        }
-        center.nowPlayingInfo = info
-        center.playbackState = isRunning ? .playing : .paused
-    }
-
-    /// Play/Pause-Taste und die Knöpfe in der Notch steuern den Timer.
-    private func setUpRemoteCommands() {
-        let commands = MPRemoteCommandCenter.shared()
-        commands.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.togglePause() }
-            return .success
-        }
-        commands.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.resume() }
-            return .success
-        }
-        commands.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
-            return .success
-        }
     }
     #endif
 

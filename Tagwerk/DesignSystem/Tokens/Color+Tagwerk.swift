@@ -73,6 +73,8 @@ enum QuestColor: String, CaseIterable, Codable, Identifiable {
     var color: Color { Color(light: hex.light, dark: hex.dark) }
     /// Immer die Dunkel-Variante (Menüleiste, Live Activity auf Schwarz).
     var onBlack: Color { Color(hex: hex.dark) }
+    /// Dunkel-Variante als Hex-Text (z. B. für Vorssaints Insel).
+    var onBlackHex: String { String(format: "%06X", hex.dark) }
 
     var displayName: String {
         switch self {
