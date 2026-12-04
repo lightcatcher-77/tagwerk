@@ -77,6 +77,7 @@ struct FocusView: View {
                 Image(systemName: Icon.back)
                     .font(.body.weight(.semibold))
                     .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .twGlass(in: Circle(), interactive: true)
