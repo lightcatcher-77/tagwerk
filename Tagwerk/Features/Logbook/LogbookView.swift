@@ -51,13 +51,6 @@ struct LogbookView: View {
         .background(Color.twBackground)
         .navigationTitle("Logbuch")
         .toolbar {
-            #if os(iOS)
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationLink { ReviewView() } label: {
-                    Label("Rückblick", systemImage: Icon.review)
-                }
-            }
-            #endif
             ToolbarItem(placement: .primaryAction) {
                 Button("Arbeit erfassen", systemImage: Icon.add) { showManual = true }
             }

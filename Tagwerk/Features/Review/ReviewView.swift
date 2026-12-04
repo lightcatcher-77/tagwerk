@@ -105,7 +105,7 @@ struct ReviewView: View {
                     .buttonStyle(.glassProminent)
                     .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, TW.Space.l)
+            .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
@@ -122,12 +122,23 @@ struct ReviewView: View {
         let daysSoFar = weekStart == Day.weekStart()
             ? Double((Calendar.current.dateComponents([.day], from: weekStart, to: Day.today).day ?? 0) + 1)
             : 7
-        return HStack(spacing: TW.Space.s) {
-            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(questSeconds)) / \(weekGoal) h",
-                     detail: "\(TWFormat.percent(questSeconds / goal)) des Ziels", valueColor: .twAccent)
+        let goalTile = StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(questSeconds)) / \(weekGoal) h",
+                                detail: "\(TWFormat.percent(questSeconds / goal)) des Ziels", valueColor: .twAccent)
+        let otherTiles = Group {
             StatTile(label: "Tagesdurchschnitt", value: TWFormat.duration(totalSeconds / daysSoFar))
             StatTile(label: "Quest-Arbeit", value: TWFormat.percent(questShare),
                      detail: "Sonstiges \(TWFormat.percent(totalSeconds > 0 ? 1 - questShare : 0))")
+        }
+        // Schmal (iPhone): Ziel-Kachel über die volle Breite, die anderen beiden darunter.
+        return Group {
+            if isWide {
+                HStack(spacing: TW.Space.s) { goalTile; otherTiles }
+            } else {
+                VStack(spacing: TW.Space.s) {
+                    goalTile
+                    HStack(spacing: TW.Space.s) { otherTiles }
+                }
+            }
         }
     }
 

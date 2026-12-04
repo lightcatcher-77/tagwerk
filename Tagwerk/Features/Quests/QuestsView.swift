@@ -9,6 +9,7 @@ struct QuestsView: View {
 
     @Query(sort: \Quest.sortIndex) private var quests: [Quest]
     @Query private var entries: [TimeEntry]
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var filter: Filter = .active
     @State private var showNew = false
 
@@ -46,7 +47,7 @@ struct QuestsView: View {
                                    message: "Hast du ein Ziel erreicht, öffne die Quest und wähle „Quest abschließen“. Ihre Stunden zählen weiter in jedem Rückblick.")
                 } else {
                     Text(filter == .active
-                         ? "Klicke auf eine Quest, um Deliverables und Aufgaben zu sehen."
+                         ? "\(sizeClass == .compact ? "Tippe" : "Klicke") auf eine Quest, um Deliverables und Aufgaben zu sehen."
                          : "Sieh, wie weit du gekommen bist.")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: TW.Size.questGridMin), spacing: TW.Space.s)],
@@ -64,7 +65,7 @@ struct QuestsView: View {
                     }
                 }
             }
-            .padding(.horizontal, TW.Space.l)
+            .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
         }
         .background(Color.twBackground)
