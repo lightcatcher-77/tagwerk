@@ -17,6 +17,7 @@ struct ReviewView: View {
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var weekStart = Day.weekStart()
     @State private var reflection: WeekReflection?
+    @State private var isWideWindow = true
 
     private struct DayValue: Identifiable {
         let day: Date
@@ -68,7 +69,7 @@ struct ReviewView: View {
     }
     private var isWide: Bool {
         #if os(macOS)
-        true
+        isWideWindow
         #else
         sizeClass == .regular
         #endif
@@ -106,6 +107,9 @@ struct ReviewView: View {
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.bottom, TW.Space.l)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
+            isWideWindow = $0
         }
         .background(Color.twBackground)
         .navigationTitle("Rückblick")

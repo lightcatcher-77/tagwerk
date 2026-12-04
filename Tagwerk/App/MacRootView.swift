@@ -16,6 +16,8 @@ struct MacRootView: View {
     var body: some View {
         @Bindable var app = app
         NavigationStack { detail }
+            // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
+            .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
             // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
             .id(app.section)
             .safeAreaBar(edge: .bottom) { ControlLayer(showPill: false) }
