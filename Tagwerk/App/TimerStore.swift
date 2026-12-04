@@ -169,6 +169,7 @@ final class TimerStore {
         }
         #if os(macOS)
         publishNowPlaying()
+        syncVorssaint()
         #endif
     }
 
@@ -229,10 +230,33 @@ final class TimerStore {
         defaults.set(segmentStart, forKey: Stored.segmentStart)
         #if os(macOS)
         publishNowPlaying()
+        syncVorssaint()
         #endif
     }
 
     #if os(macOS)
+    // MARK: Vorssaint-Insel (braucht Daniels Vorssaint-Build mit vorssaint://timer-Links)
+
+    /// Aufgabe, für die Vorssaints Stoppuhr gerade läuft; nil = gestoppt.
+    private var vorssaintTaskUID: UUID?
+
+    /// Startet bzw. stoppt die Stoppuhr in Vorssaints Insel, sobald sich etwas ändert.
+    /// Sie läuft ab der heute erfassten Zeit weiter. Pomodoro-Pausen zählen nicht.
+    private func syncVorssaint() {
+        let running = segmentStart != nil ? task?.uid : nil
+        guard running != vorssaintTaskUID else { return }
+        if vorssaintTaskUID != nil { openVorssaint("stop") }
+        if running != nil { openVorssaint("start?mode=stopwatch&elapsed=\(Int(elapsedToday()))") }
+        vorssaintTaskUID = running
+    }
+
+    private func openVorssaint(_ command: String) {
+        guard let url = URL(string: "vorssaint://timer/\(command)") else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        NSWorkspace.shared.open(url, configuration: configuration)
+    }
+
     // MARK: Now Playing (Test: Anzeige in der Notch von Vorssaint und im Kontrollzentrum)
 
     /// Meldet die aktuelle Aufgabe bei macOS als „Now Playing“. Notch-Apps wie
