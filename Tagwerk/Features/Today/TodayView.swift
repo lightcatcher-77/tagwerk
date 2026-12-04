@@ -47,13 +47,16 @@ struct TodayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: TWFormat.dayTitle(.now)) {
-                dayStats
-                #if os(iOS)
-                // iPhone: Fokus und Einstellungen als Glas-Knöpfe im Kopf (Mac: Timer-Pille bzw. Menü).
-                if isCompact { Spacer(minLength: 0) }
-                HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
-                HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
-                #endif
+                // Eine Zeile als Ganzes, damit der Kopf auf dem iPhone nie untereinander umbricht.
+                HStack(spacing: TW.Space.s) {
+                    dayStats
+                    #if os(iOS)
+                    // iPhone: Fokus und Einstellungen als Glas-Knöpfe im Kopf (Mac: Timer-Pille bzw. Menü).
+                    if isCompact { Spacer(minLength: 0) }
+                    HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
+                    HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
+                    #endif
+                }
             }
             // iPhone: Rand 16 wie im Design-System; die Listenzeilen bringen ihren Rand selbst mit.
             .padding(.horizontal, isCompact ? TW.Space.m : 0)
