@@ -1,0 +1,329 @@
+import SwiftUI
+
+/// Formatierbare Notiz zur Aufgabe (Fokus), gleich auf Mac und iPhone:
+/// Überschrift, fett, kursiv, unterstrichen, Stichpunkte, nummerierte Liste, Ein-/Ausrücken.
+/// Listen und Einzüge stehen als Zeichen im Text („• “, „1. “, Tabulator), weil der
+/// SwiftUI-TextEditor keine eigenen Listen kennt. Enter setzt eine Liste fort, Enter in
+/// einem leeren Punkt beendet sie.
+/// Gespeichert wird der reine Text in `notes` (bleibt überall lesbar) und die Zeichen-
+/// formatierung als JSON in `notesFormat`. Passt der Text nicht mehr dazu, weil die Notiz
+/// anderswo geändert wurde, erscheint sie unformatiert.
+struct NotesEditor: View {
+    @Bindable var task: TaskItem
+    @State private var text = AttributedString()
+    @State private var selection = AttributedTextSelection()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TW.Space.xxs) {
+            formatBar
+            TextEditor(text: $text, selection: $selection)
+                .font(.twBody)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: TW.Size.focusNotesMin - TW.Size.headerButton)
+                .overlay(alignment: .topLeading) {
+                    if text.characters.isEmpty {
+                        Text("Notizen")
+                            .font(.twBody)
+                            .foregroundStyle(Color.twTextSecondary)
+                            .padding(.leading, TW.Space.dot)
+                            .allowsHitTesting(false)
+                    }
+                }
+        }
+        .padding(TW.Space.s)
+        .background(Color.twTextPrimary.opacity(0.07), in: RoundedRectangle.tw(TW.Radius.field))
+        .onAppear(perform: load)
+        .onChange(of: text) { old, new in
+            continueList(old: old, new: new)
+            save()
+        }
+    }
+
+    private var formatBar: some View {
+        HStack(spacing: 0) {
+            formatButton("Überschrift", Icon.heading) { toggleHeading() }
+            formatButton("Fett", Icon.bold, key: "b") { toggleInline(\.bold) }
+            formatButton("Kursiv", Icon.italic, key: "i") { toggleInline(\.italic) }
+            formatButton("Unterstrichen", Icon.underline, key: "u") { toggleUnderline() }
+            formatButton("Stichpunkte", Icon.bulletList) { toggleList(numbered: false) }
+            formatButton("Nummerierte Liste", Icon.numberList) { toggleList(numbered: true) }
+            formatButton("Ausrücken", Icon.outdent, key: "[") { shiftIndent(by: -1) }
+            formatButton("Einrücken", Icon.indent, key: "]") { shiftIndent(by: 1) }
+        }
+        .foregroundStyle(Color.twTextSecondary)
+    }
+
+    private func formatButton(_ title: String, _ symbol: String, key: KeyEquivalent? = nil,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .command) })
+        .accessibilityLabel(title)
+        .help(title)
+    }
+
+    // MARK: Zeichenformat
+
+    struct Style: Hashable {
+        var bold = false
+        var italic = false
+        var heading = false
+    }
+
+    private static func font(for style: Style) -> Font {
+        let font = Font.system(style.heading ? .title3 : .body,
+                               weight: style.bold || style.heading ? .bold : .regular)
+        return style.italic ? font.italic() : font
+    }
+
+    /// Schrift → Format. Der Editor bekommt nur Schriften aus `font(for:)`; alles andere gilt als normal.
+    private static let styles: [Font: Style] = {
+        var table: [Font: Style] = [:]
+        for heading in [false, true] {
+            for bold in [false, true] {
+                for italic in [false, true] {
+                    let style = Style(bold: bold, italic: italic, heading: heading)
+                    if table[font(for: style)] == nil { table[font(for: style)] = style }
+                }
+            }
+        }
+        return table
+    }()
+
+    private static func style(of font: Font?) -> Style {
+        font.flatMap { styles[$0] } ?? Style()
+    }
+
+    private func toggleInline(_ flag: WritableKeyPath<Style, Bool>) {
+        var target: Bool?
+        text.transformAttributes(in: &selection) {
+            let current: Font? = $0.font
+            var style = Self.style(of: current)
+            if target == nil { target = !style[keyPath: flag] }
+            style[keyPath: flag] = target ?? true
+            $0.font = Self.font(for: style)
+        }
+    }
+
+    private func toggleUnderline() {
+        var target: Text.LineStyle?
+        var decided = false
+        text.transformAttributes(in: &selection) {
+            let current: Text.LineStyle? = $0.underlineStyle
+            if !decided {
+                target = current == nil ? Text.LineStyle.single : nil
+                decided = true
+            }
+            $0.underlineStyle = target
+        }
+    }
+
+    // MARK: Zeilen (Überschrift, Listen, Einzug)
+
+    private func toggleHeading() {
+        editLines { lines, range in
+            let makeHeading = !range.allSatisfy { Self.isHeading(lines[$0]) }
+            for index in range {
+                var line = lines[index]
+                for run in line.runs {
+                    let current: Font? = run.font
+                    var style = Self.style(of: current)
+                    style.heading = makeHeading
+                    line[run.range].font = Self.font(for: style)
+                }
+                if line.characters.isEmpty, makeHeading {
+                    line = AttributedString(" ")
+                    line.font = Self.font(for: Style(heading: true))
+                }
+                lines[index] = line
+            }
+        }
+    }
+
+    private static func isHeading(_ line: AttributedString) -> Bool {
+        line.runs.contains { run in
+            let current: Font? = run.font
+            return style(of: current).heading
+        }
+    }
+
+    private func toggleList(numbered: Bool) {
+        editLines { lines, range in
+            let already = range.allSatisfy {
+                let marker = Self.prefix(of: lines[$0]).marker
+                return numbered ? marker.first?.isNumber == true : marker == Self.bullet
+            }
+            for (count, index) in range.enumerated() {
+                let marker = already ? "" : (numbered ? "\(count + 1). " : Self.bullet)
+                Self.setPrefix(&lines[index], tabs: Self.prefix(of: lines[index]).tabs, marker: marker)
+            }
+        }
+    }
+
+    private func shiftIndent(by delta: Int) {
+        editLines { lines, range in
+            for index in range {
+                let prefix = Self.prefix(of: lines[index])
+                Self.setPrefix(&lines[index], tabs: max(0, prefix.tabs + delta), marker: prefix.marker)
+            }
+        }
+    }
+
+    private static let bullet = "• "
+
+    /// Einzug (Tabulatoren) und Listenzeichen am Zeilenanfang.
+    private static func prefix(of line: AttributedString) -> (tabs: Int, marker: String) {
+        let plain = String(line.characters)
+        let tabs = plain.prefix { $0 == "\t" }.count
+        let rest = plain.dropFirst(tabs)
+        if rest.hasPrefix(bullet) { return (tabs, bullet) }
+        let digits = rest.prefix { $0.isNumber }
+        if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(". ") {
+            return (tabs, String(digits) + ". ")
+        }
+        return (tabs, "")
+    }
+
+    private static func setPrefix(_ line: inout AttributedString, tabs: Int, marker: String) {
+        let old = prefix(of: line)
+        let end = line.characters.index(line.startIndex, offsetBy: old.tabs + old.marker.count)
+        let attributes = end < line.endIndex
+            ? line[end..<line.characters.index(after: end)].runs.first?.attributes ?? AttributeContainer()
+            : AttributeContainer()
+        line.replaceSubrange(line.startIndex..<end,
+                             with: AttributedString(String(repeating: "\t", count: tabs) + marker,
+                                                    attributes: attributes))
+    }
+
+    /// Wendet `change` auf alle Zeilen an, die die Auswahl berührt, und setzt den Cursor ans Ende.
+    private func editLines(_ change: (inout [AttributedString], ClosedRange<Int>) -> Void) {
+        let selected = selectedOffsets()
+        let plain = String(text.characters)
+        let first = plain.prefix(selected.lowerBound).filter { $0 == "\n" }.count
+        let last = plain.prefix(selected.upperBound).filter { $0 == "\n" }.count
+        var lines = Self.lines(of: text)
+        change(&lines, first...last)
+        var joined = AttributedString()
+        for (index, line) in lines.enumerated() {
+            if index > 0 { joined.append(AttributedString("\n")) }
+            joined.append(line)
+        }
+        text = joined
+        let cursor = lines[...last].reduce(last) { $0 + $1.characters.count }
+        selection = AttributedTextSelection(
+            insertionPoint: text.characters.index(text.startIndex, offsetBy: cursor))
+    }
+
+    private static func lines(of text: AttributedString) -> [AttributedString] {
+        var lines: [AttributedString] = []
+        var start = text.startIndex
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.characters.index(after: index)
+            if text.characters[index] == "\n" {
+                lines.append(AttributedString(text[start..<index]))
+                start = next
+            }
+            index = next
+        }
+        lines.append(AttributedString(text[start..<text.endIndex]))
+        return lines
+    }
+
+    private func selectedOffsets() -> Range<Int> {
+        let characters = text.characters
+        let indices = selection.indices(in: text)
+        if case .insertionPoint(let point) = indices {
+            let offset = characters.distance(from: characters.startIndex, to: point)
+            return offset..<offset
+        }
+        if case .ranges(let set) = indices, let lower = set.ranges.first?.lowerBound,
+           let upper = set.ranges.last?.upperBound {
+            return characters.distance(from: characters.startIndex, to: lower)
+                ..< characters.distance(from: characters.startIndex, to: upper)
+        }
+        return 0..<0
+    }
+
+    /// Enter in einer Listen- oder eingerückten Zeile: nächste Zeile bekommt dasselbe Zeichen
+    /// (Nummer + 1). Enter in einem leeren Punkt nimmt den Punkt weg.
+    private func continueList(old: AttributedString, new: AttributedString) {
+        let before = Array(old.characters)
+        let after = Array(new.characters)
+        guard after.count == before.count + 1 else { return }
+        let changed = zip(before, after).firstIndex { $0 != $1 } ?? before.count
+        guard after[changed] == "\n" else { return }
+
+        let lines = Self.lines(of: new)
+        let lineIndex = after[..<changed].filter { $0 == "\n" }.count
+        let previous = Self.prefix(of: lines[lineIndex])
+        guard previous.tabs > 0 || !previous.marker.isEmpty else { return }
+
+        var updated = new
+        let breakIndex = updated.characters.index(updated.startIndex, offsetBy: changed)
+        if lines[lineIndex].characters.count == previous.tabs + previous.marker.count {
+            // Leerer Punkt: Zeichen und den neuen Umbruch entfernen.
+            let lineLength = lines[lineIndex].characters.count
+            let lineStart = updated.characters.index(breakIndex, offsetBy: -lineLength)
+            updated.removeSubrange(lineStart..<updated.characters.index(after: breakIndex))
+            text = updated
+            selection = AttributedTextSelection(
+                insertionPoint: text.characters.index(text.startIndex, offsetBy: changed - lineLength))
+            return
+        }
+        var marker = previous.marker
+        if let number = Int(marker.dropLast(2)) { marker = "\(number + 1). " }
+        let insertAt = updated.characters.index(after: breakIndex)
+        let prefix = String(repeating: "\t", count: previous.tabs) + marker
+        updated.insert(AttributedString(prefix), at: insertAt)
+        text = updated
+        selection = AttributedTextSelection(
+            insertionPoint: text.characters.index(text.startIndex, offsetBy: changed + 1 + prefix.count))
+    }
+
+    // MARK: Speichern
+
+    private struct Run: Codable {
+        var text: String
+        var bold = false
+        var italic = false
+        var heading = false
+        var underline = false
+        var isPlain: Bool { !bold && !italic && !heading && !underline }
+    }
+
+    private func load() {
+        if let data = task.notesFormat,
+           let runs = try? JSONDecoder().decode([Run].self, from: data),
+           runs.map(\.text).joined() == task.notes {
+            var loaded = AttributedString()
+            for run in runs {
+                var part = AttributedString(run.text)
+                part.font = Self.font(for: Style(bold: run.bold, italic: run.italic, heading: run.heading))
+                if run.underline { part.underlineStyle = Text.LineStyle.single }
+                loaded.append(part)
+            }
+            text = loaded
+        } else {
+            text = AttributedString(task.notes)
+        }
+    }
+
+    private func save() {
+        let runs = text.runs.map { run in
+            let font: Font? = run.font
+            let underline: Text.LineStyle? = run.underlineStyle
+            let style = Self.style(of: font)
+            return Run(text: String(text[run.range].characters), bold: style.bold, italic: style.italic,
+                       heading: style.heading, underline: underline != nil)
+        }
+        let plain = String(text.characters)
+        let format = runs.allSatisfy(\.isPlain) ? nil : try? JSONEncoder().encode(runs)
+        if task.notes != plain { task.notes = plain }
+        if task.notesFormat != format { task.notesFormat = format }
+    }
+}

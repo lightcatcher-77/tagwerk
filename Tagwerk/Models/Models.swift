@@ -77,6 +77,8 @@ final class TaskItem {
     var isDone: Bool = false
     var doneAt: Date?
     var notes: String = ""
+    /// Formatierung der Notiz (JSON, siehe NotesEditor); nil = unformatiert.
+    var notesFormat: Data?
     var createdAt: Date = Date.now
 
     var quest: Quest?

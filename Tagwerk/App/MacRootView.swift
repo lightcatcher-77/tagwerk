@@ -4,7 +4,7 @@ import SwiftData
 
 /// Mac: Tabs oben (Start · Plan · Kalender · Quests · Rückblick),
 /// Timer-Pille in der Toolbar und Einzeltasten-Kürzel wie bei Quest.
-/// Den Fokus öffnet die Timer-Pille (oder F); dort verschwindet die Leiste, Zurück (Esc) führt zu Start.
+/// Den Fokus öffnet die Timer-Pille (oder F); dort zeigt die Leiste nur Zurück (Esc) zu Start.
 struct MacRootView: View {
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
@@ -26,29 +26,35 @@ struct MacRootView: View {
             .focusEffectDisabled()
             .onKeyPress(phases: .down, action: handleKey)
             .toolbar(removing: .title)
-            .toolbar(app.section == .focus ? .hidden : .visible, for: .windowToolbar)
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    Picker("Bereich", selection: $app.section) {
-                        Text("Start").tag(AppState.Section.today)
-                        Text("Plan").tag(AppState.Section.plan)
-                        Text("Kalender").tag(AppState.Section.calendar)
-                        Text("Quests").tag(AppState.Section.quests)
-                        Text("Rückblick").tag(AppState.Section.review)
+                if app.section == .focus {
+                    ToolbarItem(placement: .navigation) {
+                        Button("Zurück", systemImage: Icon.back) { app.section = .today }
+                            .keyboardShortcut(.cancelAction)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                if timer.isActive {
-                    ToolbarItem(placement: .principal) {
-                        TimerPill(compact: true) { app.section = .focus }
-                            .frame(width: TW.Size.pillMacWidth)
+                } else {
+                    ToolbarItem(placement: .navigation) {
+                        Picker("Bereich", selection: $app.section) {
+                            Text("Start").tag(AppState.Section.today)
+                            Text("Plan").tag(AppState.Section.plan)
+                            Text("Kalender").tag(AppState.Section.calendar)
+                            Text("Quests").tag(AppState.Section.quests)
+                            Text("Rückblick").tag(AppState.Section.review)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Neue Aufgabe", systemImage: Icon.add) { showNew = true }
-                        .keyboardShortcut("n", modifiers: .command)
+                    if timer.isActive {
+                        ToolbarItem(placement: .principal) {
+                            TimerPill(compact: true) { app.section = .focus }
+                                .frame(width: TW.Size.pillMacWidth)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Neue Aufgabe", systemImage: Icon.add) { showNew = true }
+                            .keyboardShortcut("n", modifiers: .command)
+                    }
                 }
             }
             .onAppear { detailFocused = true }
