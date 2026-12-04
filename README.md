@@ -4,7 +4,8 @@ Persönliche Aufgaben- und Fokus-App für Mac, iPhone und iPad (SwiftUI, iOS 26 
 
 ## Stand: Prototyp 0.3 (Screens und Abläufe eng an der Vorbild-App Quest)
 
-- **Navigation (Mac):** Tabs oben wie in Quest: Start · Plan · Kalender · Fokus · Quests · Rückblick. iPhone: Tab-Leiste Start, Plan, Quests, Logbuch, Plus.
+- **Navigation (Mac):** Tabs oben wie in Quest: Start · Plan · Kalender · Quests · Rückblick, Fokus über die Timer-Pille (F).
+- **iPhone:** Tab-Leiste Start · Plan · Kalender · Quests und Plus (Schnelleingabe mit `#Quest`). Seitenköpfe wie am Mac, Knöpfe als Glas-Kreise: auf Start Fokus und Einstellungen, im Kalender Logbuch, Rückblick und „Arbeit erfassen“. Kalender als Tagesansicht mit antippbarer Wochenleiste. Statt Einzeltasten: Wischen nach rechts startet den Timer, nach links „Erledigt“ / „Auf morgen“, langes Drücken öffnet das Menü (Verschieben, Quest ändern, Löschen), Tippen öffnet die Aufgabe.
 - **Start:** Datum als Überschrift, rechts oben Zeit heute und Wochenbalken. Links eine gemeinsame, frei sortierbare Liste aus Quest- und sonstigen Aufgaben mit Eingabefeld oben (Oben/Unten, `#Quest`), Quest-Filter und Auge für „Sonstiges“, Play/Pause direkt an der Karte, Erledigtes als Stapel. Rechts die Tages-Zeitleiste mit erfasster Zeit und Jetzt-Linie.
 - **Plan:** eine Spalte pro Wochentag mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, dazu die Spalte „Irgendwann“ (Backlog). Filter und Auge wie auf Start.
 - **Kalender:** Wochenraster mit Stundenachse und erfassten Zeitblöcken, Tagessummen, Wochensumme gegen das Ziel, „Arbeit erfassen“.

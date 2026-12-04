@@ -44,9 +44,9 @@ struct PlanView: View {
                     Text(weekStart.formatted(.dateTime.month(.wide).year()))
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                 }
-                WeekSwitcher(weekStart: $weekStart)
+                WeekSwitcher(weekStart: $weekStart, compact: !usesBoard)
             }
-            .padding(.horizontal, TW.Space.l)
+            .padding(.horizontal, usesBoard ? TW.Space.l : TW.Space.m)
             if usesBoard { board } else { list }
         }
         .background(Color.twBackground)

@@ -35,6 +35,7 @@ struct TodayView: View {
         let start = Day.weekStart()
         return entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
     }
+    private var isCompact: Bool { sizeClass == .compact }
     private var showsTimeline: Bool {
         #if os(macOS)
         isWideWindow
@@ -45,7 +46,17 @@ struct TodayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: TWFormat.dayTitle(.now)) { dayStats }
+            PageHeader(title: TWFormat.dayTitle(.now)) {
+                dayStats
+                #if os(iOS)
+                // iPhone: Fokus und Einstellungen als Glas-Knöpfe im Kopf (Mac: Timer-Pille bzw. Menü).
+                if isCompact { Spacer(minLength: 0) }
+                HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
+                HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
+                #endif
+            }
+            // iPhone: Rand 16 wie im Design-System; die Listenzeilen bringen ihren Rand selbst mit.
+            .padding(.horizontal, isCompact ? TW.Space.m : 0)
             HStack(alignment: .top, spacing: TW.Space.l) {
                 list
                 if showsTimeline {
@@ -53,7 +64,7 @@ struct TodayView: View {
                 }
             }
         }
-        .padding(.horizontal, TW.Space.l)
+        .padding(.horizontal, isCompact ? 0 : TW.Space.l)
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
             isWideWindow = $0
         }
@@ -188,6 +199,7 @@ struct StatTile: View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             Text(label).font(.twMeta).foregroundStyle(Color.twTextSecondary)
             Text(value).font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)   // iPhone: drei Kacheln nebeneinander
                 .foregroundStyle(valueColor)
             if let detail {
                 Text(detail).font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)

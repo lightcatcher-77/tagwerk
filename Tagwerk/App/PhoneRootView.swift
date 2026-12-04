@@ -1,11 +1,13 @@
 #if os(iOS)
 import SwiftUI
 
-/// iPhone/iPad: Tab-Leiste mit Start, Plan, Quests, Logbuch und separatem Plus (5.7).
-/// Rückblick liegt im Logbuch, Fokus öffnet sich über die Timer-Pille oder den Fokus-Knopf.
-/// (Der Mac hat stattdessen Tabs oben wie Quest, mit Kalender und Fokus als eigenen Bereichen.)
+/// iPhone/iPad: Tab-Leiste Start · Plan · Kalender · Quests und separates Plus (5.7),
+/// dieselben Bereiche wie die Tabs oben am Mac. Rückblick und Logbuch öffnen sich im Kalender-Kopf,
+/// Fokus über die Timer-Pille oder den Fokus-Knopf auf Start, Einstellungen über das Zahnrad auf Start.
+/// Die Seitenköpfe sind wie am Mac Teil des Inhalts, deshalb ist die Navigationsleiste
+/// auf den obersten Seiten ausgeblendet (in Unterseiten wie dem Quest-Detail erscheint sie).
 struct PhoneRootView: View {
-    enum TabID: Hashable { case today, plan, quests, logbook, new }
+    enum TabID: Hashable { case today, plan, calendar, quests, new }
 
     @Environment(AppState.self) private var app
 
@@ -15,15 +17,15 @@ struct PhoneRootView: View {
             switch app.section {
             case .today, .focus: .today
             case .plan: .plan
+            case .calendar, .review: .calendar
             case .quests: .quests
-            case .calendar, .review: .logbook
             }
         } set: { new in
             switch new {
             case .today: app.section = .today
             case .plan: app.section = .plan
+            case .calendar: app.section = .calendar
             case .quests: app.section = .quests
-            case .logbook: app.section = .calendar
             case .new: app.showQuickInput = true   // Plus öffnet die Schnelleingabe statt einer Suche.
             }
         }
@@ -33,22 +35,16 @@ struct PhoneRootView: View {
         @Bindable var app = app
         TabView(selection: tab) {
             Tab("Start", systemImage: Icon.today, value: TabID.today) {
-                NavigationStack {
-                    TodayView().toolbar { todayToolbar }
-                }
-                .safeAreaBar(edge: .bottom) { ControlLayer() }
+                page { TodayView() }
             }
             Tab("Plan", systemImage: Icon.week, value: TabID.plan) {
-                NavigationStack { PlanView() }
-                    .safeAreaBar(edge: .bottom) { ControlLayer() }
+                page { PlanView() }
+            }
+            Tab("Kalender", systemImage: Icon.calendar, value: TabID.calendar) {
+                page { CalendarView() }
             }
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
-                NavigationStack { QuestsView() }
-                    .safeAreaBar(edge: .bottom) { ControlLayer() }
-            }
-            Tab("Logbuch", systemImage: Icon.logbook, value: TabID.logbook) {
-                NavigationStack { LogbookView() }
-                    .safeAreaBar(edge: .bottom) { ControlLayer() }
+                page { QuestsView() }
             }
             Tab("Neu", systemImage: Icon.add, value: TabID.new, role: .search) {
                 Color.twBackground
@@ -60,13 +56,12 @@ struct PhoneRootView: View {
         .fullScreenCover(isPresented: $app.showFocus) { FocusView(platform: .phone) }
     }
 
-    @ToolbarContentBuilder private var todayToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button("Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let root = content()
+        return NavigationStack {
+            root.toolbarVisibility(.hidden, for: .navigationBar)
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button("Fokus", systemImage: Icon.focus) { app.showFocus = true }
-        }
+        .safeAreaBar(edge: .bottom) { ControlLayer() }
     }
 }
 #endif
