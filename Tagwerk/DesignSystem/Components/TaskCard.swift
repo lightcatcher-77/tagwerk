@@ -8,6 +8,8 @@ struct TaskCard: View {
     /// Play/Pause direkt an der Karte wie bei Quest; nil = kein Knopf.
     var onToggleTimer: (() -> Void)? = nil
     var isRunning = false
+    /// Zusätzliche Knöpfe rechts, z. B. „Heute“ bei überfälligen Aufgaben auf Start.
+    var accessory: AnyView? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -33,6 +35,7 @@ struct TaskCard: View {
                 metaRow
             }
             Spacer(minLength: 0)
+            if let accessory { accessory }
         }
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)

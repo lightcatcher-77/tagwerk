@@ -1,15 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// Kalender wie bei Quest: Wochenraster Mo–So mit Stundenachse und erfassten Zeitblöcken,
-/// Tagessummen im Kopf, Wochensumme gegen das Ziel und „Arbeit erfassen“ für Nachträge.
-/// iPhone: Wochenleiste zum Antippen eines Tages, darunter die Zeitleiste dieses einen Tages.
+/// Kalender wie bei Quest: Raster von gestern bis in sieben Tagen mit Stundenachse und erfassten
+/// Zeitblöcken, Tagessummen im Kopf, Quest-Zeit dieser Woche gegen das Ziel und „Arbeit erfassen“.
+/// iPhone: Tagesleiste zum Antippen eines Tages, darunter die Zeitleiste dieses einen Tages.
 /// Dort öffnen sich auch Logbuch und Rückblick (am Mac ist der Rückblick ein eigener Tab).
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
-    @State private var weekStart = Day.weekStart()
     @State private var selectedDay = Day.today
     @State private var showManual = false
     @State private var showLogbook = false
@@ -17,7 +16,7 @@ struct CalendarView: View {
 
     private var isCompact: Bool { sizeClass == .compact }
 
-    private var days: [Date] { Day.days(ofWeek: weekStart) }
+    private var days: [Date] { Day.planDays }
 
     private func entries(on day: Date) -> [TimeEntry] {
         let end = Day.adding(1, to: day)
@@ -26,8 +25,8 @@ struct CalendarView: View {
     private func total(_ list: [TimeEntry]) -> TimeInterval { list.reduce(0) { $0 + $1.duration } }
 
     private var weekQuestTime: TimeInterval {
-        let end = Day.adding(7, to: weekStart)
-        return total(entries.filter { $0.start >= weekStart && $0.start < end && $0.task?.quest != nil })
+        let start = Day.weekStart()
+        return total(entries.filter { $0.start >= start && $0.task?.quest != nil })
     }
 
     var body: some View {
@@ -36,7 +35,6 @@ struct CalendarView: View {
                 compactHeader
             } else {
                 PageHeader(title: "Kalender") {
-                    WeekSwitcher(weekStart: $weekStart)
                     Button("Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                         .buttonStyle(.glass)
                     weekTotal
@@ -63,7 +61,6 @@ struct CalendarView: View {
                     .padding(.vertical, TW.Space.xs)
                 }
                 .onAppear { scrollToNow(proxy) }
-                .onChange(of: weekStart) { scrollToNow(proxy) }
             }
             .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
             .padding(.bottom, TW.Space.m)
@@ -72,11 +69,6 @@ struct CalendarView: View {
         .background(Color.twBackground)
         .navigationTitle("Kalender")
         .sheet(isPresented: $showManual) { ManualEntrySheet() }
-        .onChange(of: weekStart) {
-            // Wochenwechsel: denselben Wochentag zeigen, in der aktuellen Woche heute.
-            let offset = Calendar.current.dateComponents([.day], from: Day.weekStart(selectedDay), to: selectedDay).day ?? 0
-            selectedDay = weekStart == Day.weekStart() ? Day.today : Day.adding(offset, to: weekStart)
-        }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
             LogbookView().navigationBarTitleDisplayMode(.inline)
@@ -95,7 +87,7 @@ struct CalendarView: View {
     }
     #endif
 
-    /// iPhone: Kopf mit Knöpfen, Woche mit Summe gegen das Ziel und eine antippbare Wochenleiste.
+    /// iPhone: Kopf mit Knöpfen, Quest-Zeit der Woche gegen das Ziel und eine antippbare Tagesleiste.
     private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Kalender") {
@@ -104,18 +96,15 @@ struct CalendarView: View {
                 #endif
                 HeaderIconButton(title: "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
             }
-            HStack(alignment: .center) {
-                WeekSwitcher(weekStart: $weekStart, compact: true)
-                Spacer(minLength: TW.Space.xs)
-                weekTotal
-            }
-            .padding(.bottom, TW.Space.s)
+            weekTotal
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.bottom, TW.Space.s)
             weekStrip
         }
         .padding(.bottom, TW.Space.s)
     }
 
-    /// Sieben Tage mit Summe; Tippen wählt den Tag.
+    /// Neun Tage mit Summe; Tippen wählt den Tag.
     private var weekStrip: some View {
         HStack(spacing: TW.Space.xxs) {
             ForEach(days, id: \.self) { day in
@@ -131,7 +120,7 @@ struct CalendarView: View {
                             .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccent : Color.twTextPrimary))
                         Text(TWFormat.duration(total(entries(on: day))))
                             .font(.twCaption).monospacedDigit()
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .lineLimit(1).minimumScaleFactor(0.5)   // neun Tage auf iPhone-Breite
                             .foregroundStyle(isSelected ? Color.twOnAccent : Color.twTextSecondary)
                     }
                     .frame(maxWidth: .infinity)

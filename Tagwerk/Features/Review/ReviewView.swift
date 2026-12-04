@@ -5,10 +5,12 @@ import Charts
 /// Wochenrückblick (6.6) aufgebaut wie in Quest: Quest-Stunden gegen das Wochenziel,
 /// Tagesdurchschnitt, Anteil Quest-Arbeit, Stunden pro Tag, Stunden nach Quest,
 /// Quest-Arbeit gegen Sonstiges und der Verlauf der letzten Wochen.
-/// Dazu (fehlt in Quest): Deliverables und die drei Reflexionsfragen.
+/// Dazu (fehlt in Quest): die erledigten Aufgaben der Woche nach Tag (Plan und Kalender zeigen nur
+/// gestern bis in sieben Tagen), Deliverables und die drei Reflexionsfragen.
 struct ReviewView: View {
     @Query private var entries: [TimeEntry]
     @Query private var reflections: [WeekReflection]
+    @Query(filter: #Predicate<TaskItem> { $0.isDone }) private var doneTasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
     @Environment(\.modelContext) private var context
@@ -22,6 +24,11 @@ struct ReviewView: View {
     private struct DayValue: Identifiable {
         let day: Date
         let hours: Double
+        var id: Date { day }
+    }
+    private struct DoneDay: Identifiable {
+        let day: Date
+        let tasks: [TaskItem]
         var id: Date { day }
     }
     private struct QuestValue: Identifiable {
@@ -67,6 +74,16 @@ struct ReviewView: View {
             return DayValue(day: start, hours: questTime(of: entries.filter { $0.start >= start && $0.start < end }) / 3600)
         }
     }
+    /// Erledigte Aufgaben der Woche, nach dem Tag des Erledigens; Tage ohne Aufgaben fehlen.
+    private var donePerDay: [DoneDay] {
+        Day.days(ofWeek: weekStart).compactMap { day in
+            let end = Day.adding(1, to: day)
+            let list = doneTasks
+                .filter { ($0.doneAt ?? .distantPast) >= day && ($0.doneAt ?? .distantPast) < end }
+                .sorted { ($0.doneAt ?? .distantPast) < ($1.doneAt ?? .distantPast) }
+            return list.isEmpty ? nil : DoneDay(day: day, tasks: list)
+        }
+    }
     private var isWide: Bool {
         #if os(macOS)
         isWideWindow
@@ -97,6 +114,7 @@ struct ReviewView: View {
                     }
                     weeksChart
                 }
+                doneList
                 deliverables
                 if let reflection {
                     ReflectionForm(reflection: reflection)
@@ -222,6 +240,29 @@ struct ReviewView: View {
                     }
             }
             .frame(height: TW.Size.chartHeight)
+        }
+        .reviewCard()
+    }
+
+    private var doneList: some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            CardTitle("Erledigt · \(donePerDay.reduce(0) { $0 + $1.tasks.count })")
+            if donePerDay.isEmpty {
+                Text("Keine erledigten Aufgaben in dieser Woche.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            }
+            ForEach(donePerDay) { group in
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    Text(group.day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                        .font(.twMeta.weight(.semibold))
+                    ForEach(group.tasks) { task in
+                        HStack(spacing: TW.Space.xs) {
+                            Circle().fill(task.quest?.color.color ?? Color.twTextSecondary)
+                                .frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                            Text(task.title).font(.twMeta).lineLimit(1)
+                        }
+                    }
+                }
+            }
         }
         .reviewCard()
     }

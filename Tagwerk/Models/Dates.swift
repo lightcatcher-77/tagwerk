@@ -15,6 +15,9 @@ enum Day {
     /// Montag der nächsten Woche.
     static var nextWeek: Date { adding(7, to: weekStart()) }
 
+    /// Gestern, heute und die folgenden sieben Tage: der Zeitraum von Plan und Kalender.
+    static var planDays: [Date] { (-1...7).map { adding($0) } }
+
     static func days(ofWeek start: Date) -> [Date] {
         (0..<7).map { adding($0, to: start) }
     }
