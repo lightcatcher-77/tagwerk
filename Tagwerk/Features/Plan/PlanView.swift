@@ -96,13 +96,11 @@ struct PlanView: View {
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
                 case .empty:
-                    // Gestrichelter Ablageplatz unter einem leeren Tag. Immer sichtbar, weil .onMove
-                    // den Beginn des Ziehens nicht meldet.
-                    RoundedRectangle.tw(TW.Radius.card)
-                        .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
-                        .frame(height: TW.Size.inputHeight)
-                        .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
-                                                  bottom: TW.Space.rowGap, trailing: TW.Space.m))
+                    // Unsichtbare, bewegliche Zeile als Ablageziel; das sichtbare Feld steht im Tageskopf
+                    // und weicht beim Ziehen deshalb nicht aus.
+                    Color.clear
+                        .frame(height: 1)
+                        .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
@@ -111,6 +109,7 @@ struct PlanView: View {
             }
             .onMove(perform: move)
         }
+        .environment(\.defaultMinListRowHeight, 0)   // sonst wäre die unsichtbare Zeile 44 pt hoch
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
@@ -118,19 +117,29 @@ struct PlanView: View {
     private func header(_ day: Date?) -> some View {
         let title = day?.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)) ?? "Irgendwann"
         let isPast = day.map { $0 < Day.today } ?? false
-        return HStack(alignment: .firstTextBaseline) {
-            SectionHeader(title: title)
-            if !isPast {
-                Button {
-                    newTaskDay = day
-                    showNewTask = true
-                } label: {
-                    Image(systemName: Icon.add)
-                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+        let isEmpty = !isPast && (day.map { tasks(on: $0) } ?? backlog).isEmpty
+        return VStack(spacing: TW.Space.xxs) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(title: title)
+                if !isPast {
+                    Button {
+                        newTaskDay = day
+                        showNewTask = true
+                    } label: {
+                        Image(systemName: Icon.add)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.twAccent)
+                    .accessibilityLabel("Aufgabe für \(title) hinzufügen")
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.twAccent)
-                .accessibilityLabel("Aufgabe für \(title) hinzufügen")
+            }
+            // Leerer Tag: gestricheltes Feld zeigt, dass man hier ablegen kann.
+            if isEmpty {
+                RoundedRectangle.tw(TW.Radius.card)
+                    .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
+                    .frame(height: TW.Size.inputHeight)
+                    .padding(.bottom, TW.Space.rowGap)
             }
         }
         .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
