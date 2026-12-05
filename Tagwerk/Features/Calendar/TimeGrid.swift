@@ -62,6 +62,7 @@ struct DayTimeline: View {
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Block mit sichtbaren Griffen.
     @State private var editing: PersistentIdentifier?
@@ -77,6 +78,12 @@ struct DayTimeline: View {
     /// Mac: Block mit der kleinen Übersicht beim Daraufzeigen.
     @State private var popoverID: PersistentIdentifier?
     @State private var hoverTask: Task<Void, Never>?
+    /// Mac: Block unter dem Zeiger, zeigt die Griffe.
+    @State private var hoveredID: PersistentIdentifier?
+    #if os(macOS)
+    /// Mac: Klick auf einen Eintrag öffnet die Aufgabenansicht.
+    @State private var taskSheet: TaskItem?
+    #endif
 
     private static let step: TimeInterval = 15 * 60
     private var dayStart: Date { Calendar.current.startOfDay(for: day) }
@@ -158,6 +165,9 @@ struct DayTimeline: View {
                 ManualEntrySheet(start: start, end: start + Self.newEntryLength, kind: newKind(at: start))
             }
         }
+        #if os(macOS)
+        .sheet(item: $taskSheet) { TaskDetailSheet(task: $0) }
+        #endif
         .sheet(item: $detailBlock) { block in
             if let entry = block.entry {
                 ManualEntrySheet(entry: entry)
@@ -227,6 +237,7 @@ struct DayTimeline: View {
 
     private func entryBlock(_ item: CalendarBlock) -> some View {
         let isEditing = editing == item.id
+        let showHandles = isEditing || hoveredID == item.id
         let start = isEditing ? draft?.start ?? item.start : item.start
         let end = isEditing ? draft?.end ?? item.end : item.end
         let color = item.color
@@ -236,10 +247,16 @@ struct DayTimeline: View {
         return block(title: item.title, color: color, start: start, end: end,
                      done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned)
             .frame(width: place.width)
+            // Die Ebene des gewählten Modus ist kräftig, die andere blass.
+            .opacity(isActiveLayer(item) ? 1 : 0.55)
             .contentShape(Rectangle())
             .onTapGesture {
-                // Erst auswählen, dann öffnet erneutes Antippen die Details.
-                if editing == item.id { detailBlock = item } else { editing = item.id }
+                #if os(macOS)
+                open(item)
+                #else
+                // iPhone: Antippen bearbeitet direkt, erst Halten startet das Ändern der Zeit.
+                detailBlock = item
+                #endif
             }
             .onLongPressGesture(minimumDuration: 0.3) { editing = item.id }
             // Vor den Griffen angehängt, damit deren eigene Gesten Vorrang behalten.
@@ -254,16 +271,18 @@ struct DayTimeline: View {
             .highPriorityGesture(moveGesture(item), including: isEditing ? .all : .subviews)
             #endif
             .overlay(alignment: .top) {
-                if isEditing {
+                if showHandles {
                     handle(color: color, alignment: .trailing)
                         .offset(y: -TW.Size.timeHandleHit / 2)
+                        .onHover { handleHover(item.id, $0) }
                         .highPriorityGesture(dragGesture(item, movesStart: true))
                 }
             }
             .overlay(alignment: .bottom) {
-                if isEditing {
+                if showHandles {
                     handle(color: color, alignment: .leading)
                         .offset(y: TW.Size.timeHandleHit / 2)
+                        .onHover { handleHover(item.id, $0) }
                         .highPriorityGesture(dragGesture(item, movesStart: false))
                 }
             }
@@ -308,12 +327,37 @@ struct DayTimeline: View {
     /// Mac: kleine Übersicht beim Daraufzeigen, bleibt offen, solange der Zeiger auf Block oder Übersicht ist.
     private func hover(_ id: PersistentIdentifier, inside: Bool) {
         hoverTask?.cancel()
+        if inside && draft == nil { hoveredID = id }
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(inside ? 350 : 250))
             guard !Task.isCancelled else { return }
             popoverID = inside ? (draft == nil ? id : nil) : nil
+            if !inside { hoveredID = nil }
         }
     }
+
+    /// Zeiger auf einem Griff oder in der Übersicht zählt noch als „auf dem Block“.
+    private func handleHover(_ id: PersistentIdentifier, _ inside: Bool) {
+        if inside {
+            hoverTask?.cancel()
+            hoveredID = id
+        } else {
+            hover(id, inside: false)
+        }
+    }
+
+    #if os(macOS)
+    /// Klick: Aufgabe öffnet die Aufgabenansicht, Timebox die Quest.
+    private func open(_ item: CalendarBlock) {
+        popoverID = nil
+        if let task = item.task {
+            taskSheet = task
+        } else if let quest = item.quest {
+            app.section = .quests
+            app.questPath = [quest]
+        }
+    }
+    #endif
 
     private func summary(_ item: CalendarBlock) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
@@ -335,10 +379,7 @@ struct DayTimeline: View {
         }
         .padding(TW.Space.m)
         .frame(minWidth: 240, alignment: .leading)
-        .onHover { inside in
-            hoverTask?.cancel()
-            if !inside { hover(item.id, inside: false) }
-        }
+        .onHover { handleHover(item.id, $0) }
     }
 
     /// Griff zum Ziehen: iPhone oben rechts für den Anfang, unten links für das Ende, wie in Apples Kalender.
@@ -372,6 +413,7 @@ struct DayTimeline: View {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                editing = item.id
                 if movesStart {
                     let start = min(max(snapped(item.start + delta), dayStart), item.end - Self.step)
                     draft = DateInterval(start: start, end: item.end)
@@ -383,6 +425,9 @@ struct DayTimeline: View {
             .onEnded { _ in
                 if let draft { update(item, start: draft.start, end: draft.end) }
                 draft = nil
+                #if os(macOS)
+                editing = nil
+                #endif
             }
     }
 
@@ -407,6 +452,9 @@ struct DayTimeline: View {
                 }
                 draft = nil
                 dragX = 0
+                #if os(macOS)
+                editing = nil
+                #endif
                 if shift != 0 {
                     editing = nil
                     onMoveToDay?(Self.shifted(day, by: shift))
