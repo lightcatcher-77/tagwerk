@@ -17,7 +17,6 @@ enum Icon {
     static let note = "note.text"
     static let close = "xmark"
     static let delete = "trash"
-    static let menuBar = "circle.lefthalf.filled"
     static let liveDot = "circle.fill"
     static let more = "ellipsis"
     static let send = "arrow.up"

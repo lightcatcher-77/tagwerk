@@ -62,19 +62,6 @@ struct TagwerkApp: App {
         #if os(macOS)
         Settings { SettingsView() }
         #endif
-
-        #if os(macOS)
-        MenuBarExtra {
-            MenuBarTimerPanel()
-                .environment(toasts)
-                .environment(timer)
-                .environment(app)
-                .modelContainer(container)
-        } label: {
-            MenuBarLabel().environment(timer)
-        }
-        .menuBarExtraStyle(.window)
-        #endif
     }
 }
 

@@ -72,8 +72,6 @@ enum TW {
         static let logColorBarHeight: CGFloat = 28
         static let logRowMinHeight: CGFloat = 52
         static let emptyIcon:      CGFloat = 44
-        static let menuBarWidth:   CGFloat = 300
-        static let menuBarButton:  CGFloat = 38
         /// iPhone: runde Glas-Knöpfe im Seitenkopf (mit Glas-Rand ca. 44 pt Trefferfläche)
         static let headerButton:   CGFloat = 36
         static let sheetMinWidth:  CGFloat = 440

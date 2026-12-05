@@ -13,7 +13,7 @@ Persönliche Aufgaben- und Fokus-App für Mac, iPhone und iPad (SwiftUI, iOS 26 
 - **Quests:** Kennzahlen, Aktiv · n / Abgeschlossen · n, Karten-Raster mit Wochenzeit, Gesamtzeit und Deliverables, „+ Neue Quest“-Karte. Detailseite mit Deliverables, Quest bearbeiten/abschließen.
 - **Rückblick:** Quest-Stunden gegen das Wochenziel, Tagesdurchschnitt, Anteil Quest-Arbeit, Stunden pro Tag und nach Quest, letzte Wochen, erledigte Aufgaben nach Tag, Deliverables, drei Reflexionsfragen.
 - **Einstellungen:** Wochenziel, Pomodoro (Mac: Tagwerk › Einstellungen…, iPhone: Zahnrad unter „Start“).
-- **Mac-Kürzel** wie in Quest (nur wenn kein Textfeld aktiv ist, Esc löst den Fokus): H P C F Q R wechseln die Ansicht, N neue Aufgabe, V Sonstiges ein/aus. Auf der Aufgabe unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen, W nächste Woche, ⌘⌫ löschen. Laufender Timer auch in der Menüleiste.
+- **Mac-Kürzel** wie in Quest (nur wenn kein Textfeld aktiv ist, Esc löst den Fokus): H P C F Q R wechseln die Ansicht, N neue Aufgabe, V Sonstiges ein/aus. Auf der Aufgabe unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen, W nächste Woche, ⌘⌫ löschen.
 - **Live-Aktivität (iPhone):** Läuft der Timer, zeigen Sperrbildschirm und Dynamic Island Aufgabe, Quest-Farbe, Zeit (läuft selbst weiter), Fortschritt und „Pausiert“; mit Pomodoro die Restzeit der Phase. Widget-Extension `TagwerkLiveActivity`, gemeinsame Daten in `Shared/`.
 - Daten lokal per SwiftData (kein Apple-Developer-Account nötig). Die Modelle sind so gebaut, dass iCloud-Sync später eingeschaltet werden kann. Beim ersten Start werden Beispiel-Daten angelegt.
 

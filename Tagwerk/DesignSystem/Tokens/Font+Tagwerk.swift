@@ -12,7 +12,6 @@ extension Font {
     static let twTimerInline = Font.system(.subheadline, design: .rounded, weight: .semibold).monospacedDigit()
     static let twPillTitle   = Font.system(.subheadline, design: .default, weight: .semibold)
     static let twFocusTitle  = Font.system(.title2,      design: .default, weight: .semibold)
-    static let twMenuBarTime = Font.system(size: 46, weight: .thin).monospacedDigit()
 }
 
 /// Dünne Fokus-Ziffern (SF Pro Display Thin), skaliert mit Dynamic Type bis 1,35×.

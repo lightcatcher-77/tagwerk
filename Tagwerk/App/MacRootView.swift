@@ -67,7 +67,7 @@ struct MacRootView: View {
                 detailFocused = true
             }
             .onChange(of: app.showFocus) { _, show in
-                // Timer-Pille und Menüleiste öffnen den Fokus als Bereich im Fenster.
+                // Die Timer-Pille öffnet den Fokus als Bereich im Fenster.
                 guard show else { return }
                 app.showFocus = false
                 app.section = .focus
@@ -142,82 +142,6 @@ struct MacRootView: View {
             return .ignored
         }
         return .handled
-    }
-}
-
-/// Menüleisten-Symbol mit Restzeit (5.19).
-struct MenuBarLabel: View {
-    @Environment(TimerStore.self) private var timer
-    @State private var now = Date.now
-
-    var body: some View {
-        // Kein zeitabhängiger Inhalt (TimerText, TimelineView) im Menüleisten-Label:
-        // Damit bleibt AppKit in einer Layout-Schleife hängen und die App friert ein.
-        // Stattdessen statischer Text, der einmal pro Sekunde neu berechnet wird.
-        Group {
-            if timer.isActive {
-                HStack(spacing: TW.Space.xxs) {
-                    Image(systemName: Icon.menuBar)
-                    Text(TWFormat.countdown(timer.usesPomodoro ? timer.remaining(at: now)
-                                                               : timer.elapsedToday(at: now)))
-                        .monospacedDigit()
-                }
-            } else {
-                Image(systemName: Icon.focus)
-            }
-        }
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                now = .now
-            }
-        }
-    }
-}
-
-/// Menüleisten-Fenster mit Timer und Steuerung (5.19).
-struct MenuBarTimerPanel: View {
-    @Environment(TimerStore.self) private var timer
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TW.Space.s) {
-            if let task = timer.task {
-                HStack(spacing: TW.Space.xs) {
-                    if let quest = task.quest { QuestChip(name: quest.name, color: quest.color) }
-                    if timer.usesPomodoro {
-                        Text(timer.phase == .rest ? "Pause" : "Fokus \(timer.round)/\(timer.rounds)")
-                            .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                    }
-                }
-                Text(task.title).font(.twTask).lineLimit(2)
-                HStack {
-                    TimerText().font(.twMenuBarTime)
-                    Spacer()
-                    Button(action: timer.clear) {
-                        Image(systemName: Icon.stop)
-                            .frame(width: TW.Size.menuBarButton, height: TW.Size.menuBarButton)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Timer beenden")
-                    Button(action: timer.togglePause) {
-                        Image(systemName: timer.isPaused ? Icon.play : Icon.pause)
-                            .foregroundStyle(Color.twOnAccent)
-                            .frame(width: TW.Size.menuBarButton, height: TW.Size.menuBarButton)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .tint(timer.tint)
-                    .accessibilityLabel(timer.isPaused ? "Fortsetzen" : "Pausieren")
-                }
-            } else {
-                Text("Kein Timer läuft").font(.twTask)
-                Text("Starte einen Timer an einer Aufgabe.")
-                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            }
-        }
-        .padding(TW.Space.m)
-        .frame(width: TW.Size.menuBarWidth)
     }
 }
 #endif
