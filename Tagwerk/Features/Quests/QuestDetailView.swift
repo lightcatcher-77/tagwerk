@@ -15,6 +15,8 @@ struct QuestDetailView: View {
     @State private var showEdit = false
     @State private var collapsed: Set<PersistentIdentifier> = []
     @State private var looseCollapsed = false
+    @State private var editingDeliverable: Deliverable?
+    @State private var dueDeliverable: Deliverable?
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -39,12 +41,28 @@ struct QuestDetailView: View {
                 .listRowBackground(Color.clear)
 
             ForEach(quest.sortedDeliverables) { d in
+                // Der Kopf ist die erste Zeile der Sektion (kein Section-Header), damit er Wisch-Aktionen hat.
                 Section {
+                    deliverableHeader(d)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .swipeActions(edge: .leading) {
+                            Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(d) }
+                                .tint(.twDanger)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button("Frist", systemImage: Icon.week) { dueDeliverable = d }
+                                .tint(.twAccent)
+                            Button("Bearbeiten", systemImage: Icon.edit) { editingDeliverable = d }
+                        }
+                        .contextMenu {
+                            Button("Bearbeiten", systemImage: Icon.edit) { editingDeliverable = d }
+                            Button("Frist setzen", systemImage: Icon.week) { dueDeliverable = d }
+                            Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(d) }
+                        }
                     if !collapsed.contains(d.persistentModelID) {
                         ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
                     }
-                } header: {
-                    deliverableHeader(d)
                 }
             }
 
@@ -122,6 +140,23 @@ struct QuestDetailView: View {
             }
         }
         .sheet(isPresented: $showEdit) { NewQuestSheet(quest: quest) }
+        .sheet(item: $editingDeliverable) { DeliverableSheet(deliverable: $0) }
+        .sheet(item: $dueDeliverable) { d in
+            VStack(spacing: TW.Space.s) {
+                TWDatePopover(selection: Binding(
+                    get: { d.dueDate ?? Day.today },
+                    set: { d.dueDate = Calendar.current.startOfDay(for: $0) }
+                )) { dueDeliverable = nil }
+                if d.dueDate != nil {
+                    Button("Frist entfernen", role: .destructive) {
+                        d.dueDate = nil
+                        dueDeliverable = nil
+                    }
+                    .padding(.bottom, TW.Space.m)
+                }
+            }
+            .presentationDetents([.medium])
+        }
         .sheet(isPresented: $showNewTask) {
             TaskEditSheet(quest: quest, deliverable: newTaskDeliverable)
         }
@@ -143,6 +178,20 @@ struct QuestDetailView: View {
             }
         } message: {
             Text("Deliverables werden gelöscht. Aufgaben bleiben unter „Sonstiges“ erhalten.")
+        }
+    }
+
+    /// Löscht nur das Deliverable; die Aufgaben bleiben in der Quest (ohne Deliverable). Undo legt es neu an.
+    private func delete(_ d: Deliverable) {
+        let name = d.name, createdAt = d.createdAt, dueDate = d.dueDate
+        let tasks = d.tasks ?? []
+        context.delete(d)
+        toasts.show("„\(name)“ gelöscht") {
+            let restored = Deliverable(name: name, quest: quest)
+            restored.createdAt = createdAt
+            restored.dueDate = dueDate
+            context.insert(restored)
+            for task in tasks where !task.isDeleted { task.deliverable = restored }
         }
     }
 
@@ -198,7 +247,7 @@ struct QuestDetailView: View {
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
                         Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
-                        if d.totalCount > 0 && d.progress >= 1 {
+                        if d.isComplete {
                             Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
                         }
                     }
@@ -206,6 +255,12 @@ struct QuestDetailView: View {
                         .font(.twMeta)
                         .monospacedDigit()
                         .foregroundStyle(Color.twTextSecondary)
+                    if let due = d.dueDate {
+                        Label(d.isOverdue ? "Überfällig seit \(TWFormat.dayMonth(due))" : "bis \(TWFormat.dayMonth(due))",
+                              systemImage: Icon.week)
+                            .font(.twMeta)
+                            .foregroundStyle(d.isOverdue ? Color.twDanger : Color.twTextSecondary)
+                    }
                 }
                 Spacer(minLength: 0)
                 }
