@@ -9,6 +9,7 @@ struct TaskRow: View {
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
     @State private var editing = false
 
     var body: some View {
@@ -21,6 +22,10 @@ struct TaskRow: View {
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
         .swipeActions(edge: .leading) {
+            // Erste Aktion = volles Wischen nach rechts.
+            Button("Löschen", systemImage: Icon.delete, role: .destructive) {
+                TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+            }
             if !task.isDone {
                 Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
                     .tint(.twAccent)
