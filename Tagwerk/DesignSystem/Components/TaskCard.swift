@@ -24,7 +24,30 @@ struct TaskCard: View {
         return parts.joined(separator: " · ")
     }
 
+    private var showsTimerButton: Bool { onToggleTimer != nil && !task.isDone && selection == nil }
+
     var body: some View {
+        // Großer Start/Pause-Knopf, wenn Platz ist; sonst fällt er auf den kleinen zurück.
+        ViewThatFits(in: .horizontal) {
+            if showsTimerButton { row(largeButton: true) }
+            row(largeButton: false)
+        }
+        .padding(.vertical, TW.Space.cardVertical)
+        .padding(.horizontal, TW.Space.m)
+        .background {
+            if !task.isDone { RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1) }
+        }
+        .overlay {
+            if isActive || selection == true {
+                RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twAccent, lineWidth: 2)
+            } else if contrast == .increased && !task.isDone {
+                RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twHairline, lineWidth: 1)
+            }
+        }
+        .contentShape(RoundedRectangle.tw(TW.Radius.card))
+    }
+
+    private func row(largeButton: Bool) -> some View {
         HStack(alignment: .top, spacing: TW.Space.s) {
             if let selection {
                 Image(systemName: selection ? Icon.selected : Icon.unselected)
@@ -44,34 +67,37 @@ struct TaskCard: View {
                     .strikethrough(task.isDone, color: .twTextSecondary)
                 metaRow
             }
+            .frame(minWidth: 0, idealWidth: largeButton ? 160 : nil, maxWidth: largeButton ? .infinity : nil, alignment: .leading)
             Spacer(minLength: 0)
             if let accessory { accessory }
-            if let onToggleTimer, !task.isDone, selection == nil {
-                Button(action: onToggleTimer) {
-                    Image(systemName: isActive && isRunning ? Icon.pause : Icon.play)
-                        .font(.twBody)
-                        .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
-                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                        .contentShape(Rectangle())
+            if let onToggleTimer, showsTimerButton {
+                let running = isActive && isRunning
+                if largeButton {
+                    Button(action: onToggleTimer) {
+                        Image(systemName: running ? Icon.pause : Icon.play)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
+                            .frame(width: TW.Size.focusControl, height: TW.Size.focusControl)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .twGlass(in: Circle(), tint: isActive ? Color.twAccent.opacity(0.35) : nil, interactive: true)
+                    .frame(maxHeight: .infinity)
+                    .accessibilityLabel(running ? "Pausieren" : "Timer starten")
+                } else {
+                    Button(action: onToggleTimer) {
+                        Image(systemName: running ? Icon.pause : Icon.play)
+                            .font(.twBody)
+                            .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -(TW.Size.tapTarget - TW.Size.chipLarge) / 2)
+                    .accessibilityLabel(running ? "Pausieren" : "Timer starten")
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, -(TW.Size.tapTarget - TW.Size.chipLarge) / 2)
-                .accessibilityLabel(isActive && isRunning ? "Pausieren" : "Timer starten")
             }
         }
-        .padding(.vertical, TW.Space.cardVertical)
-        .padding(.horizontal, TW.Space.m)
-        .background {
-            if !task.isDone { RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1) }
-        }
-        .overlay {
-            if isActive || selection == true {
-                RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twAccent, lineWidth: 2)
-            } else if contrast == .increased && !task.isDone {
-                RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twHairline, lineWidth: 1)
-            }
-        }
-        .contentShape(RoundedRectangle.tw(TW.Radius.card))
     }
 
     @ViewBuilder private var metaRow: some View {
