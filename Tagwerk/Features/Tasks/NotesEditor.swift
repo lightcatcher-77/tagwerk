@@ -150,22 +150,22 @@ struct NotesEditor: View {
     private var keyboardBar: some ToolbarContent {
         ToolbarItemGroup(placement: .keyboard) {
             Menu {
-                Button("Überschrift", systemImage: Icon.heading) { toggleHeading() }
-                Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold) }
-                Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic) }
-                Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline() }
+                Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
+                Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
+                Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
+                Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
             } label: {
                 Text("Aa").font(.twTask)
             }
             Menu {
-                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
-                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
-                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
+                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
+                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
+                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
             } label: {
                 Image(systemName: Icon.bulletList)
             }
-            Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1) }
-            Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1) }
+            Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
+            Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
         }
     }
     #endif
@@ -174,15 +174,15 @@ struct NotesEditor: View {
     private var formatBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
-                formatButton("Überschrift", Icon.heading) { toggleHeading() }
-                formatButton("Fett", Icon.bold, key: "b") { toggleInline(\.bold) }
-                formatButton("Kursiv", Icon.italic, key: "i") { toggleInline(\.italic) }
-                formatButton("Unterstrichen", Icon.underline, key: "u") { toggleUnderline() }
-                formatButton("Stichpunkte", Icon.bulletList) { toggleList(.bullet) }
-                formatButton("Nummerierte Liste", Icon.numberList) { toggleList(.number) }
-                formatButton("Checkliste", Icon.checklist) { toggleList(.check) }
-                formatButton("Ausrücken", Icon.outdent, key: "[") { shiftIndent(by: -1) }
-                formatButton("Einrücken", Icon.indent, key: "]") { shiftIndent(by: 1) }
+                formatButton("Überschrift", Icon.heading) { toggleHeading(); editing = true }
+                formatButton("Fett", Icon.bold, key: "b") { toggleInline(\.bold); editing = true }
+                formatButton("Kursiv", Icon.italic, key: "i") { toggleInline(\.italic); editing = true }
+                formatButton("Unterstrichen", Icon.underline, key: "u") { toggleUnderline(); editing = true }
+                formatButton("Stichpunkte", Icon.bulletList) { toggleList(.bullet); editing = true }
+                formatButton("Nummerierte Liste", Icon.numberList) { toggleList(.number); editing = true }
+                formatButton("Checkliste", Icon.checklist) { toggleList(.check); editing = true }
+                formatButton("Ausrücken", Icon.outdent, key: "[") { shiftIndent(by: -1); editing = true }
+                formatButton("Einrücken", Icon.indent, key: "]") { shiftIndent(by: 1); editing = true }
             }
             .foregroundStyle(Color.twTextSecondary)
         }
