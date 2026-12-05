@@ -8,8 +8,11 @@ import SwiftData
 /// (am Mac ist der Rückblick ein eigener Tab). Die Monatsansicht zeigt die erfasste Zeit je Tag.
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
+    @Query private var timeboxes: [Timebox]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
+    /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
+    @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
     /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
     @State private var page: Int? = 0
@@ -42,6 +45,10 @@ struct CalendarView: View {
         let end = Day.adding(1, to: day)
         return entries.filter { $0.start >= day && $0.start < end }
     }
+    private func timeboxes(on day: Date) -> [Timebox] {
+        let end = Day.adding(1, to: day)
+        return timeboxes.filter { $0.start >= day && $0.start < end }
+    }
     private func total(_ list: [TimeEntry]) -> TimeInterval { list.reduce(0) { $0 + $1.duration } }
 
     private var weekQuestTime: TimeInterval {
@@ -56,8 +63,9 @@ struct CalendarView: View {
             } else {
                 PageHeader(title: "Kalender") {
                     if !showMonth { pageSwitcher }
+                    modePicker.fixedSize()
                     viewPicker
-                    Button("Arbeit erfassen", systemImage: Icon.add) { showManual = true }
+                    Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                         .buttonStyle(.glass)
                     weekTotal
                     #if os(iOS)
@@ -77,7 +85,7 @@ struct CalendarView: View {
         .padding(.horizontal, isCompact ? TW.Space.m : TW.Space.l)
         .background(Color.twBackground)
         .navigationTitle("Kalender")
-        .sheet(isPresented: $showManual) { ManualEntrySheet() }
+        .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
             LogbookView().navigationBarTitleDisplayMode(.inline)
@@ -94,7 +102,8 @@ struct CalendarView: View {
                 HStack(alignment: .top, spacing: 0) {
                     HourLabels()
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
-                        DayTimeline(day: day, entries: entries(on: day), onMoveToDay: jump(to:))
+                        DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
+                                    mode: mode, onMoveToDay: jump(to:))
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
@@ -111,6 +120,27 @@ struct CalendarView: View {
         }
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
         .padding(.bottom, TW.Space.m)
+    }
+
+    /// Plus-Knopf: Im Quest-Modus eine Stunde Timebox ab der nächsten Viertelstunde, sonst die letzten 15 Minuten.
+    @ViewBuilder private var manualSheet: some View {
+        if mode == .quests {
+            let quarter: TimeInterval = 15 * 60
+            let start = Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / quarter).rounded(.up) * quarter)
+            ManualEntrySheet(start: start, end: start.addingTimeInterval(3600), kind: .quest)
+        } else {
+            ManualEntrySheet()
+        }
+    }
+
+    /// Schalter Aufgaben | Quests.
+    private var modePicker: some View {
+        Picker("Ebene", selection: $mode) {
+            Text("Aufgaben").tag(CalendarMode.tasks)
+            Text("Quests").tag(CalendarMode.quests)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
     /// Wechsel zwischen Tages- bzw. Wochenraster und Monatsansicht.
@@ -154,8 +184,10 @@ struct CalendarView: View {
                 #endif
                 HeaderIconButton(title: showMonth ? "Tagesansicht" : "Monatsansicht",
                                  systemImage: showMonth ? Icon.calendar : Icon.month) { showMonth.toggle() }
-                HeaderIconButton(title: "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
+                HeaderIconButton(title: mode == .quests ? "Quest planen" : "Arbeit erfassen",
+                                 systemImage: Icon.add) { showManual = true }
             }
+            modePicker.padding(.bottom, TW.Space.s)
             HStack(alignment: .bottom) {
                 if !showMonth && selectedDay != Day.today {
                     Button("Heute") { jump(to: Day.today) }
