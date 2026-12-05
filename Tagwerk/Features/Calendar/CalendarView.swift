@@ -142,9 +142,18 @@ struct CalendarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if showPlanned { plannedCapsules(tasks) }
             }
-            .padding(.bottom, TW.Space.s)
+            // Die Kapseln klappen nach oben über die Tageszeile auf und schieben die Zeitleiste nicht nach unten.
+            .overlay(alignment: .topLeading) {
+                if showPlanned {
+                    VStack(alignment: .leading, spacing: TW.Space.xs) { plannedCapsules(tasks) }
+                        .padding(TW.Space.s)
+                        .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.m))
+                        .alignmentGuide(.top) { $0[.bottom] }
+                }
+            }
+            .padding(.bottom, TW.Space.xs)
+            .zIndex(1)
         }
     }
 
