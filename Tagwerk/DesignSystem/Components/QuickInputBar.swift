@@ -11,6 +11,8 @@ struct QuickInputBar: View {
     /// Tag für neue Aufgaben; nil = „Irgendwann“.
     var day: Date? = Day.today
     var inline = false
+    /// Vorgewählte Quest (geöffnete Quest-Detailseite); per Chip abwählbar.
+    var presetQuest: Quest?
     var onClose: () -> Void = {}
 
     @Environment(\.modelContext) private var context
@@ -20,6 +22,9 @@ struct QuickInputBar: View {
     @State private var quest: Quest?
     @State private var deliverable: Deliverable?
     @State private var insertAtTop = true
+    /// Per Kalender-Knopf gewählter Tag (nur schwebende Leiste); nil = `day`.
+    @State private var pickedDay: Date?
+    @State private var showDayPicker = false
     @FocusState private var focused: Bool
 
     /// Text nach dem letzten „#“, solange eine Quest gesucht wird.
@@ -40,6 +45,7 @@ struct QuickInputBar: View {
         guard let quest, deliverable == nil, questQuery == nil, !title.isEmpty else { return [] }
         return quest.sortedDeliverables
     }
+    private var targetDay: Date? { inline ? day : (pickedDay ?? day) }
     private var showsSuggestions: Bool { showsQuestList || !deliverableOptions.isEmpty }
     private var title: String {
         let base = questQuery != nil ? String(text[..<(text.range(of: "#", options: .backwards)?.lowerBound ?? text.endIndex)]) : text
@@ -63,7 +69,10 @@ struct QuickInputBar: View {
             }
         }
         .animation(TW.Motion.standard, value: showsSuggestions)
-        .onAppear { if !inline { focused = true } }
+        .onAppear {
+            if quest == nil { quest = presetQuest }
+            if !inline { focused = true }
+        }
     }
 
     private var textField: some View {
@@ -95,6 +104,7 @@ struct QuickInputBar: View {
         HStack(spacing: TW.Space.xs) {
             questChip
             textField
+            dayButton
             Button(action: submit) {
                 Image(systemName: Icon.send)
                     .font(.body.weight(.semibold))
@@ -117,6 +127,24 @@ struct QuickInputBar: View {
         .padding(.leading, TW.Space.m)
         .frame(minHeight: TW.Size.quickInputHeight)
         .twGlass()
+    }
+
+    /// Tag wählen, an dem die Aufgabe angelegt wird (Standard: `day`, auf Start heute).
+    private var dayButton: some View {
+        let chosen = Binding(get: { targetDay ?? Day.today }, set: { pickedDay = $0 })
+        return Button { showDayPicker = true } label: {
+            Image(systemName: Icon.week)
+                .font(.body.weight(.semibold))
+                .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(pickedDay == nil ? Color.twTextSecondary : Color.twAccent)
+        .accessibilityLabel("Tag wählen")
+        .accessibilityValue(targetDay.map { $0.formatted(.dateTime.weekday().day().month()) } ?? "Irgendwann")
+        .popover(isPresented: $showDayPicker) {
+            TWDatePopover(selection: chosen) { showDayPicker = false }
+                .presentationCompactAdaptation(.popover)
+        }
     }
 
     private var inlineField: some View {
@@ -255,7 +283,7 @@ struct QuickInputBar: View {
             if text.isEmpty && !inline { onClose() }
             return
         }
-        let item = TaskItem(title: title, day: day, quest: quest, deliverable: deliverable)
+        let item = TaskItem(title: title, day: targetDay, quest: quest, deliverable: deliverable)
         if inline && insertAtTop {
             var first = FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.sortIndex)])
             first.fetchLimit = 1

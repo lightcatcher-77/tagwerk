@@ -126,7 +126,7 @@ struct ControlLayer: View {
             if app.selecting {
                 // Mehrfachauswahl ersetzt Plus und Schnelleingabe.
             } else if app.showQuickInput {
-                QuickInputBar { app.showQuickInput = false }
+                QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last : nil) { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if showPill {
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille.
