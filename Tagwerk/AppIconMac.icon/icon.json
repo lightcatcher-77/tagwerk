@@ -1,4 +1,13 @@
 {
+  "fill": "automatic",
+  "fill-specializations": [
+    {
+      "appearance": "dark",
+      "value": {
+        "automatic-gradient": "srgb:0.027,0.071,0.165,1.0"
+      }
+    }
+  ],
   "groups": [
     {
       "layers": [
@@ -52,12 +61,14 @@
           "image-name": "1-background.svg",
           "image-name-specializations": [
             {
-              "appearance": "dark",
-              "value": "1-background-dark.svg"
-            },
-            {
               "appearance": "tinted",
               "value": "1-background-tinted.svg"
+            }
+          ],
+          "hidden-specializations": [
+            {
+              "appearance": "dark",
+              "value": true
             }
           ]
         }
