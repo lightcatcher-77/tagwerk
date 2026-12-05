@@ -49,7 +49,7 @@ struct CalendarView: View {
         let end = Day.adding(1, to: day)
         return timeboxes.filter { $0.start >= day && $0.start < end }
     }
-    private func total(_ list: [TimeEntry]) -> TimeInterval { list.reduce(0) { $0 + $1.duration } }
+    private func total(_ list: [TimeEntry]) -> TimeInterval { list.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) } }
 
     private var weekQuestTime: TimeInterval {
         let start = Day.weekStart()

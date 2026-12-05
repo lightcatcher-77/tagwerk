@@ -199,7 +199,7 @@ struct ManualEntrySheet: View {
                 Section {
                     DatePicker("Beginn", selection: $start)
                     DatePicker("Ende", selection: $end, in: start...)
-                    LabeledContent("Dauer", value: TWFormat.duration(max(0, end.timeIntervalSince(start))))
+                    LabeledContent("Dauer", value: TWFormat.duration(TWFormat.span(from: start, to: end)))
                 } footer: {
                     if kind == .task && !canSave && end > .now && end != entry?.end {
                         Text("Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt. Für die Zukunft eine Timebox wählen (Quest).")

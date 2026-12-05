@@ -25,7 +25,7 @@ struct MonthView: View {
 
     /// Erfasste Zeit je Tagesanfang.
     private var totals: [Date: TimeInterval] {
-        entries.reduce(into: [:]) { $0[Calendar.current.startOfDay(for: $1.start), default: 0] += $1.duration }
+        entries.reduce(into: [:]) { $0[Calendar.current.startOfDay(for: $1.start), default: 0] += TWFormat.span(from: $1.start, to: $1.end) }
     }
 
     /// Tage des Monats, vorne mit Lücken bis zum ersten Wochentag aufgefüllt.
