@@ -109,12 +109,6 @@ enum TW {
         static let toastActionTint: Double = 0.14
         static let pillButtonTint: Double  = 0.10
         static let dragHandleOpacity: Double = 0.45
-        /// Ziehen im iPhone-Plan: Haltezeit und Weg, ab denen eine Aufgabe angehoben wird
-        /// (stilles Halten öffnet weiter das Menü), Höhe der Ablagefelder, Rand fürs Mitscrollen
-        static let dragHold:       Double  = 0.2
-        static let dragStartDistance: CGFloat = 6
-        static let dropZoneHeight: CGFloat = 40
-        static let dragScrollEdge: CGFloat = 60
     }
     enum Motion {
         static let morph    = Animation.spring(duration: 0.45, bounce: 0.15)
