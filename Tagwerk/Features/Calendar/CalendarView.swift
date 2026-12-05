@@ -87,7 +87,7 @@ struct CalendarView: View {
         .onChange(of: plannedForSelectedDay.map(\.uid)) { syncTray() }
         .onChange(of: mode) { syncTray() }
         .onChange(of: selectedDay) { app.tray.state = .closed }
-        .onDisappear { app.tray.tasks = []; app.tray.state = .closed }
+        .onDisappear { app.tray.release("Geplant") }
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
@@ -502,8 +502,7 @@ struct CalendarView: View {
     /// Geplant-Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene).
     private func syncTray() {
         let tasks = mode == .tasks ? plannedForSelectedDay : []
-        app.tray.tasks = tasks
-        if tasks.isEmpty { app.tray.state = .closed }
+        app.tray.configure(title: "Geplant", hint: "Auf die Uhrzeit ziehen", tracksHover: true, tasks: tasks)
     }
 
     /// Beim Ziehen aus der Ablage: Zonen von 56 pt am oberen und unteren Rand der Zeitachse scrollen, Tempo steigt zum Rand.

@@ -11,9 +11,13 @@ struct PlanView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
     @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
+    /// iPhone: Tag, über dem gerade eine Aufgabe aus der Ablage schwebt.
+    @State private var targetedDay: Date?
     /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
     @State private var jumpToToday = 0
     @AppStorage(SettingKey.planSidebar) private var showSidebar = true
@@ -62,6 +66,31 @@ struct PlanView: View {
         .background(Color.twBackground)
         .navigationTitle("Woche planen")
         .sheet(isPresented: $showNewTask) { TaskEditSheet(day: newTaskDay) }
+        .onAppear(perform: syncTray)
+        .onChange(of: backlog.map(\.uid)) { syncTray() }
+        .onChange(of: usesBoard) { syncTray() }
+        .onDisappear { app.tray.release("Irgendwann") }
+    }
+
+    /// iPhone: „Irgendwann“-Ablage wie die Geplant-Ablage im Kalender. Mac und iPad haben die Spalte „Irgendwann“.
+    private func syncTray() {
+        if usesBoard {
+            app.tray.release("Irgendwann")
+        } else {
+            app.tray.configure(title: "Irgendwann", hint: "Auf einen Tag ziehen", tracksHover: false, tasks: backlog)
+        }
+    }
+
+    /// Ablegen aus der Ablage auf einen Tag (Kopf oder Aufgabe darin): hängt hinten an, mit Rückgängig.
+    private func dropFromTray(_ items: [String], on day: Date) -> Bool {
+        let moved = day < Day.today ? [] : items.compactMap { raw -> TaskItem? in
+            guard let uid = UUID(uuidString: raw) else { return nil }
+            let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
+            return try? context.fetch(descriptor).first
+        }
+        if !moved.isEmpty { TaskActions.moveAll(moved, to: day, toasts: toasts) }
+        app.tray.finishDrag(reopen: moved.isEmpty)
+        return !moved.isEmpty
     }
 
     // MARK: iPhone
@@ -105,11 +134,13 @@ struct PlanView: View {
                     // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
                     // nichts ablegen, leere Tage wären dann kein Ziel. Einen Kopf zu ziehen bewirkt nichts (siehe move).
                     header(day)
+                        .modifier(TrayDrop(day: day, targetedDay: $targetedDay, enabled: !usesBoard, drop: dropFromTray))
                 case .task(let task, let day):
                     let isPast = day.map { $0 < Day.today } ?? false
                     TaskRow(task: task)
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
+                        .modifier(TrayDrop(day: day, targetedDay: $targetedDay, enabled: !usesBoard, drop: dropFromTray))
                 }
             }
             .onMove(perform: move)
@@ -244,6 +275,26 @@ struct PlanView: View {
     }
 }
 
+/// iPhone: macht einen Tageskopf bzw. eine Aufgabe zum Ziel für Karten aus der „Irgendwann“-Ablage; der Tag leuchtet beim Darüberziehen.
+private struct TrayDrop: ViewModifier {
+    let day: Date?
+    @Binding var targetedDay: Date?
+    let enabled: Bool
+    let drop: ([String], Date) -> Bool
+
+    func body(content: Content) -> some View {
+        if let day, enabled {
+            content
+                .dropDestination(for: String.self) { items, _ in drop(items, day) } isTargeted: { targeted in
+                    if targeted { targetedDay = day } else if targetedDay == day { targetedDay = nil }
+                }
+                .listRowBackground(targetedDay == day ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear)
+        } else {
+            content
+        }
+    }
+}
+
 /// Eine Tagesspalte im Wochen-Board wie bei Quest: Kopf „Mi 2“ (heute mit Akzent-Linie),
 /// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
 /// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
@@ -255,6 +306,7 @@ struct DayColumn: View {
     let tasks: [TaskItem]
     var onCollapse: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var app
     @State private var isTargeted = false
     /// Karte, über der gerade gezogen wird: die Aufgabe landet davor.
     @State private var targetedIndex: Int?
@@ -290,17 +342,18 @@ struct DayColumn: View {
             }
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
-                    ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
-                        TaskRow(task: task)
-                            .draggable(task.uid.uuidString)
-                            .dropDestination(for: String.self) { items, _ in
-                                place(items, at: index)
-                            } isTargeted: { targeted in
-                                if targeted { targetedIndex = index } else if targetedIndex == index { targetedIndex = nil }
+                    if day == nil {
+                        // „Irgendwann“: nach Quest gruppiert, je Gruppe einklappbar.
+                        ForEach(QuestGroup.groups(tasks)) { group in
+                            QuestGroupHeader(group: group, collapsed: app.isCollapsed(group, scope: "Irgendwann")) {
+                                withAnimation(TW.Motion.standard) { app.toggleCollapsed(group, scope: "Irgendwann") }
                             }
-                            .overlay(alignment: .top) {
-                                if targetedIndex == index { dropLine.offset(y: -TW.Space.xs / 2 - 1) }
+                            if !app.isCollapsed(group, scope: "Irgendwann") {
+                                ForEach(group.tasks) { card($0) }
                             }
+                        }
+                    } else {
+                        ForEach(tasks) { card($0) }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -314,6 +367,20 @@ struct DayColumn: View {
         .padding(TW.Space.s)
         .frame(width: TW.Size.boardColumn)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func card(_ task: TaskItem) -> some View {
+        let index = tasks.firstIndex(of: task) ?? tasks.count
+        return TaskRow(task: task)
+            .draggable(task.uid.uuidString)
+            .dropDestination(for: String.self) { items, _ in
+                place(items, at: index)
+            } isTargeted: { targeted in
+                if targeted { targetedIndex = index } else if targetedIndex == index { targetedIndex = nil }
+            }
+            .overlay(alignment: .top) {
+                if targetedIndex == index { dropLine.offset(y: -TW.Space.xs / 2 - 1) }
+            }
     }
 
     /// Ablegeposition beim Ziehen; liegt in der Lücke zwischen zwei Karten und verschiebt nichts.
