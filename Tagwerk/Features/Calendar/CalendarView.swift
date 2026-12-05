@@ -9,6 +9,8 @@ import SwiftData
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Query private var timeboxes: [Timebox]
+    @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var plannedTasks: [TaskItem]
+    @State private var showPlanned = false
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
@@ -79,6 +81,7 @@ struct CalendarView: View {
                     .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
                     .padding(.bottom, TW.Space.m)
             } else {
+                if mode == .tasks { plannedPanel }
                 timeline
             }
         }
@@ -96,6 +99,45 @@ struct CalendarView: View {
                 .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         }
         #endif
+    }
+
+    /// Aufgaben, die für den gewählten Tag geplant sind; ausklappbar, per Ziehen auf die Zeitleiste eintragbar.
+    @ViewBuilder private var plannedPanel: some View {
+        let tasks = plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
+        if !tasks.isEmpty {
+            VStack(alignment: .leading, spacing: TW.Space.xs) {
+                Button { withAnimation { showPlanned.toggle() } } label: {
+                    HStack(spacing: TW.Space.xs) {
+                        Image(systemName: showPlanned ? "chevron.down" : "chevron.right")
+                        Text("Geplant am \(TWFormat.dayTitle(selectedDay)) · \(tasks.count)")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showPlanned {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: TW.Space.xs) {
+                            ForEach(tasks) { task in
+                                HStack(spacing: TW.Space.xs) {
+                                    Circle().fill(task.quest?.color.color ?? Color.twTextSecondary).frame(width: 8, height: 8)
+                                    Text(task.title).font(.twMeta).lineLimit(1)
+                                        .strikethrough(task.isDone)
+                                }
+                                .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xs)
+                                .background(Color.twSurface2, in: Capsule())
+                                .opacity(task.isDone ? 0.6 : 1)
+                                .draggable(task.uid.uuidString)
+                            }
+                        }
+                    }
+                    Text("Auf die Uhrzeit ziehen, um die Zeit einzutragen.")
+                        .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                }
+            }
+            .padding(.bottom, TW.Space.s)
+        }
     }
 
     private var timeline: some View {

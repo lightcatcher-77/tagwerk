@@ -159,6 +159,7 @@ struct DayTimeline: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
+        .dropDestination(for: String.self) { items, location in drop(items, atY: location.y) }
         .sensoryFeedback(.selection, trigger: draft)
         .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
@@ -182,6 +183,27 @@ struct DayTimeline: View {
     }
 
     private static let newEntryLength: TimeInterval = 30 * 60
+
+    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen: legt einen nachgetragenen Zeiteintrag an.
+    /// Beginn = Ablegeposition (15-Minuten-Raster), Dauer = Schätzung der Aufgabe, sonst 30 Minuten,
+    /// nie über „jetzt“ hinaus. Nur im Aufgaben-Modus.
+    private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
+        guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
+              let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
+        else { return false }
+        let seconds = Double(dropY / TW.Size.hourHeight) * 3600
+        let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
+        guard start < .now else {
+            toasts.show("Zeit lässt sich nur bis jetzt eintragen")
+            return false
+        }
+        let length = task.estimatedMinutes > 0 ? TimeInterval(task.estimatedMinutes * 60) : Self.newEntryLength
+        let entry = TimeEntry(start: start, end: min(start + length, .now), isPomodoro: false)
+        entry.task = task
+        context.insert(entry)
+        toasts.show("Zeit für „\(task.title)“ eingetragen") { context.delete(entry) }
+        return true
+    }
 
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
     private func timeBubble(_ text: String) -> some View {
