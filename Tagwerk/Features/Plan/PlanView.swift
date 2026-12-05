@@ -175,22 +175,24 @@ struct PlanView: View {
 
     private var board: some View {
         #if os(macOS)
-        HStack(alignment: .top, spacing: 0) {
-            Group {
-                if showSidebar {
-                    DayColumn(day: nil, tasks: backlog) { toggleSidebar() }
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                } else {
-                    Button("„Irgendwann“ einblenden", systemImage: Icon.sidebar) { toggleSidebar() }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .help("„Irgendwann“ einblenden")
-                }
-            }
-            .padding(.leading, TW.Space.l)
-            .padding(.bottom, TW.Space.l)
+        // „Irgendwann“ gleitet vom linken Fensterrand über den Plan und bleibt dort verbunden.
+        ZStack(alignment: .topLeading) {
             dayBoard
+            if showSidebar {
+                DayColumn(day: nil, tasks: backlog) { toggleSidebar() }
+                    .padding(.bottom, TW.Space.l)
+                    .transition(.move(edge: .leading))
+            } else {
+                Button("„Irgendwann“ einblenden", systemImage: Icon.sidebar) { toggleSidebar() }
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .frame(width: TW.Size.sidebarToggle, height: TW.Size.sidebarToggle)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .padding(.leading, TW.Space.s)
+                    .help("„Irgendwann“ einblenden")
+                    .transition(.opacity)
+            }
         }
         #else
         dayBoard
@@ -225,7 +227,8 @@ struct PlanView: View {
 /// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
 /// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
 /// Eine Linie in Akzentfarbe zeigt beim Ziehen, wo die Aufgabe landet.
-/// Mit `onCollapse` ist die Spalte die Mac-Seitenleiste „Irgendwann“: ein Glas-Kasten mit Knopf zum Einklappen.
+/// Mit `onCollapse` ist die Spalte die Mac-Seitenleiste „Irgendwann“: ein Glas-Panel, das am linken
+/// Fensterrand hängt (nur rechts abgerundet) und sich mit einem Knopf einklappen lässt.
 struct DayColumn: View {
     let day: Date?
     let tasks: [TaskItem]
@@ -244,7 +247,8 @@ struct DayColumn: View {
     var body: some View {
         Group {
             if onCollapse != nil {
-                column.twGlass(in: RoundedRectangle.tw(TW.Radius.panel),
+                column.twGlass(in: UnevenRoundedRectangle(bottomTrailingRadius: TW.Radius.panel,
+                                                          topTrailingRadius: TW.Radius.panel),
                                tint: isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : nil)
             } else {
                 column.background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.twSurface2.opacity(0.3),
@@ -318,6 +322,9 @@ struct DayColumn: View {
                 if let onCollapse {
                     Button("„Irgendwann“ einklappen", systemImage: Icon.sidebar, action: onCollapse)
                         .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .frame(width: TW.Size.sidebarToggle, height: TW.Size.sidebarToggle)
+                        .contentShape(Rectangle())
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.twTextSecondary)
                         .help("„Irgendwann“ einklappen")
