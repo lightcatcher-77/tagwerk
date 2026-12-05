@@ -79,14 +79,14 @@ enum TaskActions {
         struct Snapshot {
             let uid: UUID, title: String, day: Date?, sortIndex: Int, estimatedMinutes: Int
             let isDone: Bool, doneAt: Date?, notes: String, notesFormat: Data?, createdAt: Date
-            let quest: Quest?, deliverable: Deliverable?
+            let quest: Quest?, deliverable: Deliverable?, habit: Habit?
             let entries: [(start: Date, end: Date, isPomodoro: Bool)]
         }
         let snapshots = tasks.map { t in
             Snapshot(uid: t.uid, title: t.title, day: t.day, sortIndex: t.sortIndex,
                      estimatedMinutes: t.estimatedMinutes, isDone: t.isDone, doneAt: t.doneAt,
                      notes: t.notes, notesFormat: t.notesFormat, createdAt: t.createdAt,
-                     quest: t.quest, deliverable: t.deliverable,
+                     quest: t.quest, deliverable: t.deliverable, habit: t.habit,
                      entries: (t.entries ?? []).map { ($0.start, $0.end, $0.isPomodoro) })
         }
         for task in tasks {
@@ -106,6 +106,7 @@ enum TaskActions {
                 task.createdAt = s.createdAt
                 task.quest = s.quest
                 task.deliverable = s.deliverable
+                task.habit = s.habit
                 for e in s.entries {
                     let entry = TimeEntry(start: e.start, end: e.end, isPomodoro: e.isPomodoro)
                     context.insert(entry)
