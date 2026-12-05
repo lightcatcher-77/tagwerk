@@ -30,27 +30,70 @@ struct QuestDetailView: View {
         sorted((quest.tasks ?? []).filter { $0.deliverable == nil })
     }
 
+    private enum Row: Identifiable {
+        case deliverable(Deliverable)
+        case loose
+        case task(TaskItem)
+
+        var id: String {
+            switch self {
+            case .deliverable(let d): "deliverable-\(d.persistentModelID.hashValue)"
+            case .loose: "loose"
+            case .task(let t): t.uid.uuidString
+            }
+        }
+    }
+
+    private var rows: [Row] {
+        var result: [Row] = []
+        for d in quest.sortedDeliverables {
+            result.append(.deliverable(d))
+            result += sorted(d.tasks ?? []).map(Row.task)
+        }
+        if !looseTasks.isEmpty {
+            result.append(.loose)
+            result += looseTasks.map(Row.task)
+        }
+        return result
+    }
+
+    /// Ablegen einer Aufgabe: sie gehört danach zum Deliverable, dessen Kopf darüber steht.
+    /// Die Reihenfolge innerhalb eines Deliverables bleibt automatisch (offen, Datum, Plan-Reihenfolge).
+    /// Einen Kopf zu ziehen bewirkt nichts; Köpfe sind bewusst nicht moveDisabled, damit auch leere
+    /// Deliverables ein Ziel sind.
+    private func move(from source: IndexSet, to destination: Int) {
+        let all = rows
+        guard let index = source.first, case .task(let task) = all[index] else { return }
+        var target: Deliverable?
+        for row in all[..<destination].reversed() {
+            if case .deliverable(let d) = row { target = d; break }
+            if case .loose = row { break }
+        }
+        let previous = task.deliverable
+        guard target?.persistentModelID != previous?.persistentModelID else { return }
+        task.deliverable = target
+        toasts.show("Zu „\(target?.name ?? "Ohne Deliverable")“ verschoben") { task.deliverable = previous }
+    }
+
     var body: some View {
         List {
             header
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
-            ForEach(quest.sortedDeliverables) { d in
-                Section {
-                    ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
-                } header: {
-                    deliverableHeader(d)
+            // Deliverable-Köpfe und Aufgaben stehen in einem ForEach, damit .onMove (iPhone und Mac)
+            // Aufgaben auch über Deliverables hinweg verschieben kann, siehe move.
+            ForEach(rows) { row in
+                switch row {
+                case .deliverable(let d):
+                    deliverableHeader(d).plainHeaderRow()
+                case .loose:
+                    SectionHeader(title: "Ohne Deliverable").plainHeaderRow()
+                case .task(let task):
+                    TaskRow(task: task, showsDate: true)
                 }
             }
-
-            if !looseTasks.isEmpty {
-                Section {
-                    ForEach(looseTasks) { TaskRow(task: $0, showsDate: true) }
-                } header: {
-                    SectionHeader(title: "Ohne Deliverable")
-                }
-            }
+            .onMove(perform: move)
 
             Button {
                 newDeliverableName = ""
@@ -211,5 +254,12 @@ struct QuestDetailView: View {
                     .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
             }
             .contentShape(RoundedRectangle.tw(TW.Radius.card))
+    }
+}
+
+private extension View {
+    /// Kopfzeile in der Liste: ohne Trenner und Hintergrund.
+    func plainHeaderRow() -> some View {
+        listRowSeparator(.hidden).listRowBackground(Color.clear)
     }
 }
