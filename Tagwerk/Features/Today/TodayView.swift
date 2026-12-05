@@ -93,7 +93,10 @@ struct TodayView: View {
                 Text("\(TWFormat.duration(weekQuestTime)) diese Woche")
                     .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
+        // Feste Höhe: der Fortschrittsbalken (GeometryReader) darf die Kopfzeile nie in die Höhe ziehen.
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 

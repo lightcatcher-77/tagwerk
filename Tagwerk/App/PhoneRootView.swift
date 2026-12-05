@@ -62,7 +62,9 @@ struct PhoneRootView: View {
 
     private func page<Content: View>(path: Binding<[Quest]>? = nil,
                                      @ViewBuilder _ content: () -> Content) -> some View {
+        // Unten Platz für Tab-Leiste und Plus-Knopf, damit die letzte Zeile erreichbar bleibt.
         let root = content().toolbarVisibility(.hidden, for: .navigationBar)
+            .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         return Group {
             if let path {
                 NavigationStack(path: path) { root }
