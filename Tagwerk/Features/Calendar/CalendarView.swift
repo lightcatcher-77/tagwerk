@@ -13,7 +13,6 @@ struct CalendarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
-    @ScaledMetric(relativeTo: .caption) private var stripHeight: CGFloat = 76
     @State private var selectedDay = Day.today
     /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
     @State private var page: Int? = 0
@@ -208,6 +207,12 @@ struct CalendarView: View {
     /// Sieben Tage je Seite, seitenweise wischbar in Vergangenheit und Zukunft; Tippen wählt den Tag.
     /// Beim Wischen wandert die Auswahl auf denselben Wochentag der neuen Seite.
     private var weekStrip: some View {
+        // Eine unsichtbare Kachel gibt der Leiste ihre Höhe (auch bei großer Schrift); das Wischen liegt darüber.
+        // Feste Zahlen schnitten die Kacheln ab, fixedSize ließ eine Lücke über dem Raster.
+        dayButton(selectedDay).hidden().overlay { weekPager }
+    }
+
+    private var weekPager: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(Self.pages, id: \.self) { page in
@@ -222,9 +227,6 @@ struct CalendarView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
         .scrollIndicators(.hidden)
-        // Feste Höhe (skaliert mit der Schriftgröße): Die Leiste nahm sonst mehr Höhe als ihre Tageskacheln
-        // und ließ eine große Lücke über dem Raster.
-        .frame(height: stripHeight)
         .onChange(of: page) { old, new in
             guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
             selectedDay = Day.adding((new - old) * 7, to: selectedDay)
