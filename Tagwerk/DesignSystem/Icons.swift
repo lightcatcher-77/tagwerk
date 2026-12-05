@@ -23,6 +23,7 @@ enum Icon {
     static let settings = "gearshape"
     static let review = "chart.bar"
     static let backlog = "tray"
+    static let sidebar = "sidebar.left"
     static let nextWeek = "calendar.badge.clock"
     static let reopen = "arrow.counterclockwise"
     static let completeQuest = "trophy"

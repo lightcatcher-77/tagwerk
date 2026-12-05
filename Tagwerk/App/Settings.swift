@@ -7,6 +7,8 @@ enum SettingKey {
     static let focusMinutes = "focusMinutes"
     static let breakMinutes = "breakMinutes"
     static let rounds = "pomodoroRounds"
+    /// Mac-Plan: Seitenleiste „Irgendwann“ ausgeklappt.
+    static let planSidebar = "planSidebar"
 }
 
 enum SettingDefault {
