@@ -34,15 +34,63 @@ struct QuestDetailView: View {
         sorted((quest.tasks ?? []).filter { $0.deliverable == nil })
     }
 
+    private enum Row: Identifiable {
+        case deliverable(Deliverable)
+        case loose
+        case task(TaskItem)
+
+        var id: String {
+            switch self {
+            case .deliverable(let d): "deliverable-\(d.persistentModelID.hashValue)"
+            case .loose: "loose"
+            case .task(let t): t.uid.uuidString
+            }
+        }
+    }
+
+    private var rows: [Row] {
+        var result: [Row] = []
+        for d in quest.sortedDeliverables {
+            result.append(.deliverable(d))
+            if !collapsed.contains(d.persistentModelID) { result += sorted(d.tasks ?? []).map(Row.task) }
+        }
+        if !looseTasks.isEmpty {
+            result.append(.loose)
+            if !looseCollapsed { result += looseTasks.map(Row.task) }
+        }
+        return result
+    }
+
+    /// Ablegen einer Aufgabe: sie gehört danach zum Deliverable, dessen Kopf darüber steht (auch bei
+    /// eingeklapptem Kopf). Die Reihenfolge innerhalb eines Deliverables bleibt automatisch (offen, Datum,
+    /// Plan-Reihenfolge). Einen Kopf zu ziehen bewirkt nichts; Köpfe sind bewusst nicht moveDisabled,
+    /// damit auch leere Deliverables ein Ziel sind.
+    private func move(from source: IndexSet, to destination: Int) {
+        let all = rows
+        guard let index = source.first, case .task(let task) = all[index] else { return }
+        var target: Deliverable?
+        for row in all[..<destination].reversed() {
+            if case .deliverable(let d) = row { target = d; break }
+            if case .loose = row { break }
+        }
+        let previous = task.deliverable
+        guard target?.persistentModelID != previous?.persistentModelID else { return }
+        task.deliverable = target
+        toasts.show("Zu „\(target?.name ?? "Ohne Deliverable")“ verschoben") { task.deliverable = previous }
+    }
+
     var body: some View {
         List {
             header
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
-            ForEach(quest.sortedDeliverables) { d in
-                // Der Kopf ist die erste Zeile der Sektion (kein Section-Header), damit er Wisch-Aktionen hat.
-                Section {
+            // Köpfe und Aufgaben stehen als flache Zeilen in einem ForEach: so kann .onMove Aufgaben über
+            // Deliverables hinweg verschieben (move), Köpfe haben Wisch-Aktionen, und eingeklappte
+            // Deliverables lassen nur ihre Aufgaben weg, der Kopf bleibt Ablageziel.
+            ForEach(rows) { row in
+                switch row {
+                case .deliverable(let d):
                     deliverableHeader(d)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -60,18 +108,7 @@ struct QuestDetailView: View {
                             Button("Frist setzen", systemImage: Icon.week) { dueDeliverable = d }
                             Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(d) }
                         }
-                    if !collapsed.contains(d.persistentModelID) {
-                        ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
-                    }
-                }
-            }
-
-            if !looseTasks.isEmpty {
-                Section {
-                    if !looseCollapsed {
-                        ForEach(looseTasks) { TaskRow(task: $0, showsDate: true) }
-                    }
-                } header: {
+                case .loose:
                     Button {
                         withAnimation(.snappy) { looseCollapsed.toggle() }
                     } label: {
@@ -85,8 +122,13 @@ struct QuestDetailView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                case .task(let task):
+                    TaskRow(task: task, showsDate: true)
                 }
             }
+            .onMove(perform: move)
 
             Button {
                 newDeliverableName = ""
