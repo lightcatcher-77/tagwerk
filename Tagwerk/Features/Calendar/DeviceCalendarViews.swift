@@ -4,41 +4,69 @@ import EventKit
 /// Kalenderauswahl im Kalender-Kopf: Gerätekalender ein- und ausschalten und einzelne Kalender wählen.
 struct DeviceCalendarMenu: View {
     let store: DeviceCalendarStore
+    @State private var showPicker = false
 
     var body: some View {
-        Menu {
-            if store.isActive {
-                let groups = Dictionary(grouping: store.calendars, by: { $0.source.title })
-                ForEach(groups.keys.sorted(), id: \.self) { source in
-                    Section(source) {
-                        ForEach(groups[source] ?? [], id: \.calendarIdentifier) { calendar in
-                            Toggle(isOn: Binding(get: { store.isVisible(calendar) },
-                                                 set: { store.setVisible($0, calendar) })) {
-                                Label(calendar.title, systemImage: "circle.fill")
-                            }
-                            .tint(Color(cgColor: calendar.cgColor))
-                        }
-                    }
-                }
-                Divider()
-                Button("Gerätekalender ausblenden", systemImage: "eye.slash") { store.isEnabled = false }
-            } else if store.denied {
-                Text("Zugriff verweigert. In den Systemeinstellungen unter Datenschutz & Sicherheit › Kalender erlauben.")
-            } else {
-                Button("Gerätekalender einblenden", systemImage: "calendar.badge.plus") {
-                    Task { await store.enable() }
-                }
-            }
-        } label: {
+        Button { showPicker = true } label: {
             Image(systemName: store.isActive ? "calendar.badge.checkmark" : "calendar.badge.plus")
                 .foregroundStyle(store.isActive ? Color.twAccent : Color.twTextPrimary)
                 .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .menuIndicator(.hidden)
         .fixedSize()
+        .popover(isPresented: $showPicker) { DeviceCalendarPicker(store: store) { showPicker = false } }
         .accessibilityLabel("Gerätekalender")
+    }
+}
+
+/// Inhalt der Kalenderauswahl: bleibt offen, bis „Fertig“ gedrückt wird (iPhone: Sheet, Mac/iPad: Popover).
+struct DeviceCalendarPicker: View {
+    let store: DeviceCalendarStore
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            HStack {
+                Text("Gerätekalender").font(.twSection)
+                Spacer()
+                Button("Fertig", action: close).buttonStyle(.glass)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: TW.Space.s) {
+                    if store.isActive {
+                        let groups = Dictionary(grouping: store.calendars, by: { $0.source.title })
+                        ForEach(groups.keys.sorted(), id: \.self) { source in
+                            Text(source).font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                            ForEach(groups[source] ?? [], id: \.calendarIdentifier) { calendar in
+                                Toggle(isOn: Binding(get: { store.isVisible(calendar) },
+                                                     set: { store.setVisible($0, calendar) })) {
+                                    Label {
+                                        Text(calendar.title)
+                                    } icon: {
+                                        Image(systemName: "circle.fill").foregroundStyle(Color(cgColor: calendar.cgColor))
+                                    }
+                                }
+                                .tint(Color(cgColor: calendar.cgColor))
+                            }
+                        }
+                        Button("Gerätekalender ausblenden", systemImage: "eye.slash") { store.isEnabled = false }
+                            .padding(.top, TW.Space.s)
+                    } else if store.denied {
+                        Text("Zugriff verweigert. In den Systemeinstellungen unter Datenschutz & Sicherheit › Kalender erlauben.")
+                            .font(.twMeta)
+                    } else {
+                        Button("Gerätekalender einblenden", systemImage: "calendar.badge.plus") {
+                            Task { await store.enable() }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(TW.Space.m)
+        .frame(minWidth: 280, minHeight: 200, alignment: .topLeading)
+        .presentationCompactAdaptation(.sheet)
+        .presentationDetents([.medium, .large])
     }
 }
 
