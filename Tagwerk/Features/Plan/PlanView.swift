@@ -41,15 +41,6 @@ struct PlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Woche planen") {
-                #if os(macOS)
-                Button("Irgendwann", systemImage: Icon.sidebar) {
-                    withAnimation(TW.Motion.standard) { showSidebar.toggle() }
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(showSidebar ? Color.twAccent : Color.twTextSecondary)
-                .help(showSidebar ? "„Irgendwann“ ausblenden" : "„Irgendwann“ einblenden")
-                #endif
                 TaskFilterButtons()
                 if usesBoard {
                     Text(Day.today.formatted(.dateTime.month(.wide).year()))
@@ -185,17 +176,29 @@ struct PlanView: View {
     private var board: some View {
         #if os(macOS)
         HStack(alignment: .top, spacing: 0) {
-            if showSidebar {
-                DayColumn(day: nil, tasks: backlog)
-                    .padding(.leading, TW.Space.l)
-                    .padding(.bottom, TW.Space.l)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+            Group {
+                if showSidebar {
+                    DayColumn(day: nil, tasks: backlog) { toggleSidebar() }
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                } else {
+                    Button("„Irgendwann“ einblenden", systemImage: Icon.sidebar) { toggleSidebar() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .help("„Irgendwann“ einblenden")
+                }
             }
+            .padding(.leading, TW.Space.l)
+            .padding(.bottom, TW.Space.l)
             dayBoard
         }
         #else
         dayBoard
         #endif
+    }
+
+    private func toggleSidebar() {
+        withAnimation(TW.Motion.standard) { showSidebar.toggle() }
     }
 
     private var dayBoard: some View {
@@ -222,9 +225,11 @@ struct PlanView: View {
 /// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
 /// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
 /// Eine Linie in Akzentfarbe zeigt beim Ziehen, wo die Aufgabe landet.
+/// Mit `onCollapse` ist die Spalte die Mac-Seitenleiste „Irgendwann“: ein Glas-Kasten mit Knopf zum Einklappen.
 struct DayColumn: View {
     let day: Date?
     let tasks: [TaskItem]
+    var onCollapse: (() -> Void)? = nil
     @Environment(\.modelContext) private var context
     @State private var isTargeted = false
     /// Karte, über der gerade gezogen wird: die Aufgabe landet davor.
@@ -237,6 +242,22 @@ struct DayColumn: View {
     private let capacityMinutes = 6 * 60
 
     var body: some View {
+        Group {
+            if onCollapse != nil {
+                column.twGlass(in: RoundedRectangle.tw(TW.Radius.panel),
+                               tint: isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : nil)
+            } else {
+                column.background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.twSurface2.opacity(0.3),
+                                  in: RoundedRectangle.tw(TW.Radius.card))
+            }
+        }
+        .opacity(isPast ? TW.Size.pastDayOpacity : 1)
+        .dropDestination(for: String.self) { items, _ in
+            place(items, at: tasks.count)
+        } isTargeted: { isTargeted = $0 }
+    }
+
+    private var column: some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
             header
             if !isPast {
@@ -268,12 +289,6 @@ struct DayColumn: View {
         .padding(TW.Space.s)
         .frame(width: TW.Size.boardColumn)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.twSurface2.opacity(0.3),
-                    in: RoundedRectangle.tw(TW.Radius.card))
-        .opacity(isPast ? TW.Size.pastDayOpacity : 1)
-        .dropDestination(for: String.self) { items, _ in
-            place(items, at: tasks.count)
-        } isTargeted: { isTargeted = $0 }
     }
 
     /// Ablegeposition beim Ziehen; liegt in der Lücke zwischen zwei Karten und verschiebt nichts.
@@ -299,6 +314,13 @@ struct DayColumn: View {
                     Text(TWFormat.duration(TimeInterval(plannedMinutes * 60)))
                         .font(.twMeta).monospacedDigit()
                         .foregroundStyle(plannedMinutes > capacityMinutes ? Color.twWarning : Color.twTextSecondary)
+                }
+                if let onCollapse {
+                    Button("„Irgendwann“ einklappen", systemImage: Icon.sidebar, action: onCollapse)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.twTextSecondary)
+                        .help("„Irgendwann“ einklappen")
                 }
             }
             Rectangle()
