@@ -11,6 +11,7 @@ struct TaskRow: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @State private var editing = false
+    @State private var pickingDate = false
 
     var body: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
@@ -21,13 +22,21 @@ struct TaskRow: View {
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
+        .popover(isPresented: $pickingDate) {
+            TWDatePopover(selection: Binding(
+                get: { task.day ?? Day.today },
+                set: { TaskActions.move(task, to: $0, toasts: toasts) }
+            )) { pickingDate = false }
+            .presentationCompactAdaptation(.popover)
+        }
         .swipeActions(edge: .leading) {
             // Erste Aktion = volles Wischen nach rechts.
             Button("Löschen", systemImage: Icon.delete, role: .destructive) {
                 TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             }
+            .tint(.twDanger)
             if !task.isDone {
-                Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
+                Button("Datum", systemImage: Icon.week) { pickingDate = true }
                     .tint(.twAccent)
             }
         }
@@ -45,6 +54,7 @@ struct TaskRow: View {
         .contextMenu { TaskMenu(task: task) }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
+        .accessibilityAction(named: "Datum wählen") { pickingDate = true }
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
