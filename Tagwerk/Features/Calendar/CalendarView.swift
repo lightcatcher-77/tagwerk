@@ -13,6 +13,7 @@ struct CalendarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
+    @ScaledMetric(relativeTo: .caption) private var stripHeight: CGFloat = 76
     @State private var selectedDay = Day.today
     /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
     @State private var page: Int? = 0
@@ -219,7 +220,9 @@ struct CalendarView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
         .scrollIndicators(.hidden)
-        .fixedSize(horizontal: false, vertical: true)   // sonst teilt sich die Leiste den freien Platz mit dem Raster
+        // Feste Höhe (skaliert mit der Schriftgröße): Die Leiste nahm sonst mehr Höhe als ihre Tageskacheln
+        // und ließ eine große Lücke über dem Raster.
+        .frame(height: stripHeight)
         .onChange(of: page) { old, new in
             guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
             selectedDay = Day.adding((new - old) * 7, to: selectedDay)
