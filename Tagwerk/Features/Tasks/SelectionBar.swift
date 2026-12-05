@@ -9,6 +9,8 @@ struct SelectionBar: View {
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.modelContext) private var context
+    @State private var picking = false
+    @State private var pickedDay = Day.today
 
     private var chosen: [TaskItem] {
         tasks.filter { app.selected.contains($0.uid) }.sorted { $0.sortIndex < $1.sortIndex }
@@ -39,6 +41,8 @@ struct SelectionBar: View {
                     Button(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) { move(to: day) }
                 }
                 Button("Irgendwann") { move(to: nil) }
+                Divider()
+                Button("Anderer Tag …", systemImage: Icon.week) { picking = true }
             } label: {
                 Label("Datum", systemImage: Icon.week)
                     .labelStyle(BarLabelStyle(iconOnly: iconOnly))
@@ -46,6 +50,10 @@ struct SelectionBar: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(count == 0)
+            .popover(isPresented: $picking) {
+                TWDatePopover(selection: $pickedDay) { picking = false; move(to: pickedDay) }
+                    .presentationCompactAdaptation(.popover)
+            }
             Button {
                 TaskActions.deleteAll(chosen, context: context, timer: timer, toasts: toasts)
                 app.endSelection()

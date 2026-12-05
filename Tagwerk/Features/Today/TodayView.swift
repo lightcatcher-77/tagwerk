@@ -209,13 +209,9 @@ private struct RescheduleButtons: View {
             Button("Anderer Tag", systemImage: Icon.week) { picking = true }
                 .labelStyle(.iconOnly)
                 .popover(isPresented: $picking) {
-                    DatePicker("Tag", selection: Binding(get: { Day.today }, set: { day in
-                        picking = false
+                    TWDatePopover(selection: Binding(get: { Day.today }, set: { day in
                         TaskActions.move(task, to: day, toasts: toasts)
-                    }), in: Day.today...Day.adding(7), displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .padding(TW.Space.m)
+                    }), range: Day.today...Day.adding(7)) { picking = false }
                     .presentationCompactAdaptation(.popover)
                 }
         }

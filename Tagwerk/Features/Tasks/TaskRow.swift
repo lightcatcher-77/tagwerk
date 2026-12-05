@@ -11,6 +11,7 @@ struct TaskRow: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @State private var editing = false
+    @State private var pickingDate = false
 
     var body: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
@@ -30,15 +31,23 @@ struct TaskRow: View {
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
+        .popover(isPresented: $pickingDate) {
+            TWDatePopover(selection: Binding(
+                get: { task.day ?? Day.today },
+                set: { TaskActions.move(task, to: $0, toasts: toasts) }
+            )) { pickingDate = false }
+            .presentationCompactAdaptation(.popover)
+        }
         .swipeActions(edge: .leading) {
             // Erste Aktion = volles Wischen nach rechts. In der Mehrfachauswahl gibt es keine Wisch-Aktionen.
             if !app.selecting {
             Button("Löschen", systemImage: Icon.delete, role: .destructive) {
                 TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             }
+            .tint(.twDanger)
             }
             if !task.isDone && !app.selecting {
-                Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
+                Button("Datum", systemImage: Icon.week) { pickingDate = true }
                     .tint(.twAccent)
             }
         }
@@ -58,6 +67,7 @@ struct TaskRow: View {
         .contextMenu { TaskMenu(task: task) }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
+        .accessibilityAction(named: "Datum wählen") { pickingDate = true }
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
@@ -66,7 +76,13 @@ struct TaskRow: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
                                   bottom: TW.Space.rowGap, trailing: TW.Space.m))
-        .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
+        .sheet(isPresented: $editing) {
+            #if os(macOS)
+            TaskDetailSheet(task: task)
+            #else
+            TaskEditSheet(task: task)
+            #endif
+        }
     }
 
     /// Mac: ⌘- oder ⇧-Klick startet die Mehrfachauswahl.
