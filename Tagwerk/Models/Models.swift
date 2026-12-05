@@ -66,6 +66,8 @@ final class Quest {
 final class Deliverable {
     var name: String = ""
     var createdAt: Date = Date.now
+    /// Frist (Tagesanfang), bis wann das Deliverable abgeschlossen sein soll; nil = keine Frist.
+    var dueDate: Date?
     var quest: Quest?
 
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.deliverable)
@@ -77,6 +79,9 @@ final class Deliverable {
     }
 
     var progress: Double { TaskItem.doneRatio(tasks ?? []) }
+    var isComplete: Bool { totalCount > 0 && progress >= 1 }
+    /// Frist verstrichen und noch nicht fertig.
+    var isOverdue: Bool { dueDate.map { $0 < Day.today } == true && !isComplete }
     var doneCount: Int { (tasks ?? []).filter(\.isDone).count }
     var totalCount: Int { (tasks ?? []).count }
     var trackedTime: TimeInterval { (tasks ?? []).reduce(0) { $0 + $1.trackedTime(since: .distantPast) } }
