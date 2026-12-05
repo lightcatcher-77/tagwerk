@@ -98,12 +98,22 @@ struct ManualEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var app
+    @Environment(ToastCenter.self) private var toasts
     @Query(sort: \TaskItem.createdAt, order: .reverse) private var tasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
 
     private let entry: TimeEntry?
     private let timebox: Timebox?
+    /// Wird nach dem Sichern eines neuen oder geänderten Blocks mit dessen Kennung aufgerufen
+    /// (der Kalender lässt ihn dann ausgewählt, damit die Griffe sichtbar bleiben).
+    private var savedHandler: ((PersistentIdentifier) -> Void)?
+
+    func onSaved(_ action: @escaping (PersistentIdentifier) -> Void) -> Self {
+        var copy = self
+        copy.savedHandler = action
+        return copy
+    }
     @State private var kind: Kind
     @State private var task: TaskItem?
     @State private var newTitle = ""
@@ -205,6 +215,12 @@ struct ManualEntrySheet: View {
                         Text("Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt. Für die Zukunft eine Timebox wählen (Quest).")
                     }
                 }
+                if isEditing {
+                    Section {
+                        Button(timebox != nil ? "Timebox entfernen" : "Zeiteintrag entfernen",
+                               systemImage: Icon.delete, role: .destructive, action: remove)
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle(isEditing ? "Bearbeiten" : kind == .quest ? "Quest planen" : "Arbeit erfassen")
@@ -241,6 +257,24 @@ struct ManualEntrySheet: View {
         dismiss()
     }
 
+    /// Entfernt Timebox bzw. Zeiteintrag; der Toast stellt ihn wieder her.
+    private func remove() {
+        if let timebox {
+            let (start, end, quest) = (timebox.start, timebox.end, timebox.quest)
+            context.delete(timebox)
+            toasts.show("Timebox entfernt") { context.insert(Timebox(start: start, end: end, quest: quest)) }
+        } else if let entry {
+            let (start, end, isPomodoro, task) = (entry.start, entry.end, entry.isPomodoro, entry.task)
+            context.delete(entry)
+            toasts.show("Zeiteintrag entfernt") {
+                let restored = TimeEntry(start: start, end: end, isPomodoro: isPomodoro)
+                context.insert(restored)
+                restored.task = task
+            }
+        }
+        dismiss()
+    }
+
     private func saveEntry() {
         let target: TaskItem
         if let task {
@@ -263,18 +297,30 @@ struct ManualEntrySheet: View {
         record.task = target
         // Aus einer Timebox umgewandelt: die Timebox entfällt.
         if let timebox { context.delete(timebox) }
+        reportSaved(record)
     }
 
     private func saveTimebox() {
         guard let quest else { return }
+        let saved: Timebox
         if let timebox {
+            saved = timebox
             timebox.start = start
             timebox.end = end
             timebox.quest = quest
         } else {
-            context.insert(Timebox(start: start, end: end, quest: quest))
+            saved = Timebox(start: start, end: end, quest: quest)
+            context.insert(saved)
         }
         // Aus einem Eintrag umgewandelt: der Eintrag entfällt, die Aufgabe bleibt bestehen.
         if let entry { context.delete(entry) }
+        reportSaved(saved)
+    }
+
+    /// Erst speichern, denn neue Objekte bekommen dabei ihre endgültige Kennung.
+    private func reportSaved(_ model: any PersistentModel) {
+        guard let savedHandler else { return }
+        try? context.save()
+        savedHandler(model.persistentModelID)
     }
 }
