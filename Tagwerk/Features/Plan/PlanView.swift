@@ -60,7 +60,7 @@ struct PlanView: View {
     private enum PlanRow: Identifiable {
         case header(Date?)
         case task(TaskItem, day: Date?)
-        /// Ablageplatz unter einem leeren Tag: zwischen zwei Köpfen allein nimmt die Liste nichts an.
+        /// Unsichtbarer Ablageplatz unter einem leeren Tag: zwischen zwei Köpfen allein nimmt die Liste nichts an.
         case empty(Date?)
 
         var id: String {
@@ -95,6 +95,8 @@ struct PlanView: View {
                     TaskRow(task: task)
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
+                        // Liefert beim Ziehen die Aufgabe, damit das Feld leerer Tage sie annehmen kann.
+                        .itemProvider { NSItemProvider(object: task.uid.uuidString as NSString) }
                 case .empty:
                     // Unsichtbare, bewegliche Zeile als Ablageziel; das sichtbare Feld steht im Tageskopf
                     // und weicht beim Ziehen deshalb nicht aus.
@@ -134,12 +136,14 @@ struct PlanView: View {
                     .accessibilityLabel("Aufgabe für \(title) hinzufügen")
                 }
             }
-            // Leerer Tag: gestricheltes Feld zeigt, dass man hier ablegen kann.
+            // Leerer Tag: gestricheltes Feld, in das man eine Aufgabe hineinziehen kann.
             if isEmpty {
-                RoundedRectangle.tw(TW.Radius.card)
-                    .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
-                    .frame(height: TW.Size.inputHeight)
-                    .padding(.bottom, TW.Space.rowGap)
+                EmptyDayDropField { ids in
+                    let moved = ids.compactMap { id in allTasks.first { $0.uid.uuidString == id && !$0.isDone } }
+                    TaskActions.place(moved, on: day, in: [], at: 0)
+                    return !moved.isEmpty
+                }
+                .padding(.bottom, TW.Space.rowGap)
             }
         }
         .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
@@ -202,6 +206,23 @@ struct PlanView: View {
             // Heute in den Blick holen, wie Quest beim Öffnen des Plans.
             .onAppear { proxy.scrollTo(Day.today, anchor: .center) }
         }
+    }
+}
+
+/// Gestricheltes Feld unter einem leeren Tag im iPhone-Plan; leuchtet, solange eine Aufgabe darüber ist.
+private struct EmptyDayDropField: View {
+    let onDrop: ([String]) -> Bool
+    @State private var isTargeted = false
+
+    var body: some View {
+        RoundedRectangle.tw(TW.Radius.card)
+            .strokeBorder(isTargeted ? Color.twAccent : Color.twHairline,
+                          style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: isTargeted ? [] : TW.Size.inputDash))
+            .background(isTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : .clear,
+                        in: RoundedRectangle.tw(TW.Radius.card))
+            .frame(height: TW.Size.inputHeight)
+            .animation(TW.Motion.quick, value: isTargeted)
+            .dropDestination(for: String.self) { ids, _ in return onDrop(ids) } isTargeted: { isTargeted = $0 }
     }
 }
 
