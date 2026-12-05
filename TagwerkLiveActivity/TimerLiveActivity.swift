@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -30,8 +31,9 @@ struct TimerLiveActivity: Widget {
                     }
                     TimerText(state: state)
                         .font(.system(size: 40, weight: .thin))
-                        .frame(maxWidth: 120, alignment: .trailing)
+                        .frame(width: 150, alignment: .trailing)
                 }
+                ControlButtons(state: state)
             }
             .padding(16)
         } dynamicIsland: { context in
@@ -46,10 +48,13 @@ struct TimerLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
                         .font(.system(size: 34, weight: .thin))
-                        .frame(maxWidth: 110, alignment: .trailing)
+                        .frame(width: 130, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    TimerProgress(state: state)
+                    VStack(alignment: .leading, spacing: 12) {
+                        TimerProgress(state: state)
+                        ControlButtons(state: state)
+                    }
                 }
             } compactLeading: {
                 HStack(spacing: 6) {
@@ -64,7 +69,7 @@ struct TimerLiveActivity: Widget {
                 TimerText(state: state)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(accent)
-                    .frame(maxWidth: 56)
+                    .frame(width: 64)
             } minimal: {
                 TimerProgress(state: state).progressViewStyle(.circular)
             }
@@ -115,6 +120,7 @@ private struct StatusLabel: View {
 }
 
 /// Läuft selbst weiter (bzw. steht bei Pause), ohne dass die App aktualisieren muss.
+/// Ab einer Stunde (h:mm:ss) wird die Schrift kleiner statt abgeschnitten.
 private struct TimerText: View {
     let state: TimerActivityAttributes.ContentState
 
@@ -124,6 +130,36 @@ private struct TimerText: View {
              countsDown: state.countsDown)
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+}
+
+/// Start/Pause, Stopp und Abschließen als runde Knöpfe (40 pt, #2A2A2C, Design-System 5.18).
+private struct ControlButtons: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 12) {
+            button(state.pausedAt == nil ? "Pausieren" : "Fortsetzen",
+                   symbol: state.pausedAt == nil ? "pause.fill" : "play.fill",
+                   action: .togglePause)
+            button("Stoppen", symbol: "stop.fill", action: .stop)
+            Spacer()
+            button("Abschließen", symbol: "checkmark", action: .complete)
+        }
+    }
+
+    private func button(_ title: String, symbol: String, action: TimerControlIntent.Action) -> some View {
+        Button(intent: TimerControlIntent(action)) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x2C / 255)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
