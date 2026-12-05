@@ -4,6 +4,7 @@ import SwiftUI
 struct ProgressBarTW: View {
     let value: Double            // 0…1
     let color: Color
+    var height: CGFloat = TW.Size.progressBar
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
@@ -11,7 +12,7 @@ struct ProgressBarTW: View {
                 Capsule().fill(color).frame(width: geo.size.width * value.clamped(to: 0...1))
             }
         }
-        .frame(height: TW.Size.progressBar)
+        .frame(height: height)
         .accessibilityElement()
         .accessibilityValue("\(Int(value * 100)) Prozent")
     }

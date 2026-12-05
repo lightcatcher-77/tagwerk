@@ -60,18 +60,23 @@ struct MonthView: View {
                 HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
                     VStack(alignment: .leading, spacing: TW.Space.xxs) {
                         Text(month.formatted(.dateTime.month(.wide).year())).font(.twSection)
-                        Text("\(TWFormat.duration(monthTotal)) erfasst")
+                        Text("\(Self.spoken(monthTotal)) erfasst")
                             .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
                     }
                     Spacer(minLength: TW.Space.s)
-                    Button { month = shifted(by: -1) } label: { Image(systemName: "chevron.left") }
-                        .accessibilityLabel("Voriger Monat")
-                    Button("Heute") { month = Self.monthStart(.now) }
-                        .disabled(month == Self.monthStart(.now))
-                    Button { month = shifted(by: 1) } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel("Nächster Monat")
+                    // Navigation in einer Glas-Kapsel.
+                    HStack(spacing: TW.Space.s) {
+                        Button { month = shifted(by: -1) } label: { Image(systemName: "chevron.left") }
+                            .accessibilityLabel("Voriger Monat")
+                        Button("Heute") { month = Self.monthStart(.now) }
+                            .disabled(month == Self.monthStart(.now))
+                        Button { month = shifted(by: 1) } label: { Image(systemName: "chevron.right") }
+                            .accessibilityLabel("Nächster Monat")
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, TW.Space.m).padding(.vertical, TW.Space.xs)
+                    .twGlass()
                 }
-                .buttonStyle(.borderless)
 
                 LazyVGrid(columns: columns, spacing: TW.Space.xs) {
                     ForEach(weekdaySymbols.indices, id: \.self) { index in
@@ -91,26 +96,31 @@ struct MonthView: View {
         }
     }
 
+    /// „2 h 36 min“
+    private static func spoken(_ seconds: TimeInterval) -> String {
+        let m = Int(seconds) / 60
+        return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
+    }
+
     private func dayCell(_ day: Date, total: TimeInterval, planned: Bool) -> some View {
         let isToday = Calendar.current.isDateInToday(day)
         let isSelected = day == selectedDay
         return Button { onSelect(day) } label: {
             VStack(spacing: TW.Space.xxs) {
                 Text(day.formatted(.dateTime.day()))
-                    .font(.twMeta.weight(.semibold)).monospacedDigit()
+                    .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(isToday ? Color.twAccent : Color.twTextPrimary)
                 Text(total > 0 ? TWFormat.duration(total) : " ")
-                    .font(.twCaption).monospacedDigit()
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twTextSecondary)
                 Circle().fill(planned ? Color.twAccent : Color.clear).frame(width: 5, height: 5)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, TW.Space.s)
-            .background(total > 0 ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear,
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(total > 0 ? Color.twAccent.opacity(0.14) : Color.clear,
                         in: RoundedRectangle.tw(TW.Radius.s))
             .overlay {
-                if isSelected { RoundedRectangle.tw(TW.Radius.s).stroke(Color.twAccent, lineWidth: 1.5) }
+                if isSelected { RoundedRectangle.tw(TW.Radius.s).stroke(Color.twAccent, lineWidth: 2) }
             }
             .contentShape(RoundedRectangle.tw(TW.Radius.s))
         }

@@ -3,15 +3,25 @@ import SwiftData
 
 /// Uhrzeit-Spalte links neben Zeitleiste und Kalender (00:00 … 23:00).
 /// Jede Stunde trägt ihre Zahl als id, damit ScrollViewReader zur aktuellen Uhrzeit springen kann.
+/// Das Label sitzt mittig auf der Stundenlinie. Mit `hidesNearNow` verschwindet das Label, das der
+/// Jetzt-Marke näher als zehn Minuten kommt.
 struct HourLabels: View {
+    var hidesNearNow = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<24, id: \.self) { hour in
-                Text(String(format: "%02d:00", hour))
-                    .font(.twCaption).monospacedDigit()
-                    .foregroundStyle(Color.twTextSecondary)
-                    .frame(width: TW.Size.hourLabelWidth, height: TW.Size.hourHeight, alignment: .topLeading)
-                    .id(hour)
+        TimelineView(.everyMinute) { timeline in
+            let minutes = Calendar.current.component(.hour, from: timeline.date) * 60
+                + Calendar.current.component(.minute, from: timeline.date)
+            VStack(spacing: 0) {
+                ForEach(0..<24, id: \.self) { hour in
+                    Text(String(format: "%02d:00", hour))
+                        .font(.twCaption).monospacedDigit()
+                        .foregroundStyle(Color.twTextSecondary)
+                        .opacity(hidesNearNow && abs(minutes - hour * 60) < 10 ? 0 : 1)
+                        .frame(width: TW.Size.hourLabelWidth, height: TW.Size.hourHeight, alignment: .topLeading)
+                        .offset(y: -8)
+                        .id(hour)
+                }
             }
         }
     }
@@ -62,6 +72,8 @@ struct DayTimeline: View {
     var deviceEvents: [DeviceEvent] = []
     /// Gesetzt: Blöcke lassen sich seitlich auf andere Tage ziehen; erhält den neuen Tag.
     var onMoveToDay: ((Date) -> Void)? = nil
+    /// iPhone: Die Jetzt-Marke trägt links die Uhrzeit (in der Stundenspalte).
+    var nowLabelInGutter = false
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
@@ -205,7 +217,7 @@ struct DayTimeline: View {
         let shared = blocks.contains { $0.start < event.end && $0.end > event.start }
         let eventWidth: CGFloat? = width > 0 ? (shared ? width * (1 - Self.ownShare) : width) : nil
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
-            Rectangle().fill(event.color).frame(width: 3)
+            Color.clear.frame(width: 3)
             if height >= TW.Size.timeBlockTitleMinHeight {
                 Text(event.title).font(.twCaption).lineLimit(height >= TW.Size.timeBlockTitleMinHeight * 2 ? 2 : 1)
                     .foregroundStyle(Color.twTextSecondary).padding(.vertical, 2)
@@ -213,9 +225,7 @@ struct DayTimeline: View {
             Spacer(minLength: 0)
         }
         .frame(width: eventWidth, height: height, alignment: .topLeading)
-        .background(event.color.opacity(0.08))
-        .overlay { RoundedRectangle.tw(TW.Radius.xs).stroke(event.color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
-        .clipShape(RoundedRectangle.tw(TW.Radius.xs))
+        .background { DeviceBlockSurface(color: event.color) }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture { eventDetailID = event.id }
@@ -315,10 +325,11 @@ struct DayTimeline: View {
         let kindName = item.planned ? "Timebox" : "Eintrag"
         let place = lane(for: item)
         return block(title: item.title, color: color, onColor: item.onColor, start: start, end: end,
-                     done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned)
+                     done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned,
+                     primary: isActiveLayer(item))
             .frame(width: place.width)
-            // Die Ebene des gewählten Modus ist kräftig, die andere blass.
-            .opacity(isActiveLayer(item) ? 1 : 0.55)
+            // Die Ebene des gewählten Modus ist kräftig; erfasste Zeit auf der Quests-Ebene ist bewusst blass.
+            .opacity(!item.planned && !isActiveLayer(item) ? 0.55 : 1)
             .contentShape(Rectangle())
             .onTapGesture {
                 #if os(macOS)
@@ -378,7 +389,8 @@ struct DayTimeline: View {
                 // Langes Drücken zeigt hier die Griffe, deshalb „Löschen“ als Knopf statt Kontextmenü.
                 if isEditing && y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight * 2 {
                     Button(role: .destructive) { delete(item) } label: {
-                        Image(systemName: Icon.delete).font(.twCaption).padding(TW.Space.xs)
+                        Image(systemName: Icon.delete).font(.twCaption)
+                            .frame(width: 26, height: 26)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("\(kindName) löschen")
@@ -564,11 +576,16 @@ struct DayTimeline: View {
     }
 
     private func block(title: String, color: Color, onColor: Color = .twOnAccent, start: Date, end: Date, done: Bool,
-                       editing: Bool = false, targetDay: Date? = nil, planned: Bool = false) -> some View {
+                       editing: Bool = false, targetDay: Date? = nil, planned: Bool = false,
+                       primary: Bool = true) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
+        // Timebox auf der Quests-Ebene: volle Farbe; sonst Tint mit normaler Schrift.
+        let strong = planned && primary
+        let titleColor = strong ? onColor : Color.twTextPrimary
+        let symbolColor = strong ? onColor : color
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
-            Rectangle().fill(planned ? onColor.opacity(0.55) : color).frame(width: 3)
+            Color.clear.frame(width: TW.Size.blockStripe)
             #if os(iOS)
             // iPhone: Platz für die Checkbox links neben dem Titel.
             if done && height >= TW.Size.timeBlockTitleMinHeight { Color.clear.frame(width: 30, height: 1) }
@@ -576,7 +593,7 @@ struct DayTimeline: View {
             if height >= TW.Size.timeBlockTitleMinHeight {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
-                        if planned { Image(systemName: "flag.fill").font(.system(size: 9)) }
+                        if planned { Image(systemName: "flag.fill").font(.system(size: 9)).foregroundStyle(symbolColor) }
                         Text(title).lineLimit(roomy && !editing ? 2 : 1)
                     }
                     #if os(iOS)
@@ -584,15 +601,12 @@ struct DayTimeline: View {
                     #else
                     .font(.twCaption)
                     #endif
-                    .foregroundStyle(planned ? onColor : Color.twTextPrimary)
+                    .foregroundStyle(titleColor)
+                    // Bei Auswahl zeigen die Zeitmarken die Uhrzeit; hier nur der Zieltag beim seitlichen Ziehen.
                     if let targetDay {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
-                            .foregroundStyle(planned ? onColor : color)
-                    } else if editing && roomy {
-                        Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
-                            .font(.twCaption).monospacedDigit()
-                            .foregroundStyle(planned ? onColor.opacity(0.85) : Color.twTextSecondary)
+                            .foregroundStyle(symbolColor)
                     }
                 }
                 .padding(.vertical, 2)
@@ -607,13 +621,13 @@ struct DayTimeline: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height, alignment: .top)
-        .background(planned ? color : color.opacity(TW.Size.questTint))
+        .background { BlockSurface(color: color, planned: planned, isPrimary: primary) }
         .overlay {
             if editing {
-                RoundedRectangle.tw(TW.Radius.xs).stroke(planned ? onColor : color, lineWidth: 1.5)
+                RoundedRectangle.tw(TW.Radius.block).stroke(Color.twTextPrimary, lineWidth: 2)
             }
         }
-        .clipShape(RoundedRectangle.tw(TW.Radius.xs))
+        .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(planned ? "Timebox " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
@@ -621,6 +635,16 @@ struct DayTimeline: View {
 
     private func nowLine(at date: Date) -> some View {
         HStack(spacing: 0) {
+            if nowLabelInGutter {
+                // iPhone: Uhrzeit-Kapsel links der Linie, in der Stundenspalte.
+                Text(TWFormat.clock(date))
+                    .font(.twCaption.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(Color.twOnAccent)
+                    .padding(.horizontal, 6)
+                    .background(Color.twAccent, in: Capsule())
+                    .frame(width: TW.Size.hourLabelWidth, alignment: .leading)
+                    .padding(.leading, -TW.Size.hourLabelWidth)
+            }
             Circle().fill(Color.twAccent).frame(width: TW.Size.nowDot, height: TW.Size.nowDot)
             Rectangle().fill(Color.twAccent).frame(height: 1.5)
         }
@@ -638,5 +662,45 @@ struct DayTimeline: View {
             context.delete(timebox)
             toasts.show("Timebox „\(item.title)“ gelöscht")
         }
+    }
+}
+
+/// Fläche eines Blocks im Raster. Timebox (Plan): auf der Quests-Ebene volle Quest-Farbe, sonst Tint.
+/// Erfasste Zeit: Tint, auf der Quests-Ebene als Hintergrund (Deckkraft setzt der Aufrufer).
+struct BlockSurface: View {
+    let color: Color
+    let planned: Bool
+    let isPrimary: Bool
+
+    var body: some View {
+        let strong = planned && isPrimary
+        ZStack(alignment: .leading) {
+            Group {
+                if strong { color }
+                else if planned { color.opacity(TW.Size.timeboxGhost) }
+                else { color.opacity(TW.Size.entryTint) }
+            }
+            Rectangle()
+                .fill(strong ? Color.white.opacity(0.45) : color)
+                .opacity(planned && !isPrimary ? 0.55 : 1)
+                .frame(width: TW.Size.blockStripe)
+        }
+        .clipShape(RoundedRectangle.tw(TW.Radius.block))
+    }
+}
+
+/// Gerätetermin: nur lesend, gestrichelter Rahmen in Kalenderfarbe.
+struct DeviceBlockSurface: View {
+    let color: Color
+
+    var body: some View {
+        RoundedRectangle.tw(TW.Radius.block)
+            .fill(color.opacity(TW.Size.deviceFill))
+            .overlay {
+                RoundedRectangle.tw(TW.Radius.block)
+                    .strokeBorder(color.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            }
+            .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3) }
+            .clipShape(RoundedRectangle.tw(TW.Radius.block))
     }
 }

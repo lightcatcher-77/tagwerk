@@ -75,7 +75,8 @@ struct DeviceEventLabel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, TW.Space.xs).padding(.vertical, 2)
-            .overlay(RoundedRectangle.tw(TW.Radius.xs).stroke(event.color.opacity(0.7), lineWidth: 1))
+            .background(event.color.opacity(0.12), in: Capsule())
+            .overlay(Capsule().stroke(event.color.opacity(0.7), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
