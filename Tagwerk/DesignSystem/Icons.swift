@@ -3,6 +3,7 @@ enum Icon {
     static let today = "sun.max"
     static let week = "calendar"
     static let quests = "flag"
+    static let habit = "repeat"
     static let logbook = "book.closed"
     static let focus = "scope"
     static let add = "plus"

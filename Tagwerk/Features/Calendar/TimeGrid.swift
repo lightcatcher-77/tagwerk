@@ -58,6 +58,8 @@ struct DayTimeline: View {
     let entries: [TimeEntry]
     var timeboxes: [Timebox] = []
     var mode: CalendarMode = .tasks
+    /// Termine der Gerätekalender (nur lesend, ohne ganztägige).
+    var deviceEvents: [DeviceEvent] = []
     /// Gesetzt: Blöcke lassen sich seitlich auf andere Tage ziehen; erhält den neuen Tag.
     var onMoveToDay: ((Date) -> Void)? = nil
     @Environment(TimerStore.self) private var timer
@@ -78,6 +80,8 @@ struct DayTimeline: View {
     @State private var detailBlock: CalendarBlock?
     /// Mac: Block mit der kleinen Übersicht beim Daraufzeigen.
     @State private var popoverID: PersistentIdentifier?
+    /// Gerätetermin mit offenen Einzelheiten.
+    @State private var eventDetailID: String?
     @State private var hoverTask: Task<Void, Never>?
     /// Mac: Block unter dem Zeiger, zeigt die Griffe.
     @State private var hoveredID: PersistentIdentifier?
@@ -112,9 +116,18 @@ struct DayTimeline: View {
     private func lane(for item: CalendarBlock) -> (x: CGFloat, width: CGFloat?) {
         guard width > 0 else { return (0, nil) }
         let overlaps = blocks.contains { $0.planned != item.planned && $0.start < item.end && $0.end > item.start }
-        guard overlaps else { return (0, width) }
-        return item.planned ? (0, width / 2) : (width / 2, width / 2)
+        var lane: (x: CGFloat, width: CGFloat) = !overlaps ? (0, width) : (item.planned ? (0, width / 2) : (width / 2, width / 2))
+        // Überlappt ein Gerätetermin, bleibt ihm rechts ein Streifen.
+        if deviceEvents.contains(where: { $0.start < item.end && $0.end > item.start }) {
+            lane = (lane.x * Self.ownShare, lane.width * Self.ownShare)
+        }
+        return (lane.x, lane.width)
     }
+    /// Anteil der Spaltenbreite für eigene Blöcke, wenn ein Gerätetermin daneben liegt.
+    private static let ownShare: CGFloat = 0.62
+
+    /// Gerätetermine ohne Ganztägige, die auf diesem Tag Platz brauchen.
+    private var timedEvents: [DeviceEvent] { deviceEvents.filter { !$0.isAllDay } }
     private var editingBlock: CalendarBlock? { blocks.first { $0.id == editing } }
 
     /// Aufgabe oder Quest für einen neuen Eintrag ab dieser Uhrzeit: Zukunft geht nur als Timebox.
@@ -126,6 +139,7 @@ struct DayTimeline: View {
         TimelineView(.everyMinute) { timeline in
             ZStack(alignment: .topLeading) {
                 grid
+                ForEach(timedEvents) { deviceBlock($0) }
                 ForEach(blocks.filter { !isActiveLayer($0) }) { entryBlock($0) }
                 ForEach(blocks.filter(isActiveLayer)) { entryBlock($0) }
                 if let start = timer.segmentStart, let task = timer.task,
@@ -159,6 +173,7 @@ struct DayTimeline: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
+        .dropDestination(for: String.self) { items, location in drop(items, atY: location.y) }
         .sensoryFeedback(.selection, trigger: draft)
         .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
@@ -182,6 +197,57 @@ struct DayTimeline: View {
     }
 
     private static let newEntryLength: TimeInterval = 30 * 60
+
+    /// Termin aus einem Gerätekalender: nur lesend, ohne Füllung, gestrichelter Rahmen in Kalenderfarbe.
+    /// Überlappt er eigene Blöcke, nimmt er nur den rechten Streifen.
+    private func deviceBlock(_ event: DeviceEvent) -> some View {
+        let height = max(TW.Size.timeBlockMinHeight, y(event.end) - y(event.start))
+        let shared = blocks.contains { $0.start < event.end && $0.end > event.start }
+        let eventWidth: CGFloat? = width > 0 ? (shared ? width * (1 - Self.ownShare) : width) : nil
+        return HStack(alignment: .top, spacing: TW.Space.xxs) {
+            Rectangle().fill(event.color).frame(width: 3)
+            if height >= TW.Size.timeBlockTitleMinHeight {
+                Text(event.title).font(.twCaption).lineLimit(height >= TW.Size.timeBlockTitleMinHeight * 2 ? 2 : 1)
+                    .foregroundStyle(Color.twTextSecondary).padding(.vertical, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: eventWidth, height: height, alignment: .topLeading)
+        .background(event.color.opacity(0.08))
+        .overlay { RoundedRectangle.tw(TW.Radius.xs).stroke(event.color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
+        .clipShape(RoundedRectangle.tw(TW.Radius.xs))
+        .padding(.horizontal, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { eventDetailID = event.id }
+        .popover(isPresented: Binding(get: { eventDetailID == event.id },
+                                      set: { if !$0 && eventDetailID == event.id { eventDetailID = nil } })) {
+            DeviceEventDetails(event: event)
+        }
+        .offset(x: shared && width > 0 ? width * Self.ownShare : 0, y: y(event.start))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Kalendertermin \(event.title), \(TWFormat.clock(event.start)) bis \(TWFormat.clock(event.end)), \(event.calendarTitle)")
+    }
+
+    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen: legt einen nachgetragenen Zeiteintrag an.
+    /// Beginn = Ablegeposition (15-Minuten-Raster), Dauer = Schätzung der Aufgabe, sonst 30 Minuten,
+    /// nie über „jetzt“ hinaus. Nur im Aufgaben-Modus.
+    private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
+        guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
+              let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
+        else { return false }
+        let seconds = Double(dropY / TW.Size.hourHeight) * 3600
+        let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
+        guard start < .now else {
+            toasts.show("Zeit lässt sich nur bis jetzt eintragen")
+            return false
+        }
+        let length = task.estimatedMinutes > 0 ? TimeInterval(task.estimatedMinutes * 60) : Self.newEntryLength
+        let entry = TimeEntry(start: start, end: min(start + length, .now), isPomodoro: false)
+        entry.task = task
+        context.insert(entry)
+        toasts.show("Zeit für „\(task.title)“ eingetragen") { context.delete(entry) }
+        return true
+    }
 
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
     private func timeBubble(_ text: String) -> some View {

@@ -21,7 +21,7 @@ struct TagwerkApp: App {
         let config = ModelConfiguration("Tagwerk-v2", cloudKitDatabase: .none)
         do {
             container = try ModelContainer(for: Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self,
-                                           Timebox.self, WeekReflection.self, configurations: config)
+                                           Timebox.self, Habit.self, WeekReflection.self, configurations: config)
         } catch {
             fatalError("Datenbank konnte nicht geöffnet werden: \(error)")
         }
@@ -119,6 +119,16 @@ struct ControlLayer: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
 
+    /// Habit-Knopf je Bereich: Start, Plan und geöffnete Quest.
+    private var habitMode: HabitPanel.Mode? {
+        switch app.section {
+        case .today: .today
+        case .plan: .week
+        case .quests: app.questPath.last.map { .quest($0) }
+        default: nil
+        }
+    }
+
     var body: some View {
         VStack(spacing: TW.Space.xs) {
             #if os(iOS)
@@ -129,17 +139,20 @@ struct ControlLayer: View {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last : nil) { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if showPill {
-                // Schwebendes Plus unten rechts, über Toast und Timer-Pille.
-                Button { app.showQuickInput = true } label: {
-                    Image(systemName: Icon.add)
-                        .font(.twSection)
-                        .frame(width: TW.Size.addButton, height: TW.Size.addButton)
+                // Schwebendes Plus unten rechts, über Toast und Timer-Pille; Habits gegenüber links.
+                HStack {
+                    if let habitMode { HabitButton(mode: habitMode) }
+                    Spacer(minLength: 0)
+                    Button { app.showQuickInput = true } label: {
+                        Image(systemName: Icon.add)
+                            .font(.twSection)
+                            .frame(width: TW.Size.addButton, height: TW.Size.addButton)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .tint(.twAccent)
+                    .accessibilityLabel("Neu")
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .tint(.twAccent)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityLabel("Neu")
             }
             #endif
             if let toast = toasts.current {

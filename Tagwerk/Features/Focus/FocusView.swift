@@ -83,9 +83,10 @@ struct FocusView: View {
         #endif
     }
 
-    /// Oben links zurück, oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
+    /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
     private var topBar: some View {
         HStack {
+            if platform != .phone {
             Button { close() } label: {
                 Image(systemName: Icon.back)
                     .font(.body.weight(.semibold))
@@ -96,6 +97,7 @@ struct FocusView: View {
             .twGlass(in: Circle(), interactive: true)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Zurück")
+            }
             Spacer()
             if let quest = timer.task?.quest {
                 HStack(spacing: TW.Space.dot) {

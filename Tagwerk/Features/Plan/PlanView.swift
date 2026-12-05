@@ -43,6 +43,9 @@ struct PlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Woche planen") {
+                #if os(macOS)
+                HabitButton(mode: .week, compact: true)
+                #endif
                 TaskFilterButtons()
                 Button("Heute") { jumpToToday += 1 }
                     .buttonStyle(.borderless)

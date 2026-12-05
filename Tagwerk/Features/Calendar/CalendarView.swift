@@ -9,8 +9,12 @@ import SwiftData
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Query private var timeboxes: [Timebox]
+    @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var plannedTasks: [TaskItem]
+    @State private var showPlanned = false
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Termine der Gerätekalender (nur lesend).
+    private let deviceCalendars = DeviceCalendarStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
@@ -64,6 +68,7 @@ struct CalendarView: View {
                 PageHeader(title: "Kalender") {
                     if !showMonth { pageSwitcher }
                     modePicker.fixedSize()
+                    DeviceCalendarMenu(store: deviceCalendars)
                     viewPicker
                     Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                         .buttonStyle(.glass)
@@ -72,13 +77,14 @@ struct CalendarView: View {
                     pageLinks
                     #endif
                 }
-                if !showMonth { dayHeaders }
+                if !showMonth { dayHeaders; allDayRow }
             }
             if showMonth {
                 MonthView(entries: entries, selectedDay: selectedDay, onSelect: jump(to:))
                     .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
                     .padding(.bottom, TW.Space.m)
             } else {
+                if mode == .tasks { plannedPanel }
                 timeline
             }
         }
@@ -98,6 +104,45 @@ struct CalendarView: View {
         #endif
     }
 
+    /// Aufgaben, die für den gewählten Tag geplant sind; ausklappbar, per Ziehen auf die Zeitleiste eintragbar.
+    @ViewBuilder private var plannedPanel: some View {
+        let tasks = plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
+        if !tasks.isEmpty {
+            VStack(alignment: .leading, spacing: TW.Space.xs) {
+                Button { withAnimation { showPlanned.toggle() } } label: {
+                    HStack(spacing: TW.Space.xs) {
+                        Image(systemName: showPlanned ? "chevron.down" : "chevron.right")
+                        Text("Geplant am \(TWFormat.dayTitle(selectedDay)) · \(tasks.count)")
+                        Spacer(minLength: 0)
+                    }
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showPlanned {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: TW.Space.xs) {
+                            ForEach(tasks) { task in
+                                HStack(spacing: TW.Space.xs) {
+                                    Circle().fill(task.quest?.color.color ?? Color.twTextSecondary).frame(width: 8, height: 8)
+                                    Text(task.title).font(.twMeta).lineLimit(1)
+                                        .strikethrough(task.isDone)
+                                }
+                                .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xs)
+                                .background(Color.twSurface2, in: Capsule())
+                                .opacity(task.isDone ? 0.6 : 1)
+                                .draggable(task.uid.uuidString)
+                            }
+                        }
+                    }
+                    Text("Auf die Uhrzeit ziehen, um die Zeit einzutragen.")
+                        .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                }
+            }
+            .padding(.bottom, TW.Space.s)
+        }
+    }
+
     private var timeline: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -105,7 +150,7 @@ struct CalendarView: View {
                     HourLabels()
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
                         DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
-                                    mode: mode, onMoveToDay: jump(to:))
+                                    mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:))
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
@@ -196,10 +241,12 @@ struct CalendarView: View {
                         .buttonStyle(.glass)
                 }
                 Spacer(minLength: TW.Space.s)
+                DeviceCalendarMenu(store: deviceCalendars)
                 weekTotal
             }
             .padding(.bottom, TW.Space.s)
             if !showMonth { weekStrip }
+            if !showMonth { allDayRow.padding(.top, TW.Space.s) }
         }
         .padding(.bottom, TW.Space.s)
     }
@@ -275,6 +322,14 @@ struct CalendarView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Ganztägige Gerätetermine über dem Raster; nur sichtbar, wenn es welche gibt.
+    @ViewBuilder private var allDayRow: some View {
+        let shown = isCompact ? [selectedDay] : days
+        if shown.contains(where: { deviceCalendars.events(on: $0).contains(where: \.isAllDay) }) {
+            AllDayRow(days: shown, events: { deviceCalendars.events(on: $0) })
+        }
     }
 
     private var dayHeaders: some View {

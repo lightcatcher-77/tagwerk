@@ -1,9 +1,11 @@
 import SwiftUI
+import SwiftData
 
 /// Monatsansicht im Kalender: je Tag die erfasste Zeit, oben die Summe des Monats.
 /// Tippen auf einen Tag öffnet ihn im Tages- bzw. Wochenraster.
 struct MonthView: View {
     let entries: [TimeEntry]
+    @Query(filter: #Predicate<TaskItem> { $0.day != nil }) private var plannedTasks: [TaskItem]
     let selectedDay: Date
     let onSelect: (Date) -> Void
     @State private var month: Date
@@ -28,6 +30,11 @@ struct MonthView: View {
         entries.reduce(into: [:]) { $0[Calendar.current.startOfDay(for: $1.start), default: 0] += TWFormat.span(from: $1.start, to: $1.end) }
     }
 
+    /// Tage mit mindestens einer geplanten Aufgabe (Tagesanfang).
+    private var plannedDays: Set<Date> {
+        Set(plannedTasks.compactMap { $0.day.map(Calendar.current.startOfDay(for:)) })
+    }
+
     /// Tage des Monats, vorne mit Lücken bis zum ersten Wochentag aufgefüllt.
     private var cells: [Date?] {
         let calendar = Calendar.current
@@ -46,6 +53,7 @@ struct MonthView: View {
 
     var body: some View {
         let totals = totals
+        let plannedDays = plannedDays
         let monthTotal = cells.compactMap { $0 }.reduce(0) { $0 + (totals[$1] ?? 0) }
         ScrollView {
             VStack(alignment: .leading, spacing: TW.Space.m) {
@@ -72,7 +80,7 @@ struct MonthView: View {
                     }
                     ForEach(cells.indices, id: \.self) { index in
                         if let day = cells[index] {
-                            dayCell(day, total: totals[day] ?? 0)
+                            dayCell(day, total: totals[day] ?? 0, planned: plannedDays.contains(day))
                         } else {
                             Color.clear.frame(height: 1)
                         }
@@ -83,7 +91,7 @@ struct MonthView: View {
         }
     }
 
-    private func dayCell(_ day: Date, total: TimeInterval) -> some View {
+    private func dayCell(_ day: Date, total: TimeInterval, planned: Bool) -> some View {
         let isToday = Calendar.current.isDateInToday(day)
         let isSelected = day == selectedDay
         return Button { onSelect(day) } label: {
@@ -95,6 +103,7 @@ struct MonthView: View {
                     .font(.twCaption).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twTextSecondary)
+                Circle().fill(planned ? Color.twAccent : Color.clear).frame(width: 5, height: 5)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, TW.Space.s)
@@ -107,7 +116,7 @@ struct MonthView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(TWFormat.dayTitle(day))
-        .accessibilityValue(total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst")
+        .accessibilityValue((total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst") + (planned ? ", Aufgaben geplant" : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

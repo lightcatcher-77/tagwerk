@@ -30,6 +30,10 @@ struct QuestDetailView: View {
         }
     }
 
+    private var questHabits: [Habit] {
+        (quest.habits ?? []).sorted { $0.sortIndex < $1.sortIndex }
+    }
+
     private var looseTasks: [TaskItem] {
         sorted((quest.tasks ?? []).filter { $0.deliverable == nil })
     }
@@ -84,6 +88,28 @@ struct QuestDetailView: View {
             header
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+
+            if !questHabits.isEmpty {
+                Section {
+                    ForEach(questHabits) { habit in
+                        Label(habit.name, systemImage: Icon.habit)
+                            .font(.twTask)
+                            .swipeActions {
+                                Button("Löschen", systemImage: Icon.delete, role: .destructive) {
+                                    context.delete(habit)
+                                }
+                            }
+                            .contextMenu {
+                                Button("Löschen", systemImage: Icon.delete, role: .destructive) {
+                                    context.delete(habit)
+                                }
+                            }
+                    }
+                } header: {
+                    SectionHeader(title: "Habits")
+                        .padding(.top, TW.Space.m)
+                }
+            }
 
             // Köpfe und Aufgaben stehen als flache Zeilen in einem ForEach: so kann .onMove Aufgaben über
             // Deliverables hinweg verschieben (move), Köpfe haben Wisch-Aktionen, und eingeklappte
@@ -156,6 +182,11 @@ struct QuestDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            #if os(macOS)
+            ToolbarItem(placement: .primaryAction) {
+                HabitButton(mode: .quest(quest), compact: true)
+            }
+            #endif
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
