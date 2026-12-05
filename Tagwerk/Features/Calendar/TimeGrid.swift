@@ -74,6 +74,8 @@ struct DayTimeline: View {
     var onMoveToDay: ((Date) -> Void)? = nil
     /// iPhone: Die Jetzt-Marke trägt links die Uhrzeit (in der Stundenspalte).
     var nowLabelInGutter = false
+    /// Geplant-Ablage: liefert die Vorschau beim Ziehen einer geplanten Aufgabe auf die Zeitachse.
+    var tray: PlannedTrayModel? = nil
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
@@ -170,6 +172,7 @@ struct DayTimeline: View {
                         .allowsHitTesting(false)
                 }
                 if isToday { nowLine(at: timeline.date) }
+                if let tray, let start = tray.hoverStart, let task = tray.draggedTask { dropPreview(tray, start: start, task: task, now: timeline.date) }
                 if let draft, editing != nil {
                     #if os(macOS)
                     // Wie in Quest: eine Marke unter dem Block mit Zeitraum und Dauer.
@@ -187,7 +190,8 @@ struct DayTimeline: View {
         .frame(height: TW.Size.hourHeight * 24, alignment: .top)
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
-        .dropDestination(for: String.self) { items, location in drop(items, atY: location.y) }
+        .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in drop([raw], atY: y) })
+        .sensoryFeedback(.selection, trigger: tray?.hoverStart)
         .sensoryFeedback(.selection, trigger: draft)
         .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
@@ -267,6 +271,38 @@ struct DayTimeline: View {
         return true
     }
 
+    /// Vorschau beim Ziehen aus der Geplant-Ablage: gestrichelter Block (gelb schraffiert hinter „jetzt“), Einrast-Linie, Zeitmarken.
+    private func dropPreview(_ tray: PlannedTrayModel, start: Date, task: TaskItem, now: Date) -> some View {
+        let minutes = PlannedTrayModel.minutes(task)
+        let end = start.addingTimeInterval(TimeInterval(minutes * 60))
+        let valid = tray.hoverIsValid
+        let tint = valid ? Color.twAccent : Color.twWarning
+        let shared = deviceEvents.contains { !$0.isAllDay && $0.start < end && $0.end > start }
+        let w: CGFloat? = width > 0 ? (shared ? width * Self.ownShare : width) : nil
+        return ZStack(alignment: .topLeading) {
+            Rectangle().fill(tint).frame(height: 2)
+                .overlay(alignment: .leading) { Circle().fill(tint).frame(width: 10, height: 10).offset(x: -3) }
+                .offset(y: y(start) - 1)
+            RoundedRectangle.tw(TW.Radius.block)
+                .fill(tint.opacity(valid ? 0.20 : 0.18))
+                .overlay(RoundedRectangle.tw(TW.Radius.block)
+                    .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(task.title).font(.twTask).lineLimit(1)
+                        Text(valid ? "\(minutes) Min." : "Nur bis jetzt (\(TWFormat.clock(now)))")
+                            .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                    }
+                    .padding(.vertical, 5).padding(.horizontal, 12)
+                }
+                .frame(width: w, height: max(CGFloat(minutes) / 60 * TW.Size.hourHeight, TW.Size.timeBlockMinHeight))
+                .overlay(alignment: .topLeading) { timeBubble(TWFormat.clock(start)).offset(y: -18) }
+                .overlay(alignment: .bottomLeading) { timeBubble(TWFormat.clock(end)).offset(y: 20) }
+                .offset(y: y(start))
+        }
+        .allowsHitTesting(false)
+    }
+
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
     private func timeBubble(_ text: String) -> some View {
         Text(text)
@@ -300,7 +336,10 @@ struct DayTimeline: View {
                     ForEach(0..<4, id: \.self) { quarter in
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture { editing = nil }
+                            .onTapGesture {
+                                editing = nil
+                                if tray?.state == .open { tray?.state = .closed }
+                            }
                             .onLongPressGesture(minimumDuration: 0.4) {
                                 editing = nil
                                 newEntryStart = dayStart.addingTimeInterval(TimeInterval(hour * 4 + quarter) * Self.step)
