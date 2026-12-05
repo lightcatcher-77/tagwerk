@@ -16,27 +16,40 @@ struct TaskRow: View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
                  onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : TaskActions.startTimer(task, timer: timer, toasts: toasts) },
-                 isRunning: timer.isRunning, accessory: accessory)
-        .onTapGesture { editing = true }
+                 isRunning: timer.isRunning, accessory: accessory,
+                 selection: app.selecting ? app.selected.contains(task.uid) : nil)
+        .onTapGesture {
+            if app.selecting {
+                app.toggleSelection(task)
+            } else if startsSelectionByModifier {
+                app.beginSelection(with: task)
+            } else {
+                editing = true
+            }
+        }
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
         .swipeActions(edge: .leading) {
-            // Erste Aktion = volles Wischen nach rechts.
+            // Erste Aktion = volles Wischen nach rechts. In der Mehrfachauswahl gibt es keine Wisch-Aktionen.
+            if !app.selecting {
             Button("Löschen", systemImage: Icon.delete, role: .destructive) {
                 TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             }
-            if !task.isDone {
+            }
+            if !task.isDone && !app.selecting {
                 Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
                     .tint(.twAccent)
             }
         }
         .swipeActions(edge: .trailing) {
+            if !app.selecting {
             Button(task.isDone ? "Nicht erledigt" : "Erledigt", systemImage: Icon.done) {
                 TaskActions.toggleDone(task, timer: timer, toasts: toasts)
             }
             .tint(.twSuccess)
-            if !task.isDone {
+            }
+            if !task.isDone && !app.selecting {
                 Button("Auf morgen", systemImage: Icon.tomorrow) {
                     TaskActions.move(task, to: Day.adding(1), toasts: toasts)
                 }
@@ -55,6 +68,15 @@ struct TaskRow: View {
                                   bottom: TW.Space.rowGap, trailing: TW.Space.m))
         .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
     }
+
+    /// Mac: ⌘- oder ⇧-Klick startet die Mehrfachauswahl.
+    private var startsSelectionByModifier: Bool {
+        #if os(macOS)
+        NSEvent.modifierFlags.isDisjoint(with: [.command, .shift]) == false
+        #else
+        false
+        #endif
+    }
 }
 
 /// Kontextmenü einer Aufgabe (5.14), erweitert um Quests Verschieben-Ziele.
@@ -62,11 +84,13 @@ struct TaskMenu: View {
     let task: TaskItem
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
 
     var body: some View {
+        Button("Auswählen", systemImage: Icon.select) { app.beginSelection(with: task) }
         if !task.isDone {
             Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
             Menu {

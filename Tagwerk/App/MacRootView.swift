@@ -107,6 +107,10 @@ struct MacRootView: View {
             TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             return .handled
         }
+        if press.key == .escape, app.selecting {
+            app.endSelection()
+            return .handled
+        }
         guard press.modifiers.isEmpty else { return .ignored }
         switch press.characters {
         case "h": app.section = .today

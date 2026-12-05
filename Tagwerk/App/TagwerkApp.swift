@@ -123,7 +123,9 @@ struct ControlLayer: View {
         VStack(spacing: TW.Space.xs) {
             #if os(iOS)
             // Auf dem Mac steht die Schnelleingabe fest unter „Heute“.
-            if app.showQuickInput {
+            if app.selecting {
+                // Mehrfachauswahl ersetzt Plus und Schnelleingabe.
+            } else if app.showQuickInput {
                 QuickInputBar { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if showPill {
@@ -143,7 +145,11 @@ struct ControlLayer: View {
             if let toast = toasts.current {
                 UndoToast(message: toast.message, canUndo: toast.undo != nil) { toasts.undoCurrent() }
             }
-            if showPill && timer.isActive {
+            if app.selecting {
+                SelectionBar()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if showPill && timer.isActive && !app.selecting {
                 TimerPill { app.showFocus = true }
                     .transition(.scale.combined(with: .opacity))
             }
@@ -152,5 +158,6 @@ struct ControlLayer: View {
         .padding(.bottom, TW.Space.xs)
         .animation(TW.Motion.morph, value: timer.isActive)
         .animation(TW.Motion.standard, value: app.showQuickInput)
+        .animation(TW.Motion.standard, value: app.selecting)
     }
 }
