@@ -44,7 +44,8 @@ struct TodayView: View {
         #if os(macOS)
         isWideWindow
         #else
-        sizeClass == .regular
+        // iPad: erst ab 760 pt Breite (mini 6 hochkant: 744 pt → einspaltig wie ein schmales Mac-Fenster).
+        sizeClass == .regular && isWideWindow
         #endif
     }
 

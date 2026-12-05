@@ -94,7 +94,12 @@ enum TW {
         static let hourHeight:     CGFloat = 56
         static let hourLabelWidth: CGFloat = 44
         static let timelineColumn: CGFloat = 340
+        #if os(iOS)
+        /// iPad mini hochkant: 7 Spalten + Uhrzeit in 744 − 2×24 pt (7 × 96 + 44 würde überlaufen)
+        static let calendarDayMinWidth: CGFloat = 88
+        #else
         static let calendarDayMinWidth: CGFloat = 96
+        #endif
         static let timeBlockMinHeight: CGFloat = 3
         /// Farbbalken links im Zeitblock (Gerätetermin: 3)
         static let blockStripe:    CGFloat = 4
