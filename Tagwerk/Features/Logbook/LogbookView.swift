@@ -88,45 +88,110 @@ struct LogRow: View {
     }
 }
 
-/// Arbeit nachträglich erfassen (wie Quests „Arbeit erfassen“): bestehende Aufgabe wählen
-/// oder eine neue, bereits erledigte anlegen; Zeitraum vorbelegt mit den letzten 15 Minuten.
+/// Arbeit nachträglich erfassen (wie Quests „Arbeit erfassen“) oder eine Timebox für eine Quest planen.
+/// Oben der Schalter Aufgabe | Quest wie „Ereignis | Erinnerung“ in Apples Kalender; er gilt auch beim
+/// Bearbeiten und wandelt einen Eintrag nachträglich in eine Timebox um und umgekehrt.
+/// Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt, Timeboxen dürfen in der Zukunft liegen.
 struct ManualEntrySheet: View {
+    enum Kind: Hashable { case task, quest }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var app
     @Query(sort: \TaskItem.createdAt, order: .reverse) private var tasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
 
+    private let entry: TimeEntry?
+    private let timebox: Timebox?
+    @State private var kind: Kind
     @State private var task: TaskItem?
     @State private var newTitle = ""
     @State private var quest: Quest?
     @State private var start: Date
     @State private var end: Date
 
-    /// Ohne Angabe die letzten 15 Minuten; der Kalender übergibt die lange gedrückte Uhrzeit.
-    init(start: Date = .now.addingTimeInterval(-15 * 60), end: Date = .now) {
+    /// Neuer Eintrag. Ohne Angabe die letzten 15 Minuten; der Kalender übergibt die lange gedrückte Uhrzeit.
+    init(start: Date = .now.addingTimeInterval(-15 * 60), end: Date = .now, kind: Kind = .task) {
+        entry = nil
+        timebox = nil
+        _kind = State(initialValue: kind)
         _start = State(initialValue: start)
-        _end = State(initialValue: end)
+        // Aufzeichnungen enden spätestens jetzt.
+        _end = State(initialValue: kind == .task && start < .now ? min(end, .now) : end)
     }
 
+    init(entry: TimeEntry) {
+        self.entry = entry
+        timebox = nil
+        _kind = State(initialValue: .task)
+        _task = State(initialValue: entry.task)
+        _quest = State(initialValue: entry.task?.quest)
+        _start = State(initialValue: entry.start)
+        _end = State(initialValue: entry.end)
+    }
+
+    init(timebox: Timebox) {
+        entry = nil
+        self.timebox = timebox
+        _kind = State(initialValue: .quest)
+        _quest = State(initialValue: timebox.quest)
+        _start = State(initialValue: timebox.start)
+        _end = State(initialValue: timebox.end)
+    }
+
+    private var isEditing: Bool { entry != nil || timebox != nil }
+
     private var canSave: Bool {
-        end > start && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+        guard end > start else { return false }
+        switch kind {
+        case .task:
+            // Ein bereits späteres altes Ende darf bleiben, solange es nicht verschoben wurde.
+            let inPast = end <= .now || end == entry?.end
+            return inPast && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+        case .quest:
+            return quest != nil
+        }
+    }
+
+    /// Auswahl der Aufgaben; die des bearbeiteten Eintrags ist immer dabei.
+    private var pickableTasks: [TaskItem] {
+        let recent = Array(tasks.prefix(40))
+        if let task, !recent.contains(task) { return recent + [task] }
+        return recent
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Woran hast du gearbeitet?") {
-                    Picker("Aufgabe", selection: $task) {
-                        Text("Neue Aufgabe").tag(TaskItem?.none)
-                        ForEach(tasks.prefix(40)) { t in
-                            Text(t.title).tag(Optional(t))
+                Section {
+                    Picker("Art", selection: $kind) {
+                        Text("Aufgabe").tag(Kind.task)
+                        Text("Quest").tag(Kind.quest)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                switch kind {
+                case .task:
+                    Section("Woran hast du gearbeitet?") {
+                        Picker("Aufgabe", selection: $task) {
+                            Text("Neue Aufgabe").tag(TaskItem?.none)
+                            ForEach(pickableTasks) { t in
+                                Text(t.title).tag(Optional(t))
+                            }
+                        }
+                        if task == nil {
+                            TextField("Titel", text: $newTitle)
+                            Picker("Quest", selection: $quest) {
+                                Text("Sonstiges").tag(Quest?.none)
+                                ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
+                            }
                         }
                     }
-                    if task == nil {
-                        TextField("Titel", text: $newTitle)
+                case .quest:
+                    Section("Woran willst du arbeiten?") {
                         Picker("Quest", selection: $quest) {
-                            Text("Sonstiges").tag(Quest?.none)
                             ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
                         }
                     }
@@ -135,19 +200,26 @@ struct ManualEntrySheet: View {
                     DatePicker("Beginn", selection: $start)
                     DatePicker("Ende", selection: $end, in: start...)
                     LabeledContent("Dauer", value: TWFormat.duration(max(0, end.timeIntervalSince(start))))
+                } footer: {
+                    if kind == .task && !canSave && end > .now && end != entry?.end {
+                        Text("Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt. Für die Zukunft eine Timebox wählen (Quest).")
+                    }
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("Arbeit erfassen")
+            .navigationTitle(isEditing ? "Bearbeiten" : kind == .quest ? "Quest planen" : "Arbeit erfassen")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen", systemImage: Icon.close) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Arbeit erfassen", systemImage: Icon.done, action: save)
+                    Button(isEditing ? "Sichern" : kind == .quest ? "Planen" : "Arbeit erfassen",
+                           systemImage: Icon.done, action: save)
                         .disabled(!canSave)
                 }
             }
+            .onAppear(perform: preselectQuest)
+            .onChange(of: kind) { preselectQuest() }
         }
         .presentationDetents([.medium, .large])
         #if os(macOS)
@@ -155,20 +227,54 @@ struct ManualEntrySheet: View {
         #endif
     }
 
+    /// Standard für Timeboxen: die aktive Quest, sonst die erste.
+    private func preselectQuest() {
+        guard kind == .quest, quest == nil else { return }
+        quest = quests.first { $0.persistentModelID == app.activeQuest } ?? quests.first
+    }
+
     private func save() {
+        switch kind {
+        case .task: saveEntry()
+        case .quest: saveTimebox()
+        }
+        dismiss()
+    }
+
+    private func saveEntry() {
         let target: TaskItem
         if let task {
             target = task
         } else {
             target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespaces), day: start, quest: quest)
-            // Im Kalender kann der Zeitraum in der Zukunft liegen: dann bleibt die Aufgabe offen.
             target.isDone = end <= .now
             target.doneAt = target.isDone ? end : nil
             context.insert(target)
         }
-        let entry = TimeEntry(start: start, end: end, isPomodoro: false)
-        context.insert(entry)
-        entry.task = target
-        dismiss()
+        let record: TimeEntry
+        if let entry {
+            record = entry
+            record.start = start
+            record.end = end
+        } else {
+            record = TimeEntry(start: start, end: end, isPomodoro: false)
+            context.insert(record)
+        }
+        record.task = target
+        // Aus einer Timebox umgewandelt: die Timebox entfällt.
+        if let timebox { context.delete(timebox) }
+    }
+
+    private func saveTimebox() {
+        guard let quest else { return }
+        if let timebox {
+            timebox.start = start
+            timebox.end = end
+            timebox.quest = quest
+        } else {
+            context.insert(Timebox(start: start, end: end, quest: quest))
+        }
+        // Aus einem Eintrag umgewandelt: der Eintrag entfällt, die Aufgabe bleibt bestehen.
+        if let entry { context.delete(entry) }
     }
 }

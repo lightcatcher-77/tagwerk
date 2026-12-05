@@ -22,6 +22,9 @@ final class Quest {
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.quest)
     var tasks: [TaskItem]? = []
 
+    @Relationship(deleteRule: .cascade, inverse: \Timebox.quest)
+    var timeboxes: [Timebox]? = []
+
     init(name: String, color: QuestColor, targetDate: Date? = nil) {
         self.name = name
         self.colorRaw = color.rawValue
@@ -121,6 +124,23 @@ final class TimeEntry {
         self.start = start
         self.end = end
         self.isPomodoro = isPomodoro
+    }
+
+    var duration: TimeInterval { end.timeIntervalSince(start) }
+}
+
+/// Geplanter Zeitraum, in dem man an einer Quest arbeiten will (Timebox). Anders als ein
+/// Zeiteintrag ist er keine Aufzeichnung und darf deshalb auch in der Zukunft liegen.
+@Model
+final class Timebox {
+    var start: Date = Date.now
+    var end: Date = Date.now
+    var quest: Quest?
+
+    init(start: Date, end: Date, quest: Quest?) {
+        self.start = start
+        self.end = end
+        self.quest = quest
     }
 
     var duration: TimeInterval { end.timeIntervalSince(start) }

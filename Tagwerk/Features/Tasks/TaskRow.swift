@@ -15,7 +15,7 @@ struct TaskRow: View {
     var body: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
-                 onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : timer.start(task) },
+                 onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : TaskActions.startTimer(task, timer: timer, toasts: toasts) },
                  isRunning: timer.isRunning, accessory: accessory)
         .onTapGesture { editing = true }
         .onHover { inside in
@@ -27,7 +27,7 @@ struct TaskRow: View {
                 TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             }
             if !task.isDone {
-                Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
+                Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
                     .tint(.twAccent)
             }
         }
@@ -44,7 +44,7 @@ struct TaskRow: View {
         }
         .contextMenu { TaskMenu(task: task) }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Timer starten") { timer.start(task) }
+        .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
@@ -74,7 +74,7 @@ struct TaskMenu: View {
 
     var body: some View {
         if !task.isDone {
-            Button("Timer starten", systemImage: Icon.play) { timer.start(task) }
+            Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
             Menu {
                 Button("Heute") { TaskActions.move(task, to: Day.today, toasts: toasts) }
                 Button("Morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
