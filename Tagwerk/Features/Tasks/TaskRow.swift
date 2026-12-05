@@ -62,6 +62,12 @@ struct TaskRow: View {
                 Button("Auf morgen", systemImage: Icon.tomorrow) {
                     TaskActions.move(task, to: Day.adding(1), toasts: toasts)
                 }
+                if task.day != nil {
+                    Button("Irgendwann", systemImage: Icon.backlog) {
+                        TaskActions.move(task, to: nil, toasts: toasts)
+                    }
+                    .tint(.twWarning)
+                }
             }
         }
         .contextMenu { TaskMenu(task: task) }
@@ -72,6 +78,7 @@ struct TaskRow: View {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
         .accessibilityAction(named: "Auf morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
+        .accessibilityAction(named: "Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
