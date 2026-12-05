@@ -80,6 +80,8 @@ enum TW {
         static let quickInputHeight: CGFloat = 52
         static let suggestionDot:  CGFloat = 12
         static let boardColumn:    CGFloat = 260
+        /// Knopf zum Ein-/Ausklappen der Plan-Seitenleiste (Mac)
+        static let sidebarToggle:  CGFloat = 44
         static let statTileMinHeight: CGFloat = 92
         static let chartHeight:    CGFloat = 180
         static let pastDayOpacity: Double  = 0.6
