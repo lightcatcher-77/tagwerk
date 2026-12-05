@@ -57,7 +57,7 @@ struct PhoneRootView: View {
         .tint(.twAccent)
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $app.showSettings) { SettingsView() }
-        .fullScreenCover(isPresented: $app.showFocus) {
+        .sheet(isPresented: $app.showFocus) {
             // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.
             NavigationStack {
                 FocusView(platform: .phone)
