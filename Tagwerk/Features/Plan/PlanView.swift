@@ -60,19 +60,27 @@ struct PlanView: View {
     private enum PlanRow: Identifiable {
         case header(Date?)
         case task(TaskItem, day: Date?)
+        /// Platzhalter unter einem leeren Tag: zwischen zwei Köpfen allein nimmt die Liste nichts an.
+        case empty(Date?)
 
         var id: String {
             switch self {
             case .header(let day): "header-\(day?.timeIntervalSince1970 ?? -1)"
             case .task(let task, _): task.uid.uuidString
+            case .empty(let day): "empty-\(day?.timeIntervalSince1970 ?? -1)"
             }
         }
     }
 
     private var rows: [PlanRow] {
         let days: [Date?] = Day.planDays + [nil]
-        return days.flatMap { day in
-            [PlanRow.header(day)] + (day.map { tasks(on: $0) } ?? backlog).map { PlanRow.task($0, day: day) }
+        return days.flatMap { day -> [PlanRow] in
+            let dayTasks = day.map { tasks(on: $0) } ?? backlog
+            let isPast = day.map { $0 < Day.today } ?? false
+            let content = dayTasks.isEmpty && !isPast
+                ? [PlanRow.empty(day)]
+                : dayTasks.map { PlanRow.task($0, day: day) }
+            return [PlanRow.header(day)] + content
         }
     }
 
@@ -87,6 +95,14 @@ struct PlanView: View {
                     TaskRow(task: task)
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
+                case .empty:
+                    Text("Noch keine Aufgaben")
+                        .font(.twMeta)
+                        .foregroundStyle(Color.twTextSecondary)
+                        .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget, alignment: .leading)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .moveDisabled(true)
                 }
             }
             .onMove(perform: move)
@@ -139,6 +155,8 @@ struct PlanView: View {
                 day = next
             case .task(let task, _):
                 dayTasks.append(task)
+            case .empty:
+                break
             }
         }
         flush()
