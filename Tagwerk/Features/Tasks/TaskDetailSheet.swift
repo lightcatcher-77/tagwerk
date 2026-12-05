@@ -73,7 +73,7 @@ struct TaskDetailSheet: View {
         VStack(alignment: .leading, spacing: TW.Space.l) {
             section("Datum") {
                 HStack {
-                    DatePicker("Datum", selection: dayBinding, displayedComponents: .date)
+                    TWDateField(title: "Datum", date: dayBinding)
                         .labelsHidden()
                     Spacer()
                     if task.day != nil {
