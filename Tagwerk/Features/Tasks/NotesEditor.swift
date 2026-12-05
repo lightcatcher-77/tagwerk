@@ -157,15 +157,15 @@ struct NotesEditor: View {
             } label: {
                 Text("Aa").font(.twTask)
             }
-            Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
-            Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
-            Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
+            Menu {
+                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
+                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
+                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
+            } label: {
+                Image(systemName: Icon.bulletList)
+            }
             Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1) }
             Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1) }
-            Spacer()
-            Button("Fertig", systemImage: Icon.done) { editing = false }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.twAccent)
         }
     }
     #endif
