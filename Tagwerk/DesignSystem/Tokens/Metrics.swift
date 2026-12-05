@@ -99,6 +99,8 @@ enum TW {
         static let nowDot:         CGFloat = 7
         static let weekBarWidth:   CGFloat = 120
         static let questGridMin:   CGFloat = 280
+        /// Größte Breite einspaltiger Listen wie dem Quest-Detail (Mac, 6.x: „Liste max. Breite 720“)
+        static let listMaxWidth:   CGFloat = 720
         /// Gestrichelter Rand für Eingabefelder („hier etwas hinzufügen“)
         static let inputDash:      [CGFloat] = [4, 3]
         static let inputHeight:    CGFloat = 40

@@ -51,9 +51,23 @@ struct QuestDetailView: View {
                     SectionHeader(title: "Ohne Deliverable")
                 }
             }
+
+            Button {
+                newDeliverableName = ""
+                showNewDeliverable = true
+            } label: {
+                newDeliverableRow
+            }
+            .buttonStyle(.plain)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .padding(.vertical, TW.Space.s)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // Auf breiten Mac-Fenstern nicht über die ganze Breite ziehen, damit Ring und Plus beim Inhalt bleiben.
+        .frame(maxWidth: TW.Size.listMaxWidth)
+        .frame(maxWidth: .infinity)
         .background(Color.twBackground)
         .navigationTitle(quest.name)
         #if os(iOS)
@@ -135,36 +149,63 @@ struct QuestDetailView: View {
             }
             Spacer(minLength: 0)
             ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
+                .overlay {
+                    Text("\(Int(quest.progress * 100)) %")
+                        .font(.twMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.twTextSecondary)
+                }
         }
         .padding(.vertical, TW.Space.s)
     }
 
     private func deliverableHeader(_ d: Deliverable) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
-                Spacer()
-                if d.totalCount > 0 && d.progress >= 1 {
-                    Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
+            HStack(alignment: .center, spacing: TW.Space.s) {
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
+                        Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
+                        if d.totalCount > 0 && d.progress >= 1 {
+                            Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
+                        }
+                    }
+                    Text("\(d.doneCount) von \(d.totalCount) · \(TWFormat.duration(d.trackedTime)) erfasst")
+                        .font(.twMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.twTextSecondary)
                 }
+                Spacer(minLength: 0)
                 Button {
                     newTaskDeliverable = d
                     showNewTask = true
                 } label: {
                     Image(systemName: Icon.add)
+                        .font(.twSection)
+                        .foregroundStyle(Color.twAccent)
                         .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.twAccent)
                 .accessibilityLabel("Aufgabe zu \(d.name) hinzufügen")
             }
             ProgressBarTW(value: d.progress, color: quest.color.color)
-            Text("\(d.doneCount) von \(d.totalCount) · \(TWFormat.duration(d.trackedTime)) erfasst")
-                .font(.twMeta)
-                .monospacedDigit()
-                .foregroundStyle(Color.twTextSecondary)
         }
         .textCase(nil)
-        .padding(.top, TW.Space.s)
+        .padding(.top, TW.Space.m)
+        .padding(.bottom, TW.Space.xs)
+    }
+
+    /// Gestrichelte Zeile am Ende wie „+ Neue Quest“ in der Übersicht.
+    private var newDeliverableRow: some View {
+        Label("Deliverable hinzufügen", systemImage: Icon.add)
+            .font(.twTask)
+            .foregroundStyle(Color.twTextSecondary)
+            .frame(maxWidth: .infinity, minHeight: TW.Size.quickInputHeight)
+            .overlay {
+                RoundedRectangle.tw(TW.Radius.card)
+                    .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
+            }
+            .contentShape(RoundedRectangle.tw(TW.Radius.card))
     }
 }

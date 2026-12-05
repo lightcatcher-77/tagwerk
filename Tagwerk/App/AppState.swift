@@ -10,6 +10,8 @@ final class AppState {
     }
 
     var section: Section = .today
+    /// Geöffnete Quest-Detailseite; leer = Quests-Übersicht. Erneutes Wählen des Tabs „Quests“ leert ihn.
+    var questPath: [Quest] = []
     var showQuickInput = false
     var showFocus = false
     var showSettings = false
