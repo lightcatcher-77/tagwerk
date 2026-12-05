@@ -45,6 +45,7 @@ enum TW {
         static let toastHeight:    CGFloat = 50
         static let toastButton:    CGFloat = 36
         static let focusHeader:    CGFloat = 44
+        static let focusControl:   CGFloat = 56
         static let focusRingPhone: CGFloat = 340
         static let focusRingMac:   CGFloat = 340
         /// Kleinster Fokus-Ring, wenn das Fenster schrumpft
@@ -98,6 +99,8 @@ enum TW {
         static let nowDot:         CGFloat = 7
         static let weekBarWidth:   CGFloat = 120
         static let questGridMin:   CGFloat = 280
+        /// Größte Breite einspaltiger Listen wie dem Quest-Detail (Mac, 6.x: „Liste max. Breite 720“)
+        static let listMaxWidth:   CGFloat = 720
         /// Gestrichelter Rand für Eingabefelder („hier etwas hinzufügen“)
         static let inputDash:      [CGFloat] = [4, 3]
         static let inputHeight:    CGFloat = 40

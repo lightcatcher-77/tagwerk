@@ -15,7 +15,7 @@ struct MacRootView: View {
 
     var body: some View {
         @Bindable var app = app
-        NavigationStack { detail }
+        NavigationStack(path: $app.questPath) { detail }
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
             // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
@@ -34,7 +34,11 @@ struct MacRootView: View {
                     }
                 } else {
                     ToolbarItem(placement: .navigation) {
-                        Picker("Bereich", selection: $app.section) {
+                        // Erneuter Klick auf „Quests“ führt wie Zurück zur Übersicht.
+                        Picker("Bereich", selection: Binding { app.section } set: {
+                            app.questPath = []
+                            app.section = $0
+                        }) {
                             Text("Start").tag(AppState.Section.today)
                             Text("Plan").tag(AppState.Section.plan)
                             Text("Kalender").tag(AppState.Section.calendar)
@@ -58,7 +62,10 @@ struct MacRootView: View {
                 }
             }
             .onAppear { detailFocused = true }
-            .onChange(of: app.section) { detailFocused = true }
+            .onChange(of: app.section) {
+                app.questPath = []
+                detailFocused = true
+            }
             .onChange(of: app.showFocus) { _, show in
                 // Timer-Pille und Menüleiste öffnen den Fokus als Bereich im Fenster.
                 guard show else { return }

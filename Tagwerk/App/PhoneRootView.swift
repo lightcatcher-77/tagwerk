@@ -25,7 +25,10 @@ struct PhoneRootView: View {
             case .today: app.section = .today
             case .plan: app.section = .plan
             case .calendar: app.section = .calendar
-            case .quests: app.section = .quests
+            case .quests:
+                // Erneutes Tippen auf „Quests“ führt wie Zurück zur Übersicht.
+                if app.section == .quests { app.questPath = [] }
+                app.section = .quests
             case .new: app.showQuickInput = true   // Plus öffnet die Schnelleingabe statt einer Suche.
             }
         }
@@ -44,7 +47,7 @@ struct PhoneRootView: View {
                 page { CalendarView() }
             }
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
-                page { QuestsView() }
+                page(path: $app.questPath) { QuestsView() }
             }
             Tab("Neu", systemImage: Icon.add, value: TabID.new, role: .search) {
                 Color.twBackground
@@ -56,10 +59,15 @@ struct PhoneRootView: View {
         .fullScreenCover(isPresented: $app.showFocus) { FocusView(platform: .phone) }
     }
 
-    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        let root = content()
-        return NavigationStack {
-            root.toolbarVisibility(.hidden, for: .navigationBar)
+    private func page<Content: View>(path: Binding<[Quest]>? = nil,
+                                     @ViewBuilder _ content: () -> Content) -> some View {
+        let root = content().toolbarVisibility(.hidden, for: .navigationBar)
+        return Group {
+            if let path {
+                NavigationStack(path: path) { root }
+            } else {
+                NavigationStack { root }
+            }
         }
         .safeAreaBar(edge: .bottom) { ControlLayer() }
     }

@@ -5,7 +5,7 @@ import SwiftData
 /// mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
 /// Ältere Tage zeigt der Rückblick.
 /// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum.
-/// iPhone: Liste mit einem Abschnitt pro Tag.
+/// iPhone: Liste mit einem Kopf pro Tag; Halten und Ziehen sortiert um und verschiebt zwischen Tagen.
 struct PlanView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
@@ -55,62 +55,118 @@ struct PlanView: View {
 
     // MARK: iPhone
 
+    /// Eine Zeile der iPhone-Liste: Tageskopf oder Aufgabe. Köpfe und Aufgaben stehen in einem
+    /// einzigen ForEach, damit .onMove (Halten und Ziehen wie auf Start) auch über Tage hinweg geht.
+    private enum PlanRow: Identifiable {
+        case header(Date?)
+        case task(TaskItem, day: Date?)
+
+        var id: String {
+            switch self {
+            case .header(let day): "header-\(day?.timeIntervalSince1970 ?? -1)"
+            case .task(let task, _): task.uid.uuidString
+            }
+        }
+    }
+
+    private var rows: [PlanRow] {
+        let days: [Date?] = Day.planDays + [nil]
+        return days.flatMap { day -> [PlanRow] in
+            let dayTasks = day.map { tasks(on: $0) } ?? backlog
+            return [PlanRow.header(day)] + dayTasks.map { PlanRow.task($0, day: day) }
+        }
+    }
+
     private var list: some View {
         List {
-            ForEach(Day.planDays, id: \.self) { day in
-                section(title: day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)),
-                        day: day, tasks: tasks(on: day))
+            ForEach(rows) { row in
+                switch row {
+                case .header(let day):
+                    // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
+                    // nichts ablegen, leere Tage wären dann kein Ziel. Einen Kopf zu ziehen bewirkt nichts (siehe move).
+                    header(day)
+                case .task(let task, let day):
+                    let isPast = day.map { $0 < Day.today } ?? false
+                    TaskRow(task: task)
+                        .opacity(isPast ? TW.Size.pastDayOpacity : 1)
+                        .moveDisabled(task.isDone)
+                }
             }
-            section(title: "Irgendwann", day: nil, tasks: backlog)
+            .onMove(perform: move)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
 
-    private func section(title: String, day: Date?, tasks: [TaskItem]) -> some View {
-        let isPast = day.map { $0 < Day.today } ?? false
-        return Section {
-            // Ziehen statt .onMove: .onMove ordnet nur innerhalb eines Abschnitts um,
-            // zwischen Tagen kam deshalb nie etwas an.
-            ForEach(tasks) { TaskRow(task: $0).draggable($0.uid.uuidString) }
-                .dropDestination(for: String.self) { ids, index in
-                    drop(ids, on: day, into: tasks, at: index)
-                }
-                .opacity(isPast ? TW.Size.pastDayOpacity : 1)
-        } header: {
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeader(title: title)
-                if !isPast {
-                    Button {
-                        newTaskDay = day
-                        showNewTask = true
-                    } label: {
-                        Image(systemName: Icon.add)
-                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.twAccent)
-                    .accessibilityLabel("Aufgabe für \(title) hinzufügen")
-                }
-            }
-            .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
-            // Leere Tage haben keine Zeile als Ziel: Ablegen auf der Überschrift hängt hinten an.
-            .dropDestination(for: String.self) { ids, _ in
-                drop(ids, on: day, into: tasks, at: tasks.count)
-                return !isPast
-            }
+    /// Wie in der Erinnerungen-App: „Gestern“, „Heute“, „Morgen“, „Übermorgen“, danach „Di. 8. Dez.“.
+    private func title(_ day: Date?) -> String {
+        guard let day else { return "Irgendwann" }
+        switch Calendar.current.dateComponents([.day], from: Day.today, to: day).day {
+        case -1: return "Gestern"
+        case 0: return "Heute"
+        case 1: return "Morgen"
+        case 2: return "Übermorgen"
+        default: return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
         }
     }
 
-    /// Legt gezogene Aufgaben an Position `index` des Tages ab und nummeriert den Tag neu.
-    private func drop(_ ids: [String], on day: Date?, into tasks: [TaskItem], at index: Int) {
-        guard !(day.map { $0 < Day.today } ?? false) else { return }
-        let moved = ids.compactMap { id in allTasks.first { $0.uid.uuidString == id && !$0.isDone } }
-        var items = tasks.filter { !moved.contains($0) }
-        let shift = tasks.prefix(index).filter { moved.contains($0) }.count
-        items.insert(contentsOf: moved, at: min(index - shift, items.count))
-        for task in moved { task.day = day }
-        for (position, task) in items.enumerated() { task.sortIndex = position }
+    private func header(_ day: Date?) -> some View {
+        let title = title(day)
+        let isPast = day.map { $0 < Day.today } ?? false
+        return HStack(alignment: .firstTextBaseline) {
+            SectionHeader(title: title)
+            if !isPast {
+                Button {
+                    newTaskDay = day
+                    showNewTask = true
+                } label: {
+                    Image(systemName: Icon.add)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.twAccent)
+                .accessibilityLabel("Aufgabe für \(title) hinzufügen")
+            }
+        }
+        .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: TW.Space.m, leading: TW.Space.m, bottom: 0, trailing: TW.Space.m))
+    }
+
+    /// Nach dem Ziehen gehört jede Aufgabe zu dem Tageskopf darüber; der Tag wird neu nummeriert.
+    /// Ablegen in einem vergangenen Tag (dort steht nur Erledigtes) macht nichts.
+    private func move(from source: IndexSet, to destination: Int) {
+        var moved = rows
+        moved.move(fromOffsets: source, toOffset: destination)
+        if case .task? = moved.first { return }   // über den ersten Tag gezogen
+        var day: Date?
+        var dayTasks: [TaskItem] = []
+        var changes: [(TaskItem, Date?, Int)] = []
+        func flush() {
+            for (position, task) in dayTasks.enumerated() { changes.append((task, day, position)) }
+            dayTasks = []
+        }
+        for row in moved {
+            switch row {
+            case .header(let next):
+                flush()
+                day = next
+            case .task(let task, _):
+                dayTasks.append(task)
+            }
+        }
+        flush()
+        let movedTasks = source.compactMap { index -> TaskItem? in
+            if case .task(let task, _) = rows[index] { task } else { nil }
+        }
+        guard movedTasks.count == source.count else { return }   // ein Tageskopf wurde gezogen
+        let target = changes.first { movedTasks.contains($0.0) }?.1
+        if let target, target < Day.today { return }
+        for (task, newDay, position) in changes {
+            if movedTasks.contains(task) { task.day = newDay }
+            task.sortIndex = position
+        }
     }
 
     // MARK: Mac / iPad
@@ -134,12 +190,16 @@ struct PlanView: View {
 }
 
 /// Eine Tagesspalte im Wochen-Board wie bei Quest: Kopf „Mi 2“ (heute mit Akzent-Linie),
-/// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen.
+/// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
+/// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
+/// Eine Linie in Akzentfarbe zeigt beim Ziehen, wo die Aufgabe landet.
 struct DayColumn: View {
     let day: Date?
     let tasks: [TaskItem]
     @Environment(\.modelContext) private var context
     @State private var isTargeted = false
+    /// Karte, über der gerade gezogen wird: die Aufgabe landet davor.
+    @State private var targetedIndex: Int?
 
     private var isToday: Bool { day.map { Calendar.current.isDateInToday($0) } ?? false }
     private var isPast: Bool { day.map { $0 < Day.today } ?? false }
@@ -155,12 +215,25 @@ struct DayColumn: View {
             }
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
-                    ForEach(tasks) { task in
+                    ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
                         TaskRow(task: task)
                             .draggable(task.uid.uuidString)
+                            .dropDestination(for: String.self) { items, _ in
+                                place(items, at: index)
+                            } isTargeted: { targeted in
+                                if targeted { targetedIndex = index } else if targetedIndex == index { targetedIndex = nil }
+                            }
+                            .overlay(alignment: .top) {
+                                if targetedIndex == index { dropLine.offset(y: -TW.Space.xs / 2 - 1) }
+                            }
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    if isTargeted { dropLine.offset(y: TW.Space.xs / 2 + 1) }
+                }
+                // Platz, damit die Linie über der ersten und unter der letzten Karte nicht abgeschnitten wird.
+                .padding(.vertical, TW.Space.xs / 2 + 1)
             }
         }
         .padding(TW.Space.s)
@@ -170,10 +243,13 @@ struct DayColumn: View {
                     in: RoundedRectangle.tw(TW.Radius.card))
         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
         .dropDestination(for: String.self) { items, _ in
-            guard !isPast else { return false }
-            for raw in items { moveTask(raw) }
-            return true
+            place(items, at: tasks.count)
         } isTargeted: { isTargeted = $0 }
+    }
+
+    /// Ablegeposition beim Ziehen; liegt in der Lücke zwischen zwei Karten und verschiebt nichts.
+    private var dropLine: some View {
+        Capsule().fill(Color.twAccent).frame(height: 2)
     }
 
     private var header: some View {
@@ -202,11 +278,14 @@ struct DayColumn: View {
         }
     }
 
-    private func moveTask(_ raw: String) {
-        guard let uid = UUID(uuidString: raw) else { return }
-        let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
-        guard let task = try? context.fetch(descriptor).first else { return }
-        task.day = day
-        task.sortIndex = Int(Date.now.timeIntervalSince1970)
+    private func place(_ items: [String], at index: Int) -> Bool {
+        guard !isPast else { return false }
+        let moved = items.compactMap { raw -> TaskItem? in
+            guard let uid = UUID(uuidString: raw) else { return nil }
+            let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
+            return try? context.fetch(descriptor).first
+        }
+        TaskActions.place(moved, on: day, in: tasks, at: index)
+        return !moved.isEmpty
     }
 }
