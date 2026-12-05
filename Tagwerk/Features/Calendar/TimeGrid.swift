@@ -17,23 +17,52 @@ struct HourLabels: View {
     }
 }
 
+/// Was der Kalender gerade bearbeitbar zeigt: erfasste Zeiten (Aufgaben) oder geplante Timeboxen (Quests).
+/// Die jeweils andere Ebene liegt blass dahinter.
+enum CalendarMode: String {
+    case tasks, quests
+}
+
+/// Ein Block im Raster: erfasster Zeiteintrag oder Timebox.
+struct CalendarBlock: Identifiable {
+    let id: PersistentIdentifier
+    let start: Date
+    let end: Date
+    let title: String
+    let color: Color
+    let done: Bool
+    let entry: TimeEntry?
+    let timebox: Timebox?
+
+    var planned: Bool { timebox != nil }
+
+    func set(start: Date, end: Date) {
+        entry?.start = start; entry?.end = end
+        timebox?.start = start; timebox?.end = end
+    }
+}
+
 /// Ein Tag als Stundenraster mit erfassten Zeitblöcken in Quest-Farbe, wie Quests Zeitleiste
 /// auf Start und die Spalten im Kalender. Heute läuft eine Jetzt-Linie mit, ein laufender
-/// Timer erscheint als wachsender Block.
-/// Ein erfasster Block lässt sich wie in Apples Kalender bearbeiten: lange drücken (oder antippen),
-/// dann Anfang und Ende an den Griffen oder den ganzen Block in 15-Minuten-Schritten ziehen.
-/// Langes Drücken auf eine freie Uhrzeit öffnet „Arbeit erfassen“ mit 30 Minuten ab dort.
+/// Timer erscheint als wachsender Block. Timeboxen (geplante Quest-Zeit) sind gestrichelt.
+/// Ein Block der aktuellen Ebene lässt sich wie in Apples Kalender bearbeiten: lange drücken (oder antippen),
+/// dann Anfang und Ende an den Griffen oder den ganzen Block in 15-Minuten-Schritten ziehen; erneutes
+/// Antippen öffnet die Details (dort auch Wechsel zwischen Aufgabe und Quest).
+/// Erfasste Zeiten sind Aufzeichnungen und reichen deshalb höchstens bis jetzt, Timeboxen auch in die Zukunft.
+/// Langes Drücken auf eine freie Uhrzeit öffnet den Dialog mit 30 Minuten ab dort.
 struct DayTimeline: View {
     let day: Date
     let entries: [TimeEntry]
+    var timeboxes: [Timebox] = []
+    var mode: CalendarMode = .tasks
     /// Gesetzt: Blöcke lassen sich seitlich auf andere Tage ziehen; erhält den neuen Tag.
     var onMoveToDay: ((Date) -> Void)? = nil
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.horizontalSizeClass) private var sizeClass
-    /// Eintrag mit sichtbaren Griffen.
-    @State private var editing: TimeEntry?
+    /// Block mit sichtbaren Griffen.
+    @State private var editing: PersistentIdentifier?
     /// Vorschau während des Ziehens, wird beim Loslassen gespeichert.
     @State private var draft: DateInterval?
     /// Seitlicher Versatz beim Verschieben auf einen anderen Tag.
@@ -41,50 +70,105 @@ struct DayTimeline: View {
     @State private var width: CGFloat = 0
     /// Beginn eines neuen Eintrags nach langem Drücken auf eine freie Uhrzeit.
     @State private var newEntryStart: Date?
+    /// Block, dessen Details offen sind.
+    @State private var detailBlock: CalendarBlock?
 
     private static let step: TimeInterval = 15 * 60
     private var dayStart: Date { Calendar.current.startOfDay(for: day) }
+    private var dayEnd: Date { Day.adding(1, to: day) }
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
+
+    private var blocks: [CalendarBlock] {
+        entries.map {
+            CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
+                          title: $0.task?.title ?? "Gelöschte Aufgabe",
+                          color: $0.task?.quest?.color.color ?? Color.twTextSecondary,
+                          done: $0.task?.isDone == true, entry: $0, timebox: nil)
+        } + timeboxes.map {
+            CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
+                          title: $0.quest?.name ?? "Quest", color: $0.quest?.color.color ?? Color.twAccent,
+                          done: false, entry: nil, timebox: $0)
+        }
+    }
+    private func isActiveLayer(_ block: CalendarBlock) -> Bool { block.planned == (mode == .quests) }
+    private var editingBlock: CalendarBlock? { blocks.first { $0.id == editing } }
+
+    /// Aufgabe oder Quest für einen neuen Eintrag ab dieser Uhrzeit: Zukunft geht nur als Timebox.
+    private func newKind(at start: Date) -> ManualEntrySheet.Kind {
+        mode == .quests || start >= .now ? .quest : .task
+    }
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             ZStack(alignment: .topLeading) {
                 grid
-                ForEach(entries) { entry in
-                    entryBlock(entry)
-                }
+                ForEach(blocks.filter { !isActiveLayer($0) }) { entryBlock($0) }
+                ForEach(blocks.filter(isActiveLayer)) { entryBlock($0) }
                 if let start = timer.segmentStart, let task = timer.task,
                    Calendar.current.isDate(start, inSameDayAs: day) {
                     block(title: task.title, color: task.quest?.color.color ?? Color.twAccent,
                           start: start, end: timeline.date, done: false)
                         .offset(y: y(start))
                 }
+                if let start = newEntryStart {
+                    block(title: newKind(at: start) == .quest ? "Neue Quest-Zeit" : "Neuer Eintrag",
+                          color: Color.twAccent, start: start, end: start + Self.newEntryLength,
+                          done: false, planned: newKind(at: start) == .quest)
+                        .offset(y: y(start))
+                        .allowsHitTesting(false)
+                }
                 if isToday { nowLine(at: timeline.date) }
+                if let draft, editing != nil {
+                    timeBubble(draft.start).offset(y: y(draft.start) - 18)
+                    timeBubble(draft.end).offset(y: y(draft.end) + 2)
+                }
             }
             .coordinateSpace(.named(Self.space))
         }
         .frame(height: TW.Size.hourHeight * 24, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: day) { editing = nil }
+        .onChange(of: mode) { editing = nil }
         .sensoryFeedback(.selection, trigger: draft)
         .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
         .sensoryFeedback(.impact, trigger: newEntryStart) { _, new in new != nil }
         .sheet(isPresented: Binding(get: { newEntryStart != nil }, set: { if !$0 { newEntryStart = nil } })) {
             if let start = newEntryStart {
-                ManualEntrySheet(start: start, end: start + Self.newEntryLength)
+                ManualEntrySheet(start: start, end: start + Self.newEntryLength, kind: newKind(at: start))
+            }
+        }
+        .sheet(item: $detailBlock) { block in
+            if let entry = block.entry {
+                ManualEntrySheet(entry: entry)
+            } else if let timebox = block.timebox {
+                ManualEntrySheet(timebox: timebox)
             }
         }
     }
 
     private static let newEntryLength: TimeInterval = 30 * 60
 
+    /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
+    private func timeBubble(_ date: Date) -> some View {
+        Text(TWFormat.clock(date))
+            .font(.twCaption).monospacedDigit()
+            .padding(.horizontal, TW.Space.xs)
+            .background(Color.twSurface2, in: Capsule())
+            .padding(.leading, 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     /// Tage, um die der gezogene Block seitlich versetzt ist. Mac: eine Spaltenbreite je Tag,
     /// iPhone (eine Spalte über die ganze Breite): ein Drittel davon.
+    /// Erfasste Zeiten bleiben dabei in der Vergangenheit.
     private var dayShift: Int {
         let stepWidth = sizeClass == .compact ? width / 3 : width
-        guard onMoveToDay != nil, stepWidth > 0 else { return 0 }
-        return Int((dragX / stepWidth).rounded())
+        guard onMoveToDay != nil, stepWidth > 0, let block = editingBlock else { return 0 }
+        let shift = Int((dragX / stepWidth).rounded())
+        let end = Self.shifted(draft?.end ?? block.end, by: shift)
+        return block.planned || end <= .now ? shift : 0
     }
 
     private static let space = "dayTimeline"
@@ -115,52 +199,77 @@ struct DayTimeline: View {
         return CGFloat(seconds / 3600) * TW.Size.hourHeight
     }
 
-    private func entryBlock(_ entry: TimeEntry) -> some View {
-        let isEditing = editing == entry
-        let start = isEditing ? draft?.start ?? entry.start : entry.start
-        let end = isEditing ? draft?.end ?? entry.end : entry.end
-        let color = entry.task?.quest?.color.color ?? Color.twTextSecondary
-        let title = entry.task?.title ?? "Gelöschte Aufgabe"
+    /// Spätestes Ende: Timeboxen bis Tagesende, erfasste Zeiten höchstens bis jetzt
+    /// (bereits spätere ältere Einträge behalten ihr Ende).
+    private func upperBound(_ block: CalendarBlock) -> Date {
+        block.planned ? dayEnd : min(dayEnd, max(.now, block.end))
+    }
+
+    @ViewBuilder
+    private func entryBlock(_ item: CalendarBlock) -> some View {
+        if isActiveLayer(item) {
+            activeBlock(item)
+        } else {
+            let faded = block(title: item.title, color: item.color, start: item.start, end: item.end,
+                              done: item.done, planned: item.planned)
+            faded
+                .opacity(0.45)
+                .allowsHitTesting(false)
+                .offset(y: y(item.start))
+        }
+    }
+
+    private func activeBlock(_ item: CalendarBlock) -> some View {
+        let isEditing = editing == item.id
+        let start = isEditing ? draft?.start ?? item.start : item.start
+        let end = isEditing ? draft?.end ?? item.end : item.end
+        let color = item.color
         let targetDay = isEditing && dayShift != 0 ? Self.shifted(day, by: dayShift) : nil
-        return block(title: title, color: color, start: start, end: end,
-                     done: entry.task?.isDone == true, editing: isEditing, targetDay: targetDay)
+        let kindName = item.planned ? "Timebox" : "Eintrag"
+        return block(title: item.title, color: color, start: start, end: end,
+                     done: item.done, editing: isEditing, targetDay: targetDay, planned: item.planned)
             .contentShape(Rectangle())
-            .onTapGesture { editing = entry }
-            .onLongPressGesture(minimumDuration: 0.3) { editing = entry }
+            .onTapGesture {
+                // Erst auswählen, dann öffnet erneutes Antippen die Details.
+                if editing == item.id { detailBlock = item } else { editing = item.id }
+            }
+            .onLongPressGesture(minimumDuration: 0.3) { editing = item.id }
             // Vor den Griffen angehängt, damit deren eigene Gesten Vorrang behalten.
-            .highPriorityGesture(moveGesture(entry), including: isEditing ? .all : .subviews)
+            .highPriorityGesture(moveGesture(item), including: isEditing ? .all : .subviews)
             .overlay(alignment: .top) {
                 if isEditing {
                     handle(color: color, alignment: .trailing)
                         .offset(y: -TW.Size.timeHandleHit / 2)
-                        .highPriorityGesture(dragGesture(entry, movesStart: true))
+                        .highPriorityGesture(dragGesture(item, movesStart: true))
                 }
             }
             .overlay(alignment: .bottom) {
                 if isEditing {
                     handle(color: color, alignment: .leading)
                         .offset(y: TW.Size.timeHandleHit / 2)
-                        .highPriorityGesture(dragGesture(entry, movesStart: false))
+                        .highPriorityGesture(dragGesture(item, movesStart: false))
                 }
             }
             #if os(iOS)
             .overlay(alignment: .bottomTrailing) {
                 // Langes Drücken zeigt hier die Griffe, deshalb „Löschen“ als Knopf statt Kontextmenü.
                 if isEditing && y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight * 2 {
-                    Button(role: .destructive) { delete(entry) } label: {
+                    Button(role: .destructive) { delete(item) } label: {
                         Image(systemName: Icon.delete).font(.twCaption).padding(TW.Space.xs)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Eintrag löschen")
+                    .accessibilityLabel("\(kindName) löschen")
                 }
             }
             #endif
             #if os(macOS)
             .contextMenu {
-                Button("Eintrag löschen", systemImage: Icon.delete, role: .destructive) { delete(entry) }
+                Button("Bearbeiten …", systemImage: Icon.edit) { detailBlock = item }
+                Button("\(kindName) löschen", systemImage: Icon.delete, role: .destructive) { delete(item) }
             }
             #endif
-            .accessibilityAction(named: "Eintrag löschen") { delete(entry) }
+            .accessibilityAction(named: "Bearbeiten") { detailBlock = item }
+            .accessibilityAction(named: "\(kindName) löschen") { delete(item) }
             .offset(x: isEditing ? dragX : 0, y: y(start))
             .zIndex(isEditing ? 1 : 0)
     }
@@ -178,43 +287,40 @@ struct DayTimeline: View {
     }
 
     /// Zieht Anfang oder Ende in 15-Minuten-Schritten; mindestens 15 Minuten bleiben stehen.
-    private func dragGesture(_ entry: TimeEntry, movesStart: Bool) -> some Gesture {
+    private func dragGesture(_ item: CalendarBlock, movesStart: Bool) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
                 if movesStart {
-                    let start = min(max(snapped(entry.start + delta), dayStart), entry.end - Self.step)
-                    draft = DateInterval(start: start, end: entry.end)
+                    let start = min(max(snapped(item.start + delta), dayStart), item.end - Self.step)
+                    draft = DateInterval(start: start, end: item.end)
                 } else {
-                    let end = max(min(snapped(entry.end + delta), Day.adding(1, to: day)), entry.start + Self.step)
-                    draft = DateInterval(start: entry.start, end: end)
+                    let end = max(min(snapped(item.end + delta), upperBound(item)), item.start + Self.step)
+                    draft = DateInterval(start: item.start, end: end)
                 }
             }
             .onEnded { _ in
-                if let draft {
-                    entry.start = draft.start
-                    entry.end = draft.end
-                }
+                if let draft { item.set(start: draft.start, end: draft.end) }
                 draft = nil
             }
     }
 
     /// Verschiebt den ganzen Block in 15-Minuten-Schritten, die Dauer bleibt gleich.
     /// Seitlich gezogen landet er beim Loslassen auf einem anderen Tag (nur mit onMoveToDay).
-    private func moveGesture(_ entry: TimeEntry) -> some Gesture {
+    private func moveGesture(_ item: CalendarBlock) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                let length = entry.duration
+                let length = item.end.timeIntervalSince(item.start)
                 let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
-                let start = min(max(snapped(entry.start + delta), dayStart), Day.adding(1, to: day) - length)
+                let latestStart = max(upperBound(item) - length, dayStart)
+                let start = min(max(snapped(item.start + delta), dayStart), latestStart)
                 draft = DateInterval(start: start, duration: length)
                 if onMoveToDay != nil { dragX = value.translation.width }
             }
             .onEnded { _ in
                 let shift = dayShift
                 if let draft {
-                    entry.start = Self.shifted(draft.start, by: shift)
-                    entry.end = Self.shifted(draft.end, by: shift)
+                    item.set(start: Self.shifted(draft.start, by: shift), end: Self.shifted(draft.end, by: shift))
                 }
                 draft = nil
                 dragX = 0
@@ -235,7 +341,7 @@ struct DayTimeline: View {
     }
 
     private func block(title: String, color: Color, start: Date, end: Date, done: Bool,
-                       editing: Bool = false, targetDay: Date? = nil) -> some View {
+                       editing: Bool = false, targetDay: Date? = nil, planned: Bool = false) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
@@ -265,14 +371,20 @@ struct DayTimeline: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height, alignment: .top)
-        .background(color.opacity(TW.Size.questTint))
+        .background(color.opacity(planned ? TW.Size.questTint / 2 : TW.Size.questTint))
         .overlay {
-            if editing { RoundedRectangle.tw(TW.Radius.xs).stroke(color, lineWidth: 1.5) }
+            if planned {
+                // Timebox: gestrichelter Rand statt voller Fläche, damit sie sich von erfasster Zeit unterscheidet.
+                RoundedRectangle.tw(TW.Radius.xs)
+                    .stroke(color, style: StrokeStyle(lineWidth: editing ? 1.5 : 1, dash: editing ? [] : [4, 3]))
+            } else if editing {
+                RoundedRectangle.tw(TW.Radius.xs).stroke(color, lineWidth: 1.5)
+            }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.xs))
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
+        .accessibilityLabel("\(planned ? "Timebox " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
     }
 
     private func nowLine(at date: Date) -> some View {
@@ -285,10 +397,14 @@ struct DayTimeline: View {
         .accessibilityHidden(true)
     }
 
-    private func delete(_ entry: TimeEntry) {
-        let title = entry.task?.title ?? "Eintrag"
-        if editing == entry { editing = nil }
-        context.delete(entry)
-        toasts.show("Zeit für „\(title)“ gelöscht")
+    private func delete(_ item: CalendarBlock) {
+        if editing == item.id { editing = nil }
+        if let entry = item.entry {
+            context.delete(entry)
+            toasts.show("Zeit für „\(item.title)“ gelöscht")
+        } else if let timebox = item.timebox {
+            context.delete(timebox)
+            toasts.show("Timebox „\(item.title)“ gelöscht")
+        }
     }
 }

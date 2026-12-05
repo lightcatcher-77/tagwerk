@@ -21,7 +21,7 @@ struct TagwerkApp: App {
         let config = ModelConfiguration("Tagwerk-v2", cloudKitDatabase: .none)
         do {
             container = try ModelContainer(for: Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self,
-                                           WeekReflection.self, configurations: config)
+                                           Timebox.self, WeekReflection.self, configurations: config)
         } catch {
             fatalError("Datenbank konnte nicht geöffnet werden: \(error)")
         }
@@ -80,6 +80,35 @@ struct RootView: View {
         .sensoryFeedback(trigger: timer.task?.persistentModelID) { _, new in
             new == nil ? .stop : .start
         }
+        .modifier(ActiveQuestSync())
+    }
+}
+
+/// Hält AppState.activeQuest aktuell: Quest des laufenden Timers, sonst der gerade laufenden Timebox.
+private struct ActiveQuestSync: ViewModifier {
+    @Environment(TimerStore.self) private var timer
+    @Environment(AppState.self) private var app
+    @Query private var timeboxes: [Timebox]
+
+    /// Ändert sich bei neuer Timebox, verschobenen Zeiten oder anderem Timer-Ziel.
+    private var key: [Double] {
+        timeboxes.flatMap { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] }
+            + [Double(timer.task?.uid.hashValue ?? 0)]
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: key) {
+            while !Task.isCancelled {
+                update()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    private func update() {
+        let now = Date.now
+        let running = timeboxes.first { $0.start <= now && now < $0.end }?.quest
+        app.activeQuest = (timer.task?.quest ?? running)?.persistentModelID
     }
 }
 
