@@ -34,6 +34,17 @@ enum TaskActions {
         }
     }
 
+    /// Legt Aufgaben an Position `index` eines Tages ab (Ziehen im Plan) und nummeriert den Tag neu.
+    /// `dayTasks` ist die Liste des Tages, wie sie angezeigt wird. Start und Plan sortieren beide
+    /// nach `sortIndex`, die Reihenfolge stimmt deshalb in beiden Ansichten überein.
+    static func place(_ moved: [TaskItem], on day: Date?, in dayTasks: [TaskItem], at index: Int) {
+        var items = dayTasks.filter { !moved.contains($0) }
+        let shift = dayTasks.prefix(index).filter { moved.contains($0) }.count
+        items.insert(contentsOf: moved, at: min(max(index - shift, 0), items.count))
+        for task in moved { task.day = day.map { Calendar.current.startOfDay(for: $0) } }
+        for (position, task) in items.enumerated() { task.sortIndex = position }
+    }
+
     static func delete(_ task: TaskItem, context: ModelContext, timer: TimerStore, toasts: ToastCenter) {
         if timer.isCurrent(task) { timer.clear() }
         let title = task.title

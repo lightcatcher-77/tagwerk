@@ -106,11 +106,7 @@ struct PlanView: View {
     private func drop(_ ids: [String], on day: Date?, into tasks: [TaskItem], at index: Int) {
         guard !(day.map { $0 < Day.today } ?? false) else { return }
         let moved = ids.compactMap { id in allTasks.first { $0.uid.uuidString == id && !$0.isDone } }
-        var items = tasks.filter { !moved.contains($0) }
-        let shift = tasks.prefix(index).filter { moved.contains($0) }.count
-        items.insert(contentsOf: moved, at: min(index - shift, items.count))
-        for task in moved { task.day = day }
-        for (position, task) in items.enumerated() { task.sortIndex = position }
+        TaskActions.place(moved, on: day, in: tasks, at: index)
     }
 
     // MARK: Mac / iPad
@@ -134,7 +130,8 @@ struct PlanView: View {
 }
 
 /// Eine Tagesspalte im Wochen-Board wie bei Quest: Kopf „Mi 2“ (heute mit Akzent-Linie),
-/// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen.
+/// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
+/// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
 struct DayColumn: View {
     let day: Date?
     let tasks: [TaskItem]
@@ -155,9 +152,12 @@ struct DayColumn: View {
             }
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
-                    ForEach(tasks) { task in
+                    ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
                         TaskRow(task: task)
                             .draggable(task.uid.uuidString)
+                            .dropDestination(for: String.self) { items, _ in
+                                place(items, at: index)
+                            }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -170,9 +170,7 @@ struct DayColumn: View {
                     in: RoundedRectangle.tw(TW.Radius.card))
         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
         .dropDestination(for: String.self) { items, _ in
-            guard !isPast else { return false }
-            for raw in items { moveTask(raw) }
-            return true
+            place(items, at: tasks.count)
         } isTargeted: { isTargeted = $0 }
     }
 
@@ -202,11 +200,14 @@ struct DayColumn: View {
         }
     }
 
-    private func moveTask(_ raw: String) {
-        guard let uid = UUID(uuidString: raw) else { return }
-        let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
-        guard let task = try? context.fetch(descriptor).first else { return }
-        task.day = day
-        task.sortIndex = Int(Date.now.timeIntervalSince1970)
+    private func place(_ items: [String], at index: Int) -> Bool {
+        guard !isPast else { return false }
+        let moved = items.compactMap { raw -> TaskItem? in
+            guard let uid = UUID(uuidString: raw) else { return nil }
+            let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
+            return try? context.fetch(descriptor).first
+        }
+        TaskActions.place(moved, on: day, in: tasks, at: index)
+        return !moved.isEmpty
     }
 }
