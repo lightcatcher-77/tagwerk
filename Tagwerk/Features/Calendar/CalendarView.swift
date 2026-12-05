@@ -341,48 +341,64 @@ struct CalendarView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if !showMonth { weekSumLabel }
             DeviceCalendarMenu(store: deviceCalendars)
         }
         .padding(.bottom, TW.Space.xs)
     }
 
-    /// Kopfkarte: Datum, erfasst, Ganztägig, „Geplant · n“ (nur Aufgaben-Ebene) und Wochensumme.
+    /// Kopfkarte (schlank): Datum samt Meta, „Geplant · n“ als Knopf rechts (nur Aufgaben-Ebene), Ganztägig.
+    /// Die Geplant-Liste klappt als Tray nach oben über die Wochenleiste auf, die Zeitleiste behält ihren Platz.
+    /// Die Wochensumme steht schmal in der Monatszeile.
     private var dayHeaderCard: some View {
         let tasks = plannedForSelectedDay
         let tracked = total(entries(on: selectedDay))
         let allDay = deviceCalendars.events(on: selectedDay).filter(\.isAllDay)
         let meta = mode == .tasks
-            ? "\(TWFormat.hmm(tracked)) erfasst · \(tasks.count) \(tasks.count == 1 ? "Aufgabe" : "Aufgaben") geplant"
+            ? "\(TWFormat.hmm(tracked)) erfasst"
             : "\(TWFormat.hmm(tracked)) erfasst · \(timeboxes(on: selectedDay).count) \(timeboxes(on: selectedDay).count == 1 ? "Timebox" : "Timeboxen")"
         return VStack(alignment: .leading, spacing: 3) {
-            Text(TWFormat.dayTitle(selectedDay)).font(.system(size: 18, weight: .bold, design: .rounded))
-            Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            HStack(spacing: TW.Space.xs) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(TWFormat.dayTitle(selectedDay)).font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1)
+                    Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if mode == .tasks && !tasks.isEmpty {
+                    Button { withAnimation(TW.Motion.standard) { showPlanned.toggle() } } label: {
+                        HStack(spacing: TW.Space.xxs) {
+                            Text("Geplant · \(tasks.count)").font(.twMeta.weight(.semibold))
+                            Image(systemName: "chevron.up").font(.footnote)
+                                .rotationEffect(.degrees(showPlanned ? 180 : 0))
+                        }
+                        .foregroundStyle(Color.twTextSecondary)
+                        .padding(.horizontal, TW.Space.s)
+                        .frame(minHeight: TW.Size.tapTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
             if !allDay.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: TW.Space.xs) { ForEach(allDay) { DeviceEventLabel(event: $0) } }
                 }
-                .padding(.top, TW.Space.xxs)
             }
-            if mode == .tasks && !tasks.isEmpty {
-                Button { withAnimation(TW.Motion.standard) { showPlanned.toggle() } } label: {
-                    HStack(spacing: TW.Space.xxs) {
-                        Image(systemName: "chevron.right").font(.footnote)
-                            .rotationEffect(.degrees(showPlanned ? 90 : 0))
-                        Text("Geplant · \(tasks.count)").font(.twMeta.weight(.semibold))
-                    }
-                    .foregroundStyle(Color.twTextSecondary)
-                    .frame(minHeight: TW.Size.tapTarget, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if showPlanned { plannedCapsules(tasks) }
-            }
-            weekRow.padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 11).padding(.horizontal, TW.Space.m)
+        .padding(.vertical, TW.Space.xs).padding(.horizontal, TW.Space.m)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.headerCard))
         .padding(.top, TW.Space.xs)
+        .overlay(alignment: .topLeading) {
+            if showPlanned && mode == .tasks && !tasks.isEmpty {
+                VStack(alignment: .leading, spacing: TW.Space.xs) { plannedCapsules(tasks) }
+                    .padding(TW.Space.s)
+                    .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.headerCard))
+                    .alignmentGuide(.top) { $0[.bottom] }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .zIndex(1)
     }
 
     /// Wochensumme über die ganze Breite: „Woche 02:36 / 20 h Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
@@ -400,6 +416,13 @@ struct CalendarView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// iPhone: Wochensumme als kurze Zeile „Woche 2:36 / 20 h“.
+    private var weekSumLabel: some View {
+        let pensum = Quest.weekPensum(of: quests, weekStart: Day.weekStart())
+        return Text("Woche \(TWFormat.hm(weekQuestTime))" + (pensum.map { " / \($0.goalHours) h" } ?? ""))
+            .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary).lineLimit(1)
     }
 
     /// Im Monat: nur die Wochensumme als schmale Karte.
@@ -423,11 +446,18 @@ struct CalendarView: View {
     @ViewBuilder private var weekPager: some View {
         #if os(iOS)
         TabView(selection: Binding(get: { page ?? 0 }, set: { page = $0 })) {
-            ForEach(Self.pages, id: \.self) { page in
-                HStack(spacing: TW.Space.xs) {
-                    ForEach(days(ofPage: page), id: \.self) { dayButton($0) }
+            ForEach(Self.pages, id: \.self) { index in
+                // Nur die Nachbarseiten bauen Kacheln: 521 Seiten mit je sieben Abfragen lasteten die App beim Antippen aus.
+                Group {
+                    if abs(index - (page ?? 0)) <= 1 {
+                        HStack(spacing: TW.Space.xs) {
+                            ForEach(days(ofPage: index), id: \.self) { dayButton($0) }
+                        }
+                    } else {
+                        Color.clear
+                    }
                 }
-                .tag(page)
+                .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
