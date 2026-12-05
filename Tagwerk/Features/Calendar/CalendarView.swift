@@ -11,6 +11,8 @@ struct CalendarView: View {
     @Query private var timeboxes: [Timebox]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Termine der Gerätekalender (nur lesend).
+    private let deviceCalendars = DeviceCalendarStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
@@ -64,6 +66,7 @@ struct CalendarView: View {
                 PageHeader(title: "Kalender") {
                     if !showMonth { pageSwitcher }
                     modePicker.fixedSize()
+                    DeviceCalendarMenu(store: deviceCalendars)
                     viewPicker
                     Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                         .buttonStyle(.glass)
@@ -72,7 +75,7 @@ struct CalendarView: View {
                     pageLinks
                     #endif
                 }
-                if !showMonth { dayHeaders }
+                if !showMonth { dayHeaders; allDayRow }
             }
             if showMonth {
                 MonthView(entries: entries, selectedDay: selectedDay, onSelect: jump(to:))
@@ -105,7 +108,7 @@ struct CalendarView: View {
                     HourLabels()
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
                         DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
-                                    mode: mode, onMoveToDay: jump(to:))
+                                    mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:))
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
@@ -196,10 +199,12 @@ struct CalendarView: View {
                         .buttonStyle(.glass)
                 }
                 Spacer(minLength: TW.Space.s)
+                DeviceCalendarMenu(store: deviceCalendars)
                 weekTotal
             }
             .padding(.bottom, TW.Space.s)
             if !showMonth { weekStrip }
+            if !showMonth { allDayRow.padding(.top, TW.Space.s) }
         }
         .padding(.bottom, TW.Space.s)
     }
@@ -275,6 +280,14 @@ struct CalendarView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Ganztägige Gerätetermine über dem Raster; nur sichtbar, wenn es welche gibt.
+    @ViewBuilder private var allDayRow: some View {
+        let shown = isCompact ? [selectedDay] : days
+        if shown.contains(where: { deviceCalendars.events(on: $0).contains(where: \.isAllDay) }) {
+            AllDayRow(days: shown, events: { deviceCalendars.events(on: $0) })
+        }
     }
 
     private var dayHeaders: some View {
