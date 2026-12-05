@@ -18,6 +18,7 @@ struct TaskEditSheet: View {
     @State private var day: Date
     @State private var someday: Bool
     @State private var notes: String
+    @State private var notesFormat: Data?
     @FocusState private var titleFocused: Bool
 
     init(task: TaskItem? = nil, quest: Quest? = nil, deliverable: Deliverable? = nil, day: Date? = .now) {
@@ -30,6 +31,7 @@ struct TaskEditSheet: View {
         _day = State(initialValue: initialDay ?? .now)
         _someday = State(initialValue: initialDay == nil)
         _notes = State(initialValue: task?.notes ?? "")
+        _notesFormat = State(initialValue: task?.notesFormat)
     }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -68,8 +70,9 @@ struct TaskEditSheet: View {
                     }
                 }
                 Section("Notiz") {
-                    TextField("Notiz", text: $notes, axis: .vertical)
-                        .lineLimit(3...8)
+                    NotesEditor(notes: $notes, format: $notesFormat, isExpanded: .constant(true), showsHeader: false)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
                 if let task {
                     Section {
@@ -125,6 +128,7 @@ struct TaskEditSheet: View {
         item.estimatedMinutes = minutes
         item.day = someday ? nil : Calendar.current.startOfDay(for: day)
         item.notes = notes
+        item.notesFormat = notesFormat
         dismiss()
     }
 }

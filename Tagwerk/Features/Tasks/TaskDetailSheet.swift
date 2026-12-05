@@ -62,7 +62,7 @@ struct TaskDetailSheet: View {
                         .textFieldStyle(.plain)
                         .font(.twLargeTitle)
                 }
-                NotesEditor(task: task, isExpanded: .constant(true), showsHeader: false)
+                NotesEditor(notes: $task.notes, format: $task.notesFormat, isExpanded: .constant(true), showsHeader: false)
             }
             .padding(TW.Space.l)
         }
