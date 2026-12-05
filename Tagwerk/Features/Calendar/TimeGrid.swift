@@ -142,7 +142,7 @@ struct DayTimeline: View {
                 if let draft, editing != nil {
                     #if os(macOS)
                     // Wie in Quest: eine Marke unter dem Block mit Zeitraum und Dauer.
-                    timeBubble("\(TWFormat.clock(draft.start))–\(TWFormat.clock(draft.end)) · \(TWFormat.duration(draft.duration))")
+                    timeBubble("\(TWFormat.clock(draft.start))–\(TWFormat.clock(draft.end)) · \(TWFormat.duration(TWFormat.span(from: draft.start, to: draft.end)))")
                         .offset(y: y(draft.end) + 2)
                     #else
                     timeBubble(TWFormat.clock(draft.start)).offset(y: y(draft.start) - 18)
@@ -379,7 +379,7 @@ struct DayTimeline: View {
             } else {
                 Text("Sonstiges").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
-            Text("\(TWFormat.clock(item.start)) – \(TWFormat.clock(item.end)) · \(TWFormat.duration(item.end.timeIntervalSince(item.start)))")
+            Text("\(TWFormat.clock(item.start)) – \(TWFormat.clock(item.end)) · \(TWFormat.duration(TWFormat.span(from: item.start, to: item.end)))")
                 .font(.twMeta).monospacedDigit()
             Text(item.planned ? "Timebox (geplant)" : item.done ? "Erfasst · Aufgabe erledigt" : "Erfasst")
                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)

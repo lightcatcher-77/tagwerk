@@ -6,6 +6,12 @@ enum TWFormat {
         let m = Int(seconds) / 60
         return String(format: "%02d:%02d", m / 60, m % 60)
     }
+    /// Dauer zwischen zwei Uhrzeiten, gerechnet aus den angezeigten Minuten ("14:40–16:15" = 95 min),
+    /// damit Zeitraum und Dauer im Kalender immer zusammenpassen.
+    static func span(from start: Date, to end: Date) -> TimeInterval {
+        func minutes(_ d: Date) -> Double { (d.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 }
+        return max(0, minutes(end) - minutes(start))
+    }
     /// "Mittwoch, 2. Dezember"
     static func dayTitle(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).day().month(.wide))
