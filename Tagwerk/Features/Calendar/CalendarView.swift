@@ -121,6 +121,8 @@ struct CalendarView: View {
             VStack(alignment: .leading, spacing: TW.Space.s) {
                 title
                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: TW.Space.m) { left; right } }
+                    // Sonst teilt sich die waagerechte ScrollView den Platz mit der Zeitleiste und bläht sich auf (Lücke unter der Toolbar).
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.top, TW.Space.l)
