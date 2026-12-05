@@ -13,6 +13,8 @@ struct QuestDetailView: View {
     @State private var newDeliverableName = ""
     @State private var confirmDelete = false
     @State private var showEdit = false
+    @State private var collapsed: Set<PersistentIdentifier> = []
+    @State private var looseCollapsed = false
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -38,7 +40,9 @@ struct QuestDetailView: View {
 
             ForEach(quest.sortedDeliverables) { d in
                 Section {
-                    ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
+                    if !collapsed.contains(d.persistentModelID) {
+                        ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
+                    }
                 } header: {
                     deliverableHeader(d)
                 }
@@ -46,9 +50,23 @@ struct QuestDetailView: View {
 
             if !looseTasks.isEmpty {
                 Section {
-                    ForEach(looseTasks) { TaskRow(task: $0, showsDate: true) }
+                    if !looseCollapsed {
+                        ForEach(looseTasks) { TaskRow(task: $0, showsDate: true) }
+                    }
                 } header: {
-                    SectionHeader(title: "Ohne Deliverable")
+                    Button {
+                        withAnimation(.snappy) { looseCollapsed.toggle() }
+                    } label: {
+                        HStack(spacing: TW.Space.xs) {
+                            Image(systemName: "chevron.right")
+                                .rotationEffect(.degrees(looseCollapsed ? 0 : 90))
+                                .font(.twMeta)
+                                .foregroundStyle(Color.twTextSecondary)
+                            SectionHeader(title: "Ohne Deliverable (\(looseTasks.count))")
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
@@ -166,6 +184,17 @@ struct QuestDetailView: View {
     private func deliverableHeader(_ d: Deliverable) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
             HStack(alignment: .center, spacing: TW.Space.s) {
+                Button {
+                    withAnimation(.snappy) {
+                        if collapsed.contains(d.persistentModelID) { collapsed.remove(d.persistentModelID) }
+                        else { collapsed.insert(d.persistentModelID) }
+                    }
+                } label: {
+                HStack(spacing: TW.Space.s) {
+                Image(systemName: "chevron.right")
+                    .rotationEffect(.degrees(collapsed.contains(d.persistentModelID) ? 0 : 90))
+                    .font(.twMeta)
+                    .foregroundStyle(Color.twTextSecondary)
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
                         Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
@@ -179,6 +208,11 @@ struct QuestDetailView: View {
                         .foregroundStyle(Color.twTextSecondary)
                 }
                 Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(d.name) ein- oder ausklappen")
                 Button {
                     newTaskDeliverable = d
                     showNewTask = true
