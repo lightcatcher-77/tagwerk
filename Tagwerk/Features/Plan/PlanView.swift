@@ -192,11 +192,14 @@ struct PlanView: View {
 /// Eine Tagesspalte im Wochen-Board wie bei Quest: Kopf „Mi 2“ (heute mit Akzent-Linie),
 /// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
 /// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
+/// Eine Linie in Akzentfarbe zeigt beim Ziehen, wo die Aufgabe landet.
 struct DayColumn: View {
     let day: Date?
     let tasks: [TaskItem]
     @Environment(\.modelContext) private var context
     @State private var isTargeted = false
+    /// Karte, über der gerade gezogen wird: die Aufgabe landet davor.
+    @State private var targetedIndex: Int?
 
     private var isToday: Bool { day.map { Calendar.current.isDateInToday($0) } ?? false }
     private var isPast: Bool { day.map { $0 < Day.today } ?? false }
@@ -217,10 +220,20 @@ struct DayColumn: View {
                             .draggable(task.uid.uuidString)
                             .dropDestination(for: String.self) { items, _ in
                                 _ = place(items, at: index)
+                            } isTargeted: { targeted in
+                                if targeted { targetedIndex = index } else if targetedIndex == index { targetedIndex = nil }
+                            }
+                            .overlay(alignment: .top) {
+                                if targetedIndex == index { dropLine.offset(y: -TW.Space.xs / 2 - 1) }
                             }
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    if isTargeted { dropLine.offset(y: TW.Space.xs / 2 + 1) }
+                }
+                // Platz, damit die Linie über der ersten und unter der letzten Karte nicht abgeschnitten wird.
+                .padding(.vertical, TW.Space.xs / 2 + 1)
             }
         }
         .padding(TW.Space.s)
@@ -232,6 +245,11 @@ struct DayColumn: View {
         .dropDestination(for: String.self) { items, _ in
             place(items, at: tasks.count)
         } isTargeted: { isTargeted = $0 }
+    }
+
+    /// Ablegeposition beim Ziehen; liegt in der Lücke zwischen zwei Karten und verschiebt nichts.
+    private var dropLine: some View {
+        Capsule().fill(Color.twAccent).frame(height: 2)
     }
 
     private var header: some View {
