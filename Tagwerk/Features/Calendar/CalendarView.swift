@@ -90,9 +90,11 @@ struct CalendarView: View {
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
             LogbookView().navigationBarTitleDisplayMode(.inline)
+                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         }
         .navigationDestination(isPresented: $showReview) {
             ReviewView().navigationBarTitleDisplayMode(.inline)
+                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         }
         #endif
     }

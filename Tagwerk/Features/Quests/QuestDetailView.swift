@@ -38,7 +38,7 @@ struct QuestDetailView: View {
 
             ForEach(quest.sortedDeliverables) { d in
                 Section {
-                    ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0) }
+                    ForEach(sorted(d.tasks ?? [])) { TaskRow(task: $0, showsDate: true) }
                 } header: {
                     deliverableHeader(d)
                 }
@@ -46,7 +46,7 @@ struct QuestDetailView: View {
 
             if !looseTasks.isEmpty {
                 Section {
-                    ForEach(looseTasks) { TaskRow(task: $0) }
+                    ForEach(looseTasks) { TaskRow(task: $0, showsDate: true) }
                 } header: {
                     SectionHeader(title: "Ohne Deliverable")
                 }
@@ -65,6 +65,10 @@ struct QuestDetailView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        #if os(iOS)
+        // Gepushte Ansicht: Platz für Timer-Pille, Tab-Leiste und Plus-Knopf, wie auf Start.
+        .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
+        #endif
         // Auf breiten Mac-Fenstern nicht über die ganze Breite ziehen, damit Ring und Plus beim Inhalt bleiben.
         .frame(maxWidth: TW.Size.listMaxWidth)
         .frame(maxWidth: .infinity)

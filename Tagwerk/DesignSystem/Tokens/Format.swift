@@ -16,6 +16,17 @@ enum TWFormat {
     static func dayTitle(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
+    /// Wie die Plan-Überschriften: "Heute", "Morgen", "Di. 8. Dez." oder "Irgendwann" (nil)
+    static func planDay(_ day: Date?) -> String {
+        guard let day else { return "Irgendwann" }
+        switch Calendar.current.dateComponents([.day], from: Day.today, to: day).day {
+        case -1: return "Gestern"
+        case 0: return "Heute"
+        case 1: return "Morgen"
+        case 2: return "Übermorgen"
+        default: return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+    }
     /// "31. Januar"
     static func dayMonth(_ date: Date) -> String {
         date.formatted(.dateTime.day().month(.wide))

@@ -6,6 +6,7 @@ import SwiftData
 struct TaskRow: View {
     let task: TaskItem
     var accessory: AnyView? = nil
+    var showsDate = false
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -18,7 +19,8 @@ struct TaskRow: View {
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
                  onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : TaskActions.startTimer(task, timer: timer, toasts: toasts) },
                  isRunning: timer.isRunning, accessory: accessory,
-                 selection: app.selecting ? app.selected.contains(task.uid) : nil)
+                 selection: app.selecting ? app.selected.contains(task.uid) : nil,
+                 showsDate: showsDate)
         .onTapGesture {
             if app.selecting {
                 app.toggleSelection(task)

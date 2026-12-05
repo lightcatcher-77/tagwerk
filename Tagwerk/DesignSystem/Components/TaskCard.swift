@@ -12,6 +12,8 @@ struct TaskCard: View {
     var accessory: AnyView? = nil
     /// Mehrfachauswahl: nil = aus, sonst ob diese Karte gewählt ist (statt Abhak-Kreis und Timer-Knopf).
     var selection: Bool? = nil
+    /// Geplanter Tag statt Quest-Chip (Quest-Detail: alle Aufgaben gehören zur selben Quest).
+    var showsDate = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -104,9 +106,13 @@ struct TaskCard: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.dot))
             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
-        if task.quest != nil || !meta.isEmpty || isActive {
+        if showsDate || task.quest != nil || !meta.isEmpty || isActive {
             layout {
-                if let quest = task.quest {
+                if showsDate {
+                    Text(TWFormat.planDay(task.day))
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        .lineLimit(1).fixedSize()
+                } else if let quest = task.quest {
                     QuestChip(name: quest.name, color: quest.color)
                 }
                 if !meta.isEmpty {
