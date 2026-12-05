@@ -71,6 +71,21 @@ enum QuestColor: String, CaseIterable, Codable, Identifiable {
     }
     /// Dynamisch für Hell/Dunkel.
     var color: Color { Color(light: hex.light, dark: hex.dark) }
+    /// Text und Symbole auf voll gefüllter Quest-Farbe: Schwarz oder Weiß, je nachdem, was mehr Kontrast hat (4,5:1).
+    var onColor: Color {
+        Color(light: Self.contrastHex(on: hex.light), dark: Self.contrastHex(on: hex.dark))
+    }
+
+    private static func contrastHex(on hex: UInt32) -> UInt32 {
+        func lin(_ shift: UInt32) -> Double {
+            let c = Double((hex >> shift) & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * lin(16) + 0.7152 * lin(8) + 0.0722 * lin(0)
+        // Weiß (L = 1) gegen Schwarz (L = 0): Weiß gewinnt erst bei dunklen Farben.
+        return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 ? 0xFFFFFF : 0x000000
+    }
+
     /// Immer die Dunkel-Variante (Menüleiste, Live Activity auf Schwarz).
     var onBlack: Color { Color(hex: hex.dark) }
     /// Dunkel-Variante als Hex-Text (z. B. für Vorssaints Insel).

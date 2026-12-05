@@ -30,6 +30,7 @@ struct CalendarBlock: Identifiable {
     let end: Date
     let title: String
     let color: Color
+    var onColor: Color = .twOnAccent
     let done: Bool
     let quest: Quest?
     let entry: TimeEntry?
@@ -95,10 +96,12 @@ struct DayTimeline: View {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
                           title: $0.task?.title ?? "Gelöschte Aufgabe",
                           color: $0.task?.quest?.color.color ?? Color.twTextSecondary,
+                          onColor: $0.task?.quest?.color.onColor ?? .twOnAccent,
                           done: $0.task?.isDone == true, quest: $0.task?.quest, entry: $0, timebox: nil)
         } + timeboxes.map {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
                           title: $0.quest?.name ?? "Quest", color: $0.quest?.color.color ?? Color.twAccent,
+                          onColor: $0.quest?.color.onColor ?? .twOnAccent,
                           done: false, quest: $0.quest, entry: nil, timebox: $0)
         }
     }
@@ -245,7 +248,7 @@ struct DayTimeline: View {
         let targetDay = isEditing && dayShift != 0 ? Self.shifted(day, by: dayShift) : nil
         let kindName = item.planned ? "Timebox" : "Eintrag"
         let place = lane(for: item)
-        return block(title: item.title, color: color, start: start, end: end,
+        return block(title: item.title, color: color, onColor: item.onColor, start: start, end: end,
                      done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned)
             .frame(width: place.width)
             // Die Ebene des gewählten Modus ist kräftig, die andere blass.
@@ -273,7 +276,7 @@ struct DayTimeline: View {
             #endif
             .overlay(alignment: .top) {
                 if showHandles {
-                    handle(color: color, alignment: .trailing)
+                    handle(color: color, onColor: item.onColor, alignment: .trailing)
                         .offset(y: -TW.Size.timeHandleHit / 2)
                         .onHover { handleHover(item.id, $0) }
                         .highPriorityGesture(dragGesture(item, movesStart: true))
@@ -281,7 +284,7 @@ struct DayTimeline: View {
             }
             .overlay(alignment: .bottom) {
                 if showHandles {
-                    handle(color: color, alignment: .leading)
+                    handle(color: color, onColor: item.onColor, alignment: .leading)
                         .offset(y: TW.Size.timeHandleHit / 2)
                         .onHover { handleHover(item.id, $0) }
                         .highPriorityGesture(dragGesture(item, movesStart: false))
@@ -397,12 +400,12 @@ struct DayTimeline: View {
 
     /// Griff zum Ziehen: iPhone oben rechts für den Anfang, unten links für das Ende, wie in Apples Kalender.
     @ViewBuilder
-    private func handle(color: Color, alignment: Alignment) -> some View {
+    private func handle(color: Color, onColor: Color, alignment: Alignment) -> some View {
         #if os(macOS)
         // Mac wie in Quest: „•••“ mittig am oberen und unteren Rand.
         Image(systemName: "ellipsis")
             .font(.twCaption.weight(.bold))
-            .foregroundStyle(Color.twOnAccent)
+            .foregroundStyle(onColor)
             .frame(width: 28, height: 14)
             .background(color, in: Capsule())
             .frame(width: TW.Size.timeHandleHit, height: TW.Size.timeHandleHit)
@@ -494,12 +497,12 @@ struct DayTimeline: View {
         return dayStart.addingTimeInterval(steps * Self.step)
     }
 
-    private func block(title: String, color: Color, start: Date, end: Date, done: Bool,
+    private func block(title: String, color: Color, onColor: Color = .twOnAccent, start: Date, end: Date, done: Bool,
                        editing: Bool = false, targetDay: Date? = nil, planned: Bool = false) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
-            Rectangle().fill(planned ? Color.twOnAccent.opacity(0.55) : color).frame(width: 3)
+            Rectangle().fill(planned ? onColor.opacity(0.55) : color).frame(width: 3)
             #if os(iOS)
             // iPhone: Platz für die Checkbox links neben dem Titel.
             if done && height >= TW.Size.timeBlockTitleMinHeight { Color.clear.frame(width: 30, height: 1) }
@@ -515,15 +518,15 @@ struct DayTimeline: View {
                     #else
                     .font(.twCaption)
                     #endif
-                    .foregroundStyle(planned ? Color.twOnAccent : Color.twTextPrimary)
+                    .foregroundStyle(planned ? onColor : Color.twTextPrimary)
                     if let targetDay {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
-                            .foregroundStyle(planned ? Color.twOnAccent : color)
+                            .foregroundStyle(planned ? onColor : color)
                     } else if editing && roomy {
                         Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
                             .font(.twCaption).monospacedDigit()
-                            .foregroundStyle(planned ? Color.twOnAccent.opacity(0.85) : Color.twTextSecondary)
+                            .foregroundStyle(planned ? onColor.opacity(0.85) : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
@@ -541,7 +544,7 @@ struct DayTimeline: View {
         .background(planned ? color : color.opacity(TW.Size.questTint))
         .overlay {
             if editing {
-                RoundedRectangle.tw(TW.Radius.xs).stroke(planned ? Color.twOnAccent : color, lineWidth: 1.5)
+                RoundedRectangle.tw(TW.Radius.xs).stroke(planned ? onColor : color, lineWidth: 1.5)
             }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.xs))
