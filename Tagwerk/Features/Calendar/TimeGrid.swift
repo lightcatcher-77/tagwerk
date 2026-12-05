@@ -286,17 +286,20 @@ struct DayTimeline: View {
                         .highPriorityGesture(dragGesture(item, movesStart: false))
                 }
             }
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: checkboxAlignment) {
                 // Klickbare Checkbox: zeigt, dass es eine Aufgabe ist, und hakt sie ab.
                 if let task = item.task, y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight {
                     Button { TaskActions.toggleDone(task, timer: timer, toasts: toasts) } label: {
                         Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: checkboxSize, weight: .semibold))
                             .foregroundStyle(color)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    #if os(iOS)
+                    .padding(.leading, 8)
+                    #endif
                     .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
                 }
             }
@@ -323,6 +326,15 @@ struct DayTimeline: View {
             .offset(x: place.x + (isEditing ? dragX : 0), y: y(start))
             .zIndex(isEditing ? 2 : (isActiveLayer(item) ? 1 : 0))
     }
+
+    /// iPhone: Checkbox links vom Titel und größer, Mac: kompakt rechts oben.
+    #if os(iOS)
+    private let checkboxAlignment = Alignment.topLeading
+    private let checkboxSize: CGFloat = 19
+    #else
+    private let checkboxAlignment = Alignment.topTrailing
+    private let checkboxSize: CGFloat = 15
+    #endif
 
     /// Mac: kleine Übersicht beim Daraufzeigen, bleibt offen, solange der Zeiger auf Block oder Übersicht ist.
     private func hover(_ id: PersistentIdentifier, inside: Bool) {
@@ -487,13 +499,21 @@ struct DayTimeline: View {
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
             Rectangle().fill(planned ? Color.twOnAccent.opacity(0.55) : color).frame(width: 3)
+            #if os(iOS)
+            // iPhone: Platz für die Checkbox links neben dem Titel.
+            if done && height >= TW.Size.timeBlockTitleMinHeight { Color.clear.frame(width: 30, height: 1) }
+            #endif
             if height >= TW.Size.timeBlockTitleMinHeight {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
                         if planned { Image(systemName: "flag.fill").font(.system(size: 9)) }
                         Text(title).lineLimit(roomy && !editing ? 2 : 1)
                     }
+                    #if os(iOS)
+                    .font(.twMeta)
+                    #else
                     .font(.twCaption)
+                    #endif
                     .foregroundStyle(planned ? Color.twOnAccent : Color.twTextPrimary)
                     if let targetDay {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
@@ -508,7 +528,9 @@ struct DayTimeline: View {
                 .padding(.vertical, 2)
                 Spacer(minLength: 0)
                 // Platz für die Checkbox einer Aufgabe, die darüber liegt.
+                #if os(macOS)
                 if done { Color.clear.frame(width: 22, height: 1) }
+                #endif
             } else {
                 Spacer(minLength: 0)
             }
