@@ -15,6 +15,8 @@ final class AppState {
     var showQuickInput = false
     /// Geplant-Ablage des Kalenders (Chip und Ablage liegen in `ControlLayer`).
     let tray = PlannedTrayModel()
+    /// Eingeklappte Quest-Gruppen in Ablage und „Irgendwann“-Spalte (je Bereich getrennt, nur für diese Sitzung).
+    var collapsedGroups: Set<String> = []
     var showFocus = false
     var showSettings = false
     /// Aufgabe unter dem Mauszeiger (Mac-Tastenkürzel wie bei Quest).
@@ -28,6 +30,13 @@ final class AppState {
     var autoFilterOff = false
     /// Aufgaben ohne Quest („Sonstiges“) ausblenden (Auge, Taste V).
     var hideOther = false
+
+    func isCollapsed(_ group: QuestGroup, scope: String) -> Bool { collapsedGroups.contains("\(scope)-\(group.id)") }
+
+    func toggleCollapsed(_ group: QuestGroup, scope: String) {
+        let key = "\(scope)-\(group.id)"
+        if !collapsedGroups.insert(key).inserted { collapsedGroups.remove(key) }
+    }
 
     /// Gewählte Quest, sonst standardmäßig die aktive (solange der Standardfilter an ist).
     var effectiveQuestFilter: PersistentIdentifier? {
