@@ -82,7 +82,7 @@ Semantische Farben, jeweils Dunkel / Hell. Alle Textfarben erfüllen mindestens 
 | `Color.twSurface1` | Karten, Zeilen (solide) | `#1C1C1E` | `#FFFFFF` |
 | `Color.twSurface2` | Felder, Fortschritts-Spuren, Glas-Fallback | `#2C2C2E` | `#E5E5EA` |
 | `Color.twTextPrimary` | Primärtext | `#FFFFFF` | `#000000` |
-| `Color.twTextSecondary` | Metadaten, Platzhalter | `#AEAEB2` | `#6C6C70` |
+| `Color.twTextSecondary` | Metadaten, Platzhalter | `#AEAEB2` | `#636366` |
 | `Color.twAccent` | Der eine Akzent (laufender Timer, Primäraktion, Fokusring) | `#0A84FF` | `#0066D6` |
 | `Color.twOnAccent` | Text/Symbol auf Akzentfläche | `#FFFFFF` | `#FFFFFF` |
 | `Color.twSuccess` | Erledigt, Deliverable fertig | `#30D158` | `#1F7A37` |
@@ -583,7 +583,7 @@ extension Color {
     static let twSurface1      = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
     static let twSurface2      = Color(light: 0xE5E5EA, dark: 0x2C2C2E)
     static let twTextPrimary   = Color(light: 0x000000, dark: 0xFFFFFF)
-    static let twTextSecondary = Color(light: 0x6C6C70, dark: 0xAEAEB2)
+    static let twTextSecondary = Color(light: 0x636366, dark: 0xAEAEB2)
     static let twAccent        = Color(light: 0x0066D6, dark: 0x0A84FF)
     static let twOnAccent      = Color.white
     static let twSuccess       = Color(light: 0x1F7A37, dark: 0x30D158)
@@ -1356,7 +1356,7 @@ Für Tools und Tests: dieselben Werte maschinenlesbar.
     "surface1":      { "dark": "#1C1C1E", "light": "#FFFFFF" },
     "surface2":      { "dark": "#2C2C2E", "light": "#E5E5EA" },
     "textPrimary":   { "dark": "#FFFFFF", "light": "#000000" },
-    "textSecondary": { "dark": "#AEAEB2", "light": "#6C6C70" },
+    "textSecondary": { "dark": "#AEAEB2", "light": "#636366" },
     "accent":        { "dark": "#0A84FF", "light": "#0066D6" },
     "onAccent":      { "dark": "#FFFFFF", "light": "#FFFFFF" },
     "success":       { "dark": "#30D158", "light": "#1F7A37" },

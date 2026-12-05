@@ -41,7 +41,7 @@ extension Color {
     static let twSurface1      = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
     static let twSurface2      = Color(light: 0xE5E5EA, dark: 0x2C2C2E)
     static let twTextPrimary   = Color(light: 0x000000, dark: 0xFFFFFF)
-    static let twTextSecondary = Color(light: 0x6C6C70, dark: 0xAEAEB2)
+    static let twTextSecondary = Color(light: 0x636366, dark: 0xAEAEB2)
     static let twAccent        = Color(light: 0x0066D6, dark: 0x0A84FF)
     static let twOnAccent      = Color.white
     static let twSuccess       = Color(light: 0x1F7A37, dark: 0x30D158)
