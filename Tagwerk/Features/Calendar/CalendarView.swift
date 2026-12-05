@@ -21,6 +21,8 @@ struct CalendarView: View {
     @State private var selectedDay = Day.today
     /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
     @State private var page: Int? = 0
+    /// iPhone: Versatz der Wochenleiste während des Wischens.
+    @State private var weekDrag: CGFloat = 0
     @State private var showMonth = false
     @State private var showManual = false
     @State private var showLogbook = false
@@ -29,9 +31,6 @@ struct CalendarView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isCompact: Bool { sizeClass == .compact }
-
-    /// Wischbereich der iPhone-Tagesleiste: rund fünf Jahre in beide Richtungen.
-    private static let pages = -260...260
 
     private func days(ofPage page: Int) -> [Date] { (0..<7).map { Day.adding(page * 7 - 1 + $0) } }
     private var days: [Date] { days(ofPage: page ?? 0) }
@@ -466,30 +465,25 @@ struct CalendarView: View {
         dayButton(selectedDay).hidden().overlay { weekPager }
     }
 
-    /// Seitenweises Wischen über ein TabView statt ScrollView + LazyHStack: Dort rutschten die Kacheln um ihre
-    /// halbe Höhe nach oben aus dem Ausschnitt (Wochentag und Zahl abgeschnitten).
+    /// Sieben Kacheln der aktuellen Woche; Wischen nach links/rechts blättert um sieben Tage und verschiebt die Auswahl
+    /// auf denselben Wochentag. Bewusst ohne TabView mit hunderten Seiten: Nur diese eine Woche existiert als View.
     @ViewBuilder private var weekPager: some View {
         #if os(iOS)
-        TabView(selection: Binding(get: { page ?? 0 }, set: { page = $0 })) {
-            ForEach(Self.pages, id: \.self) { index in
-                // Nur die Nachbarseiten bauen Kacheln: 521 Seiten mit je sieben Abfragen lasteten die App beim Antippen aus.
-                Group {
-                    if abs(index - (page ?? 0)) <= 1 {
-                        HStack(spacing: TW.Space.xs) {
-                            ForEach(days(ofPage: index), id: \.self) { dayButton($0) }
-                        }
-                    } else {
-                        Color.clear
-                    }
+        HStack(spacing: TW.Space.xs) {
+            ForEach(days, id: \.self) { dayButton($0) }
+        }
+        .offset(x: weekDrag)
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { weekDrag = $0.translation.width / 3 }
+                .onEnded { value in
+                    let step = value.translation.width < -50 ? 1 : (value.translation.width > 50 ? -1 : 0)
+                    withAnimation(TW.Motion.quick) { weekDrag = 0 }
+                    guard step != 0 else { return }
+                    page = (page ?? 0) + step
+                    selectedDay = Day.adding(step * 7, to: selectedDay)
                 }
-                .tag(index)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .onChange(of: page) { old, new in
-            guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
-            selectedDay = Day.adding((new - old) * 7, to: selectedDay)
-        }
+        )
         #endif
     }
 
