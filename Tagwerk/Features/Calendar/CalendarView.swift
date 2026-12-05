@@ -259,25 +259,24 @@ struct CalendarView: View {
         dayButton(selectedDay).hidden().overlay { weekPager }
     }
 
-    private var weekPager: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(Self.pages, id: \.self) { page in
-                    HStack(spacing: TW.Space.xs) {
-                        ForEach(days(ofPage: page), id: \.self) { dayButton($0) }
-                    }
-                    .containerRelativeFrame(.horizontal)
+    /// Seitenweises Wischen über ein TabView statt ScrollView + LazyHStack: Dort rutschten die Kacheln um ihre
+    /// halbe Höhe nach oben aus dem Ausschnitt (Wochentag und Zahl abgeschnitten).
+    @ViewBuilder private var weekPager: some View {
+        #if os(iOS)
+        TabView(selection: Binding(get: { page ?? 0 }, set: { page = $0 })) {
+            ForEach(Self.pages, id: \.self) { page in
+                HStack(spacing: TW.Space.xs) {
+                    ForEach(days(ofPage: page), id: \.self) { dayButton($0) }
                 }
+                .tag(page)
             }
-            .scrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $page)
-        .scrollIndicators(.hidden)
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .onChange(of: page) { old, new in
             guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
             selectedDay = Day.adding((new - old) * 7, to: selectedDay)
         }
+        #endif
     }
 
     private func dayButton(_ day: Date) -> some View {
