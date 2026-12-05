@@ -9,8 +9,8 @@ import SwiftData
 struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Query private var timeboxes: [Timebox]
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
@@ -253,16 +253,19 @@ struct CalendarView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// „2 h 36 / 20 h Quest-Zeit“ mit Balken.
+    /// „2 h 36 Quest-Zeit“; mit Wochenpensum „2 h 36 / 20 h Quest-Zeit“ und Balken.
     private var weekTotal: some View {
-        let goal = TimeInterval(weekGoal * 3600)
+        let pensum = Quest.weekPensum(of: quests, weekStart: Day.weekStart())
         return VStack(alignment: .trailing, spacing: TW.Space.xxs) {
             HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
                 Text(TWFormat.duration(weekQuestTime)).font(.twSection).monospacedDigit()
-                Text("/ \(weekGoal) h Quest-Zeit").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                Text(pensum.map { "/ \($0.goalHours) h Quest-Zeit" } ?? "Quest-Zeit")
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
-            ProgressBarTW(value: weekQuestTime / goal, color: .twAccent)
-                .frame(width: TW.Size.weekBarWidth)
+            if let pensum {
+                ProgressBarTW(value: pensum.done / TimeInterval(pensum.goalHours * 3600), color: .twAccent)
+                    .frame(width: TW.Size.weekBarWidth)
+            }
         }
         .accessibilityElement(children: .combine)
     }

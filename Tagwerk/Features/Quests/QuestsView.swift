@@ -97,6 +97,8 @@ struct NewQuestSheet: View {
     @State private var name = ""
     @State private var color: QuestColor?
     @State private var hasTarget = false
+    @State private var hasPensum = false
+    @State private var weeklyHours = 5
     @State private var target = Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now
 
     private var selectedColor: QuestColor {
@@ -138,6 +140,16 @@ struct NewQuestSheet: View {
                         TWDateField(title: "Bis", date: $target)
                     }
                 }
+                Section {
+                    Toggle("Wochenpensum", isOn: $hasPensum)
+                    if hasPensum {
+                        Stepper(value: $weeklyHours, in: 1...80) {
+                            LabeledContent("Pro Woche", value: "\(weeklyHours) h")
+                        }
+                    }
+                } footer: {
+                    Text("Optional. Nur Quests mit Pensum zählen für den Wochenbalken.")
+                }
             }
             .formStyle(.grouped)
             .navigationTitle(quest == nil ? "Neue Quest" : "Quest bearbeiten")
@@ -164,6 +176,8 @@ struct NewQuestSheet: View {
         color = quest.color
         hasTarget = quest.targetDate != nil
         if let date = quest.targetDate { target = date }
+        hasPensum = quest.weeklyHours != nil
+        if let hours = quest.weeklyHours { weeklyHours = hours }
     }
 
     private func save() {
@@ -171,8 +185,11 @@ struct NewQuestSheet: View {
             quest.name = trimmedName
             quest.colorRaw = selectedColor.rawValue
             quest.targetDate = hasTarget ? target : nil
+            quest.weeklyHours = hasPensum ? weeklyHours : nil
         } else {
-            context.insert(Quest(name: trimmedName, color: selectedColor, targetDate: hasTarget ? target : nil))
+            let new = Quest(name: trimmedName, color: selectedColor, targetDate: hasTarget ? target : nil)
+            new.weeklyHours = hasPensum ? weeklyHours : nil
+            context.insert(new)
         }
         dismiss()
     }

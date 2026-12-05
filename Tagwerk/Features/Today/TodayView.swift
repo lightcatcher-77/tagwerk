@@ -10,10 +10,10 @@ struct TodayView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
     @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(AppState.self) private var app
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var showDone = false
     @State private var isWideWindow = true
 
@@ -35,9 +35,9 @@ struct TodayView: View {
     }
     private var todayEntries: [TimeEntry] { entries.filter { $0.start >= today } }
     private var trackedToday: TimeInterval { todayEntries.reduce(0) { $0 + $1.duration } }
-    private var weekQuestTime: TimeInterval {
-        let start = Day.weekStart()
-        return entries.filter { $0.start >= start && $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
+    /// Nur mit mindestens einer aktiven Quest mit Wochenpensum.
+    private var pensum: (done: TimeInterval, goalHours: Int)? {
+        Quest.weekPensum(of: quests, weekStart: Day.weekStart())
     }
     private var isCompact: Bool { sizeClass == .compact }
     private var showsTimeline: Bool {
@@ -79,7 +79,7 @@ struct TodayView: View {
         .navigationTitle("Start")
     }
 
-    /// Rechts oben wie bei Quest: „16 min heute“ und Quest-Zeit der Woche als Balken gegen das Ziel.
+    /// Rechts oben wie bei Quest: „16 min heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
     private var dayStats: some View {
         HStack(alignment: .center, spacing: TW.Space.m) {
             HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
@@ -87,13 +87,15 @@ struct TodayView: View {
                 Text("heute").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
             .fixedSize()
-            VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                ProgressBarTW(value: weekQuestTime / TimeInterval(weekGoal * 3600), color: .twAccent)
-                    .frame(width: TW.Size.weekBarWidth)
-                Text("\(TWFormat.duration(weekQuestTime)) diese Woche")
-                    .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
+            if let pensum {
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    ProgressBarTW(value: pensum.done / TimeInterval(pensum.goalHours * 3600), color: .twAccent)
+                        .frame(width: TW.Size.weekBarWidth)
+                    Text("\(TWFormat.duration(pensum.done)) / \(pensum.goalHours) h diese Woche")
+                        .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
         // Feste Höhe: der Fortschrittsbalken (GeometryReader) darf die Kopfzeile nie in die Höhe ziehen.
         .fixedSize(horizontal: false, vertical: true)
