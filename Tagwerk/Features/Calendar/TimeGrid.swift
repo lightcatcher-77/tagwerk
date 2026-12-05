@@ -175,7 +175,8 @@ struct DayTimeline: View {
                         .offset(y: y(draft.end) + 2)
                     #else
                     timeBubble(TWFormat.clock(draft.start)).offset(y: y(draft.start) - 18)
-                    timeBubble(TWFormat.clock(draft.end)).offset(y: y(draft.end) + 2)
+                    timeBubble("\(TWFormat.clock(draft.end)) · \(TWFormat.hm(TWFormat.span(from: draft.start, to: draft.end)))")
+                        .offset(y: y(draft.end) + 2)
                     #endif
                 }
             }
@@ -219,8 +220,14 @@ struct DayTimeline: View {
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
             Color.clear.frame(width: 3)
             if height >= TW.Size.timeBlockTitleMinHeight {
-                Text(event.title).font(.twCaption).lineLimit(height >= TW.Size.timeBlockTitleMinHeight * 2 ? 2 : 1)
-                    .foregroundStyle(Color.twTextSecondary).padding(.vertical, 2)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(event.title).font(.twCaption).lineLimit(1)
+                    if height >= TW.Size.timeBlockTitleMinHeight * 2 {
+                        Text("\(TWFormat.clock(event.start)) – \(TWFormat.clock(event.end))")
+                            .font(.twCaption).monospacedDigit()
+                    }
+                }
+                .foregroundStyle(Color.twTextSecondary).padding(.vertical, 2)
             }
             Spacer(minLength: 0)
         }
@@ -262,9 +269,10 @@ struct DayTimeline: View {
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
     private func timeBubble(_ text: String) -> some View {
         Text(text)
-            .font(.twCaption).monospacedDigit()
+            .font(.twCaption.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(Color.twBackground)
             .padding(.horizontal, TW.Space.xs)
-            .background(Color.twSurface2, in: Capsule())
+            .background(Color.twTextPrimary, in: Capsule())
             .padding(.leading, 2)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -492,8 +500,8 @@ struct DayTimeline: View {
             .accessibilityHidden(true)
         #else
         Circle()
-            .fill(Color.twSurface1)
-            .stroke(color, lineWidth: 2)
+            .fill(Color.twTextPrimary)
+            .stroke(Color.twBackground, lineWidth: 2)
             .frame(width: TW.Size.timeHandleDot, height: TW.Size.timeHandleDot)
             .frame(width: TW.Size.timeHandleHit, height: TW.Size.timeHandleHit)
             .contentShape(Rectangle())
