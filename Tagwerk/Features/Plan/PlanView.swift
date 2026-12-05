@@ -4,7 +4,8 @@ import SwiftData
 /// Woche planen (6.2), aufgebaut wie Quests Plan: eine Spalte pro Tag (gestern bis in sieben Tagen)
 /// mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
 /// Ältere Tage zeigt der Rückblick.
-/// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum.
+/// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum. Am Mac steht sie
+/// als ausklappbare Seitenleiste links, damit sie neben jedem Tag zum Ziehen bereitliegt.
 /// iPhone: Liste mit einem Kopf pro Tag; Halten und Ziehen sortiert um und verschiebt zwischen Tagen.
 struct PlanView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
@@ -13,6 +14,7 @@ struct PlanView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
+    @AppStorage(SettingKey.planSidebar) private var showSidebar = true
 
     private var usesBoard: Bool {
         #if os(macOS)
@@ -39,6 +41,15 @@ struct PlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Woche planen") {
+                #if os(macOS)
+                Button("Irgendwann", systemImage: Icon.sidebar) {
+                    withAnimation(TW.Motion.standard) { showSidebar.toggle() }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(showSidebar ? Color.twAccent : Color.twTextSecondary)
+                .help(showSidebar ? "„Irgendwann“ ausblenden" : "„Irgendwann“ einblenden")
+                #endif
                 TaskFilterButtons()
                 if usesBoard {
                     Text(Day.today.formatted(.dateTime.month(.wide).year()))
@@ -172,13 +183,31 @@ struct PlanView: View {
     // MARK: Mac / iPad
 
     private var board: some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 0) {
+            if showSidebar {
+                DayColumn(day: nil, tasks: backlog)
+                    .padding(.leading, TW.Space.l)
+                    .padding(.bottom, TW.Space.l)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            dayBoard
+        }
+        #else
+        dayBoard
+        #endif
+    }
+
+    private var dayBoard: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: TW.Space.s) {
                     ForEach(Day.planDays, id: \.self) { day in
                         DayColumn(day: day, tasks: tasks(on: day)).id(day)
                     }
+                    #if !os(macOS)
                     DayColumn(day: nil, tasks: backlog)
+                    #endif
                 }
                 .padding(.horizontal, TW.Space.l)
                 .padding(.bottom, TW.Space.l)
