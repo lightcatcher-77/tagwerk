@@ -45,6 +45,7 @@ enum TW {
         static let toastHeight:    CGFloat = 50
         static let toastButton:    CGFloat = 36
         static let focusHeader:    CGFloat = 44
+        static let focusControl:   CGFloat = 56
         static let focusRingPhone: CGFloat = 340
         static let focusRingMac:   CGFloat = 340
         /// Kleinster Fokus-Ring, wenn das Fenster schrumpft

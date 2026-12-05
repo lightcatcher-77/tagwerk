@@ -10,7 +10,7 @@ import UIKit
 ///   im Pomodoro-Modus die Restzeit der Phase.
 /// - „Abschließen“ bucht die Zeit, hakt ab und springt pausiert zur nächsten offenen Aufgabe.
 /// - Aufbau wie Quests Fokus: Zurück-Pfeil, „FOKUS · QUEST“, Status „LÄUFT / PAUSIERT“,
-///   Textknöpfe „Pausieren / Fortsetzen“ und „Abschließen“.
+///   Symbolknöpfe in einer Reihe: Starten/Pausieren, Abschließen, Stopp (beendet den Fokus).
 /// - Mac: Zurück sitzt in der Fensterleiste (MacRootView), iPhone: eigene Kopfzeile oben.
 ///   Darunter beginnt der Inhalt direkt, damit die Notizen möglichst sichtbar bleiben.
 struct FocusView: View {
@@ -213,53 +213,48 @@ struct FocusView: View {
         return target > 0 ? "heute · geplant \(TWFormat.duration(target))" : "heute an dieser Aufgabe"
     }
 
-    /// Wie bei Quest zwei Textknöpfe; der Primärknopf (Akzent) ist „Fortsetzen“, solange pausiert.
+    /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.
     /// Im Pomodoro-Modus zusätzlich „Überspringen“ für die nächste Phase.
-    /// Ist das Fenster zu schmal für die Beschriftungen, zeigen die Knöpfe nur ihr Symbol.
     private func controls(_ task: TaskItem) -> some View {
-        ViewThatFits(in: .horizontal) {
-            controlButtons(task)
-            controlButtons(task).labelStyle(.iconOnly)
-        }
-    }
-
-    private func controlButtons(_ task: TaskItem) -> some View {
         let paused = !timer.isRunning
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: TW.Space.s) {
-            HStack(spacing: TW.Space.s) {
-                Button(action: timer.togglePause) {
-                    Label(toggleTitle, systemImage: timer.isRunning ? Icon.pause : Icon.play)
-                        .font(.twTask)
-                        .foregroundStyle(paused ? Color.twOnAccent : Color.twTextPrimary)
-                        .padding(.horizontal, TW.Space.l)
-                        .frame(height: TW.Size.tapTarget)
-                }
-                .buttonStyle(.plain)
-                .twGlass(tint: paused ? Color.twAccent : nil, interactive: true)
+            HStack(spacing: TW.Space.m) {
+                controlButton(toggleTitle, systemImage: timer.isRunning ? Icon.pause : Icon.play,
+                              tint: paused ? Color.twAccent : nil, action: timer.togglePause)
+                    .foregroundStyle(paused ? Color.twOnAccent : Color.twTextPrimary)
 
-                Button { complete(task) } label: {
-                    Label("Abschließen", systemImage: Icon.done)
-                        .font(.twTask)
-                        .padding(.horizontal, TW.Space.l)
-                        .frame(height: TW.Size.tapTarget)
-                }
-                .buttonStyle(.plain)
-                .twGlass(interactive: true)
-                .opacity(paused ? 0.6 : 1)
-                .keyboardShortcut(.return, modifiers: .command)
+                controlButton("Abschließen", systemImage: Icon.done) { complete(task) }
+                    .opacity(paused ? 0.6 : 1)
+                    .keyboardShortcut(.return, modifiers: .command)
+
+                controlButton("Fokus beenden", systemImage: Icon.stop, action: stop)
 
                 if timer.usesPomodoro {
-                    Button { timer.skip() } label: {
-                        Image(systemName: Icon.skip)
-                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                    }
-                    .buttonStyle(.plain)
-                    .twGlass(in: Circle(), interactive: true)
-                    .accessibilityLabel("Phase überspringen")
+                    controlButton("Phase überspringen", systemImage: Icon.skip) { timer.skip() }
                 }
             }
         }
+    }
+
+    private func controlButton(_ title: String, systemImage: String, tint: Color? = nil,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .frame(width: TW.Size.focusControl, height: TW.Size.focusControl)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .twGlass(in: Circle(), tint: tint, interactive: true)
+        .accessibilityLabel(title)
+        .help(title)
+    }
+
+    /// Stopp: Zeit buchen, keine Aufgabe mehr im Fokus, zurück zur vorherigen Ansicht.
+    private func stop() {
+        close()
+        timer.clear()
     }
 
     private func nextTask(after task: TaskItem) -> TaskItem? {
