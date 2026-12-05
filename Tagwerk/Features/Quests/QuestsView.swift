@@ -135,7 +135,7 @@ struct NewQuestSheet: View {
                 Section {
                     Toggle("Zieldatum", isOn: $hasTarget)
                     if hasTarget {
-                        DatePicker("Bis", selection: $target, displayedComponents: .date)
+                        TWDateField(title: "Bis", date: $target)
                     }
                 }
             }

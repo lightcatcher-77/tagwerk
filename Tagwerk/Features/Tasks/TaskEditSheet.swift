@@ -64,7 +64,7 @@ struct TaskEditSheet: View {
                     }
                     Toggle("Irgendwann (ohne Datum)", isOn: $someday)
                     if !someday {
-                        DatePicker("Datum", selection: $day, displayedComponents: .date)
+                        TWDateField(title: "Datum", date: $day)
                     }
                 }
                 Section("Notiz") {
