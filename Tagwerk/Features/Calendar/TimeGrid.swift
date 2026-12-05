@@ -36,6 +36,7 @@ struct CalendarBlock: Identifiable {
     let timebox: Timebox?
 
     var planned: Bool { timebox != nil }
+    var task: TaskItem? { entry?.task }
 
     func set(start: Date, end: Date) {
         entry?.start = start; entry?.end = end
@@ -94,7 +95,16 @@ struct DayTimeline: View {
                           done: false, quest: $0.quest, entry: nil, timebox: $0)
         }
     }
+    /// Beide Ebenen lassen sich gleich bearbeiten; die gewählte liegt oben.
     private func isActiveLayer(_ block: CalendarBlock) -> Bool { block.planned == (mode == .quests) }
+
+    /// Überlappen sich erfasste Zeit und Timebox, teilen sie sich die Spalte: Timebox links, Eintrag rechts.
+    private func lane(for item: CalendarBlock) -> (x: CGFloat, width: CGFloat?) {
+        guard width > 0 else { return (0, nil) }
+        let overlaps = blocks.contains { $0.planned != item.planned && $0.start < item.end && $0.end > item.start }
+        guard overlaps else { return (0, width) }
+        return item.planned ? (0, width / 2) : (width / 2, width / 2)
+    }
     private var editingBlock: CalendarBlock? { blocks.first { $0.id == editing } }
 
     /// Aufgabe oder Quest für einen neuen Eintrag ab dieser Uhrzeit: Zukunft geht nur als Timebox.
@@ -215,29 +225,17 @@ struct DayTimeline: View {
         block.planned ? dayEnd : min(dayEnd, max(.now, block.end))
     }
 
-    @ViewBuilder
     private func entryBlock(_ item: CalendarBlock) -> some View {
-        if isActiveLayer(item) {
-            activeBlock(item)
-        } else {
-            let faded = block(title: item.title, color: item.color, start: item.start, end: item.end,
-                              done: item.done, planned: item.planned)
-            faded
-                .opacity(0.45)
-                .allowsHitTesting(false)
-                .offset(y: y(item.start))
-        }
-    }
-
-    private func activeBlock(_ item: CalendarBlock) -> some View {
         let isEditing = editing == item.id
         let start = isEditing ? draft?.start ?? item.start : item.start
         let end = isEditing ? draft?.end ?? item.end : item.end
         let color = item.color
         let targetDay = isEditing && dayShift != 0 ? Self.shifted(day, by: dayShift) : nil
         let kindName = item.planned ? "Timebox" : "Eintrag"
+        let place = lane(for: item)
         return block(title: item.title, color: color, start: start, end: end,
-                     done: item.done, editing: isEditing, targetDay: targetDay, planned: item.planned)
+                     done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned)
+            .frame(width: place.width)
             .contentShape(Rectangle())
             .onTapGesture {
                 // Erst auswählen, dann öffnet erneutes Antippen die Details.
@@ -269,6 +267,20 @@ struct DayTimeline: View {
                         .highPriorityGesture(dragGesture(item, movesStart: false))
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                // Klickbare Checkbox: zeigt, dass es eine Aufgabe ist, und hakt sie ab.
+                if let task = item.task, y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight {
+                    Button { TaskActions.toggleDone(task, timer: timer, toasts: toasts) } label: {
+                        Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(color)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
+                }
+            }
             #if os(iOS)
             .overlay(alignment: .bottomTrailing) {
                 // Langes Drücken zeigt hier die Griffe, deshalb „Löschen“ als Knopf statt Kontextmenü.
@@ -289,8 +301,8 @@ struct DayTimeline: View {
             #endif
             .accessibilityAction(named: "Bearbeiten") { detailBlock = item }
             .accessibilityAction(named: "\(kindName) löschen") { delete(item) }
-            .offset(x: isEditing ? dragX : 0, y: y(start))
-            .zIndex(isEditing ? 1 : 0)
+            .offset(x: place.x + (isEditing ? dragX : 0), y: y(start))
+            .zIndex(isEditing ? 2 : (isActiveLayer(item) ? 1 : 0))
     }
 
     /// Mac: kleine Übersicht beim Daraufzeigen, bleibt offen, solange der Zeiger auf Block oder Übersicht ist.
@@ -426,40 +438,39 @@ struct DayTimeline: View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
-            Rectangle().fill(color).frame(width: 3)
+            Rectangle().fill(planned ? Color.twOnAccent.opacity(0.55) : color).frame(width: 3)
             if height >= TW.Size.timeBlockTitleMinHeight {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.twCaption).lineLimit(roomy && !editing ? 2 : 1)
-                        .foregroundStyle(Color.twTextPrimary)
+                    HStack(spacing: 3) {
+                        if planned { Image(systemName: "flag.fill").font(.system(size: 9)) }
+                        Text(title).lineLimit(roomy && !editing ? 2 : 1)
+                    }
+                    .font(.twCaption)
+                    .foregroundStyle(planned ? Color.twOnAccent : Color.twTextPrimary)
                     if let targetDay {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
-                            .foregroundStyle(color)
+                            .foregroundStyle(planned ? Color.twOnAccent : color)
                     } else if editing && roomy {
                         Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
                             .font(.twCaption).monospacedDigit()
-                            .foregroundStyle(Color.twTextSecondary)
+                            .foregroundStyle(planned ? Color.twOnAccent.opacity(0.85) : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
                 Spacer(minLength: 0)
-                if done {
-                    Image(systemName: Icon.done).font(.twCaption).foregroundStyle(color).padding(2)
-                }
+                // Platz für die Checkbox einer Aufgabe, die darüber liegt.
+                if done { Color.clear.frame(width: 22, height: 1) }
             } else {
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height, alignment: .top)
-        .background(color.opacity(planned ? TW.Size.questTint / 2 : TW.Size.questTint))
+        .background(planned ? color : color.opacity(TW.Size.questTint))
         .overlay {
-            if planned {
-                // Timebox: gestrichelter Rand statt voller Fläche, damit sie sich von erfasster Zeit unterscheidet.
-                RoundedRectangle.tw(TW.Radius.xs)
-                    .stroke(color, style: StrokeStyle(lineWidth: editing ? 1.5 : 1, dash: editing ? [] : [4, 3]))
-            } else if editing {
-                RoundedRectangle.tw(TW.Radius.xs).stroke(color, lineWidth: 1.5)
+            if editing {
+                RoundedRectangle.tw(TW.Radius.xs).stroke(planned ? Color.twOnAccent : color, lineWidth: 1.5)
             }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.xs))
