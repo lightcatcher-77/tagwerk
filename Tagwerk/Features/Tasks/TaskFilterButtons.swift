@@ -9,13 +9,15 @@ struct TaskFilterButtons: View {
     private var quests: [Quest]
 
     private var activeQuest: Quest? {
-        quests.first { $0.persistentModelID == app.questFilter }
+        quests.first { $0.persistentModelID == app.effectiveQuestFilter }
     }
 
     var body: some View {
         HStack(spacing: TW.Space.xs) {
             Menu {
-                Button("Alle Quests") { app.questFilter = nil }
+                Button("Alle Quests") { showAll() }
+                Button("Aktive Quest") { app.questFilter = nil; app.autoFilterOff = false }
+                    .disabled(app.activeQuest == nil)
                 Divider()
                 ForEach(quests) { q in
                     Button {
@@ -36,7 +38,7 @@ struct TaskFilterButtons: View {
             .accessibilityLabel("Nach Quest filtern")
 
             if let activeQuest {
-                Button { app.questFilter = nil } label: {
+                Button { showAll() } label: {
                     HStack(spacing: TW.Space.xxs) {
                         QuestChip(name: activeQuest.name, color: activeQuest.color)
                         Image(systemName: Icon.close).font(.twCaption).foregroundStyle(Color.twTextSecondary)
@@ -61,5 +63,11 @@ struct TaskFilterButtons: View {
             .help(app.hideOther ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
             .accessibilityLabel(app.hideOther ? "Sonstige Aufgaben einblenden" : "Sonstige Aufgaben ausblenden")
         }
+    }
+
+    /// Filter aus: auch der Standardfilter auf die aktive Quest ruht, bis er im Menü wieder gewählt wird.
+    private func showAll() {
+        app.questFilter = nil
+        app.autoFilterOff = true
     }
 }

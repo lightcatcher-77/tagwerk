@@ -18,16 +18,25 @@ final class AppState {
     /// Aufgabe unter dem Mauszeiger (Mac-Tastenkürzel wie bei Quest).
     var hoveredTask: TaskItem?
 
-    /// Quest-Filter für Start und Plan (Trichter): nil = alle Quests.
+    /// Quest-Filter für Start und Plan (Trichter), von Hand gewählt; nil = keine feste Wahl.
     var questFilter: PersistentIdentifier?
+    /// Aktive Quest (laufender Timer, sonst laufende Timebox); ActiveQuestSync hält sie aktuell.
+    var activeQuest: PersistentIdentifier?
+    /// Der Standardfilter auf die aktive Quest wurde abgeschaltet („Alle Quests“, Klick auf den Chip).
+    var autoFilterOff = false
     /// Aufgaben ohne Quest („Sonstiges“) ausblenden (Auge, Taste V).
     var hideOther = false
 
-    var isFiltering: Bool { questFilter != nil }
+    /// Gewählte Quest, sonst standardmäßig die aktive (solange der Standardfilter an ist).
+    var effectiveQuestFilter: PersistentIdentifier? {
+        questFilter ?? (autoFilterOff ? nil : activeQuest)
+    }
+
+    var isFiltering: Bool { effectiveQuestFilter != nil }
 
     func shows(_ task: TaskItem) -> Bool {
         if hideOther && task.quest == nil { return false }
-        if let questFilter { return task.quest?.persistentModelID == questFilter }
+        if let filter = effectiveQuestFilter { return task.quest?.persistentModelID == filter }
         return true
     }
 }

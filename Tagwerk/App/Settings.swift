@@ -9,6 +9,8 @@ enum SettingKey {
     static let rounds = "pomodoroRounds"
     /// Mac-Plan: Seitenleiste „Irgendwann“ ausgeklappt.
     static let planSidebar = "planSidebar"
+    /// Kalender-Ebene: Aufgaben (erfasste Zeit) oder Quests (Timeboxen).
+    static let calendarMode = "calendarMode"
 }
 
 enum SettingDefault {
