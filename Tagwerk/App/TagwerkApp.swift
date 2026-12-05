@@ -131,6 +131,15 @@ struct ControlLayer: View {
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
+            // Geplant-Ablage im Kalender: offen über den Knöpfen, zu als Chip (iOS: links neben dem Plus).
+            if app.tray.isShown && app.tray.state == .open && !app.selecting {
+                PlannedTrayPanel(model: app.tray)
+            }
+            #if os(macOS)
+            if app.tray.showsChip && !app.selecting {
+                HStack { PlannedTrayChip(model: app.tray); Spacer(minLength: 0) }
+            }
+            #endif
             #if os(iOS)
             // Auf dem Mac steht die Schnelleingabe fest unter „Heute“.
             if app.selecting {
@@ -141,8 +150,11 @@ struct ControlLayer: View {
             } else if showPill {
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille; Habits gegenüber links.
                 HStack {
+                    if app.tray.showsChip { PlannedTrayChip(model: app.tray) }
                     if let habitMode { HabitButton(mode: habitMode) }
                     Spacer(minLength: 0)
+                    // Bei offener Ablage blendet das Plus aus.
+                    if app.tray.state != .open || !app.tray.isShown {
                     Button { app.showQuickInput = true } label: {
                         Image(systemName: Icon.add)
                             .font(.twSection)
@@ -152,6 +164,7 @@ struct ControlLayer: View {
                     .buttonBorderShape(.circle)
                     .tint(.twAccent)
                     .accessibilityLabel("Neu")
+                    }
                 }
             }
             #endif
@@ -172,5 +185,6 @@ struct ControlLayer: View {
         .animation(TW.Motion.morph, value: timer.isActive)
         .animation(TW.Motion.standard, value: app.showQuickInput)
         .animation(TW.Motion.standard, value: app.selecting)
+        .animation(TW.Motion.morph, value: app.tray.state)
     }
 }

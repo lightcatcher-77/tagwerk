@@ -11,9 +11,10 @@ struct CalendarView: View {
     @Query private var entries: [TimeEntry]
     @Query private var timeboxes: [Timebox]
     @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var plannedTasks: [TaskItem]
-    @State private var showPlanned = false
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(AppState.self) private var app
+    @State private var scrollPos = ScrollPosition()
     /// Termine der Gerätekalender (nur lesend).
     private let deviceCalendars = DeviceCalendarStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
@@ -76,13 +77,17 @@ struct CalendarView: View {
                     .padding(.bottom, isCompact ? TW.Space.s : TW.Space.m)
                 if isCompact { weekCard.padding(.bottom, TW.Space.m) }
             } else {
-                if mode == .tasks && !isCompact { plannedPanel }
                 timeline
             }
         }
         .padding(.horizontal, isCompact ? TW.Space.m : TW.Space.l)
         .background(Color.twBackground)
         .navigationTitle("Kalender")
+        .onAppear(perform: syncTray)
+        .onChange(of: plannedForSelectedDay.map(\.uid)) { syncTray() }
+        .onChange(of: mode) { syncTray() }
+        .onChange(of: selectedDay) { app.tray.state = .closed }
+        .onDisappear { app.tray.tasks = []; app.tray.state = .closed }
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
@@ -140,59 +145,8 @@ struct CalendarView: View {
         #endif
     }
 
-    /// Aufgaben, die für den gewählten Tag geplant sind; ausklappbar, per Ziehen auf die Zeitleiste eintragbar.
-    @ViewBuilder private var plannedPanel: some View {
-        let tasks = plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
-        if !tasks.isEmpty {
-            VStack(alignment: .leading, spacing: TW.Space.xs) {
-                Button { withAnimation { showPlanned.toggle() } } label: {
-                    HStack(spacing: TW.Space.xs) {
-                        Image(systemName: showPlanned ? "chevron.down" : "chevron.right")
-                        Text("Geplant am \(TWFormat.dayTitle(selectedDay)) · \(tasks.count)")
-                        Spacer(minLength: 0)
-                    }
-                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            // Die Kapseln klappen nach oben über die Tageszeile auf und schieben die Zeitleiste nicht nach unten.
-            .overlay(alignment: .topLeading) {
-                if showPlanned {
-                    VStack(alignment: .leading, spacing: TW.Space.xs) { plannedCapsules(tasks) }
-                        .padding(TW.Space.s)
-                        .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.m))
-                        .alignmentGuide(.top) { $0[.bottom] }
-                }
-            }
-            .padding(.bottom, TW.Space.xs)
-            .zIndex(1)
-        }
-    }
-
     private var plannedForSelectedDay: [TaskItem] {
         plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
-    }
-
-    /// Kapseln der geplanten Aufgaben (ziehbar auf die Uhrzeit) mit Hinweis.
-    @ViewBuilder private func plannedCapsules(_ tasks: [TaskItem]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: TW.Space.xs) {
-                ForEach(tasks) { task in
-                    HStack(spacing: TW.Space.xs) {
-                        Circle().fill(task.quest?.color.color ?? Color.twTextSecondary).frame(width: 8, height: 8)
-                        Text(task.title).font(.twMeta).lineLimit(1)
-                            .strikethrough(task.isDone)
-                    }
-                    .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xs)
-                    .background(Color.twSurface2, in: Capsule())
-                    .opacity(task.isDone ? 0.6 : 1)
-                    .draggable(task.uid.uuidString)
-                }
-            }
-        }
-        Text("Auf die Uhrzeit ziehen, um die Zeit einzutragen.")
-            .font(.twCaption).foregroundStyle(Color.twTextSecondary)
     }
 
     private var timeline: some View {
@@ -203,7 +157,7 @@ struct CalendarView: View {
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
                         DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
                                     mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:),
-                                    nowLabelInGutter: isCompact)
+                                    nowLabelInGutter: isCompact, tray: app.tray)
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
@@ -214,6 +168,14 @@ struct CalendarView: View {
                 }
                 .padding(.vertical, TW.Space.xs)
             }
+            .scrollPosition($scrollPos)
+            .onScrollGeometryChange(for: CGPoint.self) {
+                CGPoint(x: $0.containerSize.height, y: $0.contentOffset.y)
+            } action: { _, new in
+                app.tray.viewportHeight = new.x
+                app.tray.scrollOffset = new.y
+            }
+            .task(id: app.tray.state == .dragging) { await autoScroll() }
             .onAppear { scrollToStart(proxy) }
             .onChange(of: selectedDay) { scrollToStart(proxy) }
             .onChange(of: page) { scrollToStart(proxy) }
@@ -365,64 +327,45 @@ struct CalendarView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if !showMonth { weekSumLabel }
             DeviceCalendarMenu(store: deviceCalendars)
         }
         .padding(.bottom, TW.Space.xs)
     }
 
-    /// Kopfkarte (schlank): Datum samt Meta, „Geplant · n“ als Knopf rechts (nur Aufgaben-Ebene), Ganztägig.
-    /// Die Geplant-Liste klappt als Tray nach oben über die Wochenleiste auf, die Zeitleiste behält ihren Platz.
-    /// Die Wochensumme steht schmal in der Monatszeile.
+    /// Kopfkarte: Datum, erfasst · geplant, Ganztägig und Wochensumme. Ist die Geplant-Ablage offen oder wird gezogen,
+    /// schrumpft sie auf eine Zeile (Datum + „erfasst“), damit die Zeitachse Platz hat.
     private var dayHeaderCard: some View {
         let tasks = plannedForSelectedDay
         let tracked = total(entries(on: selectedDay))
         let allDay = deviceCalendars.events(on: selectedDay).filter(\.isAllDay)
+        let compact = app.tray.isShown && app.tray.state != .closed
         let meta = mode == .tasks
-            ? "\(TWFormat.hmm(tracked)) erfasst"
+            ? "\(TWFormat.hmm(tracked)) erfasst · \(tasks.count) \(tasks.count == 1 ? "Aufgabe" : "Aufgaben") geplant"
             : "\(TWFormat.hmm(tracked)) erfasst · \(timeboxes(on: selectedDay).count) \(timeboxes(on: selectedDay).count == 1 ? "Timebox" : "Timeboxen")"
         return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: TW.Space.xs) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(TWFormat.dayTitle(selectedDay)).font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1)
-                    Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
+            if compact {
+                HStack {
+                    Text(TWFormat.dayTitle(selectedDay)).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
+                    Spacer(minLength: TW.Space.xs)
+                    Text("\(TWFormat.hmm(tracked)) erfasst").font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                if mode == .tasks && !tasks.isEmpty {
-                    Button { withAnimation(TW.Motion.standard) { showPlanned.toggle() } } label: {
-                        HStack(spacing: TW.Space.xxs) {
-                            Text("Geplant · \(tasks.count)").font(.twMeta.weight(.semibold))
-                            Image(systemName: "chevron.up").font(.footnote)
-                                .rotationEffect(.degrees(showPlanned ? 180 : 0))
-                        }
-                        .foregroundStyle(Color.twTextSecondary)
-                        .padding(.horizontal, TW.Space.s)
-                        .frame(minHeight: TW.Size.tapTarget)
-                        .contentShape(Rectangle())
+            } else {
+                Text(TWFormat.dayTitle(selectedDay)).font(.system(size: 18, weight: .bold, design: .rounded))
+                Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                if !allDay.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: TW.Space.xs) { ForEach(allDay) { DeviceEventLabel(event: $0) } }
                     }
-                    .buttonStyle(.plain)
+                    .padding(.top, TW.Space.xxs)
                 }
-            }
-            if !allDay.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: TW.Space.xs) { ForEach(allDay) { DeviceEventLabel(event: $0) } }
-                }
+                weekRow.padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, TW.Space.xs).padding(.horizontal, TW.Space.m)
+        .padding(.vertical, compact ? 9 : 11).padding(.horizontal, TW.Space.m)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.headerCard))
         .padding(.top, TW.Space.xs)
-        .overlay(alignment: .topLeading) {
-            if showPlanned && mode == .tasks && !tasks.isEmpty {
-                VStack(alignment: .leading, spacing: TW.Space.xs) { plannedCapsules(tasks) }
-                    .padding(TW.Space.s)
-                    .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.headerCard))
-                    .alignmentGuide(.top) { $0[.bottom] }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .zIndex(1)
+        .animation(TW.Motion.standard, value: compact)
     }
 
     /// Wochensumme über die ganze Breite: „Woche 02:36 / 20 h Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
@@ -440,13 +383,6 @@ struct CalendarView: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    /// iPhone: Wochensumme als kurze Zeile „Woche 2:36 / 20 h“.
-    private var weekSumLabel: some View {
-        let pensum = Quest.weekPensum(of: quests, weekStart: Day.weekStart())
-        return Text("Woche \(TWFormat.hm(weekQuestTime))" + (pensum.map { " / \($0.goalHours) h" } ?? ""))
-            .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary).lineLimit(1)
     }
 
     /// Im Monat: nur die Wochensumme als schmale Karte.
@@ -560,6 +496,34 @@ struct CalendarView: View {
                 .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                 .padding(.vertical, TW.Space.xs)
             }
+        }
+    }
+
+    /// Geplant-Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene).
+    private func syncTray() {
+        let tasks = mode == .tasks ? plannedForSelectedDay : []
+        app.tray.tasks = tasks
+        if tasks.isEmpty { app.tray.state = .closed }
+    }
+
+    /// Beim Ziehen aus der Ablage: Zonen von 56 pt am oberen und unteren Rand der Zeitachse scrollen, Tempo steigt zum Rand.
+    private func autoScroll() async {
+        let tray = app.tray
+        guard tray.state == .dragging else { return }
+        let zone: CGFloat = 56
+        let contentHeight = TW.Size.hourHeight * 24 + 2 * PlannedTrayModel.topInset
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(16))
+            guard let y = tray.hoverScreenY, tray.viewportHeight > 0 else { continue }
+            var delta: CGFloat = 0
+            if y < zone { delta = -min(1, (zone - y) / zone) * 14 }
+            else if y > tray.viewportHeight - zone { delta = min(1, (y - (tray.viewportHeight - zone)) / zone) * 14 }
+            guard delta != 0 else { continue }
+            let target = min(max(0, tray.scrollOffset + delta), max(0, contentHeight - tray.viewportHeight))
+            guard target != tray.scrollOffset else { continue }
+            tray.scrollOffset = target
+            scrollPos.scrollTo(y: target)
+            tray.refreshHover()
         }
     }
 

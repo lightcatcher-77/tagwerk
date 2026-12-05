@@ -13,6 +13,8 @@ final class AppState {
     /// Geöffnete Quest-Detailseite; leer = Quests-Übersicht. Erneutes Wählen des Tabs „Quests“ leert ihn.
     var questPath: [Quest] = []
     var showQuickInput = false
+    /// Geplant-Ablage des Kalenders (Chip und Ablage liegen in `ControlLayer`).
+    let tray = PlannedTrayModel()
     var showFocus = false
     var showSettings = false
     /// Aufgabe unter dem Mauszeiger (Mac-Tastenkürzel wie bei Quest).
