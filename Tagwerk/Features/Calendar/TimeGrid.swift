@@ -150,7 +150,9 @@ struct DayTimeline: View {
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             ZStack(alignment: .topLeading) {
-                grid
+                // Breite am Raster messen: Es nimmt nur den angebotenen Platz. Am Außenrahmen messen konnte sich die Breite
+                // an breiteren Blöcken aufschaukeln (Endlosschleife, App friert ein).
+                grid.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 ForEach(timedEvents) { deviceBlock($0) }
                 ForEach(blocks.filter { !isActiveLayer($0) }) { entryBlock($0) }
                 ForEach(blocks.filter(isActiveLayer)) { entryBlock($0) }
@@ -183,7 +185,6 @@ struct DayTimeline: View {
             .coordinateSpace(.named(Self.space))
         }
         .frame(height: TW.Size.hourHeight * 24, alignment: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
         .dropDestination(for: String.self) { items, location in drop(items, atY: location.y) }
@@ -231,7 +232,7 @@ struct DayTimeline: View {
             }
             Spacer(minLength: 0)
         }
-        .frame(width: eventWidth, height: height, alignment: .topLeading)
+        .frame(width: eventWidth.map { $0 - 4 }, height: height, alignment: .topLeading)
         .background { DeviceBlockSurface(color: event.color) }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
