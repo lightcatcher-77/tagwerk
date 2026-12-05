@@ -1,13 +1,13 @@
 #if os(iOS)
 import SwiftUI
 
-/// iPhone/iPad: Tab-Leiste Start · Plan · Kalender · Quests; das Plus schwebt als blauer Knopf unten rechts (ControlLayer),
-/// dieselben Bereiche wie die Tabs oben am Mac. Rückblick und Logbuch öffnen sich im Kalender-Kopf,
+/// iPhone/iPad: Tab-Leiste Start · Plan · Kalender · Quests · Rückblick; das Plus schwebt als blauer Knopf unten rechts (ControlLayer),
+/// dieselben Bereiche wie die Tabs oben am Mac. Logbuch öffnet sich im Kalender-Kopf,
 /// Fokus über die Timer-Pille oder den Fokus-Knopf auf Start, Einstellungen über das Zahnrad auf Start.
 /// Die Seitenköpfe sind wie am Mac Teil des Inhalts, deshalb ist die Navigationsleiste
 /// auf den obersten Seiten ausgeblendet (in Unterseiten wie dem Quest-Detail erscheint sie).
 struct PhoneRootView: View {
-    enum TabID: Hashable { case today, plan, calendar, quests }
+    enum TabID: Hashable { case today, plan, calendar, quests, review }
 
     @Environment(AppState.self) private var app
 
@@ -17,8 +17,9 @@ struct PhoneRootView: View {
             switch app.section {
             case .today, .focus: .today
             case .plan: .plan
-            case .calendar, .review: .calendar
+            case .calendar: .calendar
             case .quests: .quests
+            case .review: .review
             }
         } set: { new in
             switch new {
@@ -29,6 +30,7 @@ struct PhoneRootView: View {
                 // Erneutes Tippen auf „Quests“ führt wie Zurück zur Übersicht.
                 if app.section == .quests { app.questPath = [] }
                 app.section = .quests
+            case .review: app.section = .review
             }
         }
     }
@@ -47,6 +49,9 @@ struct PhoneRootView: View {
             }
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
                 page(path: $app.questPath) { QuestsView() }
+            }
+            Tab("Rückblick", systemImage: Icon.review, value: TabID.review) {
+                page { ReviewView() }
             }
         }
         .tint(.twAccent)
