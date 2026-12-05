@@ -116,6 +116,17 @@ struct CalendarView: View {
             pageLinks
             #endif
         }
+        #if os(iOS)
+        // iPad: immer zwei feste Zeilen (Titel + rechte Knöpfe, darunter links). Kein ViewThatFits/ScrollView, damit die Kopfhöhe
+        // deterministisch bleibt und die Zeitleiste den Rest bekommt.
+        return VStack(alignment: .leading, spacing: TW.Space.s) {
+            HStack(alignment: .center, spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+            left
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, TW.Space.l)
+        .padding(.bottom, TW.Space.m)
+        #else
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: TW.Space.m) { title; left; Spacer(minLength: TW.Space.s); right }
             VStack(alignment: .leading, spacing: TW.Space.s) {
@@ -127,6 +138,7 @@ struct CalendarView: View {
         }
         .padding(.top, TW.Space.l)
         .padding(.bottom, TW.Space.m)
+        #endif
     }
 
     /// Aufgaben, die für den gewählten Tag geplant sind; ausklappbar, per Ziehen auf die Zeitleiste eintragbar.
@@ -219,6 +231,8 @@ struct CalendarView: View {
             }
         }
         .padding(.bottom, isCompact ? 0 : TW.Space.m)
+        .frame(maxHeight: .infinity)
+        .layoutPriority(1)
     }
 
     /// Plus-Knopf: Im Quest-Modus eine Stunde Timebox ab der nächsten Viertelstunde, sonst die letzten 15 Minuten.
