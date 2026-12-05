@@ -23,6 +23,10 @@ enum TW {
         static let s:     CGFloat = 10
         static let tile:  CGFloat = 12
         static let m:     CGFloat = 16
+        /// Zeitblöcke im Kalender, Gerätetermine
+        static let block: CGFloat = 14
+        /// Kopfkarte im iPhone-Kalender
+        static let headerCard: CGFloat = 22
         static let field: CGFloat = 18
         static let panel: CGFloat = 24
         static let card:  CGFloat = 26
@@ -87,17 +91,23 @@ enum TW {
         static let pastDayOpacity: Double  = 0.6
         static let reflectionMinHeight: CGFloat = 72
         /// Zeitleiste (Start) und Kalender: Höhe einer Stunde, Breite der Uhrzeit-Spalte
-        static let hourHeight:     CGFloat = 48
+        static let hourHeight:     CGFloat = 56
         static let hourLabelWidth: CGFloat = 44
         static let timelineColumn: CGFloat = 340
         static let calendarDayMinWidth: CGFloat = 96
         static let timeBlockMinHeight: CGFloat = 3
+        /// Farbbalken links im Zeitblock (Gerätetermin: 3)
+        static let blockStripe:    CGFloat = 4
+        /// iPhone: Höhe der Tageskachel in der Wochenleiste (inkl. Zeile mit Plan-Punkt und Zeit)
+        static let weekStripHeight: CGFloat = 76
         static let timeBlockTitleMinHeight: CGFloat = 18
         /// Griffe zum Ziehen von Anfang und Ende eines Zeitblocks (Punkt und Trefferfläche)
-        static let timeHandleDot:  CGFloat = 10
+        static let timeHandleDot:  CGFloat = 12
         static let timeHandleHit:  CGFloat = 32
         static let nowDot:         CGFloat = 7
         static let weekBarWidth:   CGFloat = 120
+        /// Mac: Breite der Wochensumme im Kopf (Text und Balken)
+        static let weekSumWidth:   CGFloat = 200
         /// Schwebender Plus-Knopf unten rechts (iPhone)
         static let addButton:      CGFloat = 56
         static let questGridMin:   CGFloat = 280
@@ -108,6 +118,10 @@ enum TW {
         static let inputHeight:    CGFloat = 40
         static let questTint:      Double  = 0.16
         static let questTintReduced: Double = 0.24
+        /// Kalender: erfasste Zeit, blasse Timebox, Gerätetermin
+        static let entryTint:      Double  = 0.18
+        static let timeboxGhost:   Double  = 0.16
+        static let deviceFill:     Double  = 0.09
         static let tileTint:       Double  = 0.18
         static let accentTint:     Double  = 0.16
         static let toastActionTint: Double = 0.14
