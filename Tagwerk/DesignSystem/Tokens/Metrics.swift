@@ -98,6 +98,8 @@ enum TW {
         static let timeHandleHit:  CGFloat = 32
         static let nowDot:         CGFloat = 7
         static let weekBarWidth:   CGFloat = 120
+        /// Schwebender Plus-Knopf unten rechts (iPhone)
+        static let addButton:      CGFloat = 56
         static let questGridMin:   CGFloat = 280
         /// Größte Breite einspaltiger Listen wie dem Quest-Detail (Mac, 6.x: „Liste max. Breite 720“)
         static let listMaxWidth:   CGFloat = 720

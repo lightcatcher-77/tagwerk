@@ -97,6 +97,18 @@ struct ControlLayer: View {
             if app.showQuickInput {
                 QuickInputBar { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if showPill {
+                // Schwebendes Plus unten rechts, über Toast und Timer-Pille.
+                Button { app.showQuickInput = true } label: {
+                    Image(systemName: Icon.add)
+                        .font(.twSection)
+                        .frame(width: TW.Size.addButton, height: TW.Size.addButton)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .tint(.twAccent)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel("Neu")
             }
             #endif
             if let toast = toasts.current {

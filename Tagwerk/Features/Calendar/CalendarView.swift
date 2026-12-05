@@ -187,6 +187,7 @@ struct CalendarView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
         .scrollIndicators(.hidden)
+        .fixedSize(horizontal: false, vertical: true)   // sonst teilt sich die Leiste den freien Platz mit dem Raster
         .onChange(of: page) { old, new in
             guard let old, let new, !days(ofPage: new).contains(selectedDay) else { return }
             selectedDay = Day.adding((new - old) * 7, to: selectedDay)

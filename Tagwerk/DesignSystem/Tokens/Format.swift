@@ -1,10 +1,10 @@
 import Foundation
 
 enum TWFormat {
-    /// "45 min", "1 h 05"
+    /// "00:45", "01:05", "12:30" (Stunden:Minuten)
     static func duration(_ seconds: TimeInterval) -> String {
         let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : String(format: "%d h %02d", m / 60, m % 60)
+        return String(format: "%02d:%02d", m / 60, m % 60)
     }
     /// "Mittwoch, 2. Dezember"
     static func dayTitle(_ date: Date) -> String {

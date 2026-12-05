@@ -1,13 +1,13 @@
 #if os(iOS)
 import SwiftUI
 
-/// iPhone/iPad: Tab-Leiste Start · Plan · Kalender · Quests und separates Plus (5.7),
+/// iPhone/iPad: Tab-Leiste Start · Plan · Kalender · Quests; das Plus schwebt als blauer Knopf unten rechts (ControlLayer),
 /// dieselben Bereiche wie die Tabs oben am Mac. Rückblick und Logbuch öffnen sich im Kalender-Kopf,
 /// Fokus über die Timer-Pille oder den Fokus-Knopf auf Start, Einstellungen über das Zahnrad auf Start.
 /// Die Seitenköpfe sind wie am Mac Teil des Inhalts, deshalb ist die Navigationsleiste
 /// auf den obersten Seiten ausgeblendet (in Unterseiten wie dem Quest-Detail erscheint sie).
 struct PhoneRootView: View {
-    enum TabID: Hashable { case today, plan, calendar, quests, new }
+    enum TabID: Hashable { case today, plan, calendar, quests }
 
     @Environment(AppState.self) private var app
 
@@ -29,7 +29,6 @@ struct PhoneRootView: View {
                 // Erneutes Tippen auf „Quests“ führt wie Zurück zur Übersicht.
                 if app.section == .quests { app.questPath = [] }
                 app.section = .quests
-            case .new: app.showQuickInput = true   // Plus öffnet die Schnelleingabe statt einer Suche.
             }
         }
     }
@@ -48,9 +47,6 @@ struct PhoneRootView: View {
             }
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
                 page(path: $app.questPath) { QuestsView() }
-            }
-            Tab("Neu", systemImage: Icon.add, value: TabID.new, role: .search) {
-                Color.twBackground
             }
         }
         .tint(.twAccent)
