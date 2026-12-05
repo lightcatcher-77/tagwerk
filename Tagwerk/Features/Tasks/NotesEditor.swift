@@ -3,7 +3,8 @@ import SwiftUI
 /// Formatierbare Notiz zur Aufgabe (Fokus), gleich auf Mac und iPhone:
 /// Überschrift, fett, kursiv, unterstrichen, Stichpunkte, nummerierte Liste, Checkliste, Ein-/Ausrücken.
 /// Checkboxen sind die Zeichen „☐ “ / „☑ “; Tippen auf das Kästchen hakt ab.
-/// Die Kopfzeile klappt die Notizen ein und aus; beim Tippen schließt „Fertig“ die Tastatur.
+/// Die Kopfzeile klappt die Notizen ein und aus. Am iPhone sitzt die Formatleiste über der
+/// Tastatur (wie in Apple Notizen) mit Fertig-Knopf; am Mac steht sie über dem Text.
 /// Listen und Einzüge stehen als Zeichen im Text („• “, „1. “, Tabulator), weil der
 /// SwiftUI-TextEditor keine eigenen Listen kennt. Enter setzt eine Liste fort, Enter in
 /// einem leeren Punkt beendet sie.
@@ -11,7 +12,8 @@ import SwiftUI
 /// formatierung als JSON in `notesFormat`. Passt der Text nicht mehr dazu, weil die Notiz
 /// anderswo geändert wurde, erscheint sie unformatiert.
 struct NotesEditor: View {
-    @Bindable var task: TaskItem
+    @Binding var notes: String
+    @Binding var format: Data?
     @Binding var isExpanded: Bool
     /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
     var showsHeader = true
@@ -33,7 +35,9 @@ struct NotesEditor: View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             if showsHeader { header }
             if isExpanded {
+                #if os(macOS)
                 formatBar
+                #endif
                 editor
             }
         }
@@ -59,7 +63,7 @@ struct NotesEditor: View {
                         .foregroundStyle(Color.twTextSecondary)
                     Text("Notizen")
                         .font(.twTask)
-                    if !isExpanded, let first = task.notes.split(separator: "\n").first {
+                    if !isExpanded, let first = notes.split(separator: "\n").first {
                         Text(first)
                             .font(.twBody)
                             .foregroundStyle(Color.twTextSecondary)
@@ -72,14 +76,6 @@ struct NotesEditor: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(isExpanded ? "Einklappen" : "Ausklappen")
-            #if os(iOS)
-            if editing {
-                Button("Fertig") { editing = false }
-                    .font(.twTask)
-                    .foregroundStyle(Color.twAccent)
-                    .frame(minHeight: TW.Size.headerButton)
-            }
-            #endif
         }
     }
 
@@ -88,6 +84,9 @@ struct NotesEditor: View {
         ScrollViewReader { proxy in
             TextEditor(text: $text, selection: $selection)
                 .focused($editing)
+                #if os(iOS)
+                .toolbar { keyboardBar }
+                #endif
                 .font(.twBody)
                 .scrollContentBackground(.hidden)
                 .scrollDisabled(true)
@@ -145,7 +144,35 @@ struct NotesEditor: View {
         }
     }
 
-    /// Scrollt seitlich, falls die Knöpfe auf dem iPhone nicht nebeneinander passen.
+    #if os(iOS)
+    /// Glasleiste über der Tastatur: Aa-Menü (Zeichenformat), Listen, Einzug, Fertig.
+    @ToolbarContentBuilder
+    private var keyboardBar: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            if editing {
+                Menu {
+                    Button("Überschrift", systemImage: Icon.heading) { toggleHeading() }
+                    Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold) }
+                    Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic) }
+                    Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline() }
+                } label: {
+                    Text("Aa").font(.twTask)
+                }
+                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
+                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
+                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
+                Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1) }
+                Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1) }
+                Spacer()
+                Button("Fertig", systemImage: Icon.done) { editing = false }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.twAccent)
+            }
+        }
+    }
+    #endif
+
+    #if os(macOS)
     private var formatBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
@@ -163,7 +190,9 @@ struct NotesEditor: View {
         }
         .scrollBounceBehavior(.basedOnSize)
     }
+    #endif
 
+    #if os(macOS)
     private func formatButton(_ title: String, _ symbol: String, key: KeyEquivalent? = nil,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -176,6 +205,7 @@ struct NotesEditor: View {
         .accessibilityLabel(title)
         .help(title)
     }
+    #endif
 
     // MARK: Zeichenformat
 
@@ -464,9 +494,9 @@ struct NotesEditor: View {
     }
 
     private func load() {
-        if let data = task.notesFormat,
+        if let data = format,
            let runs = try? JSONDecoder().decode([Run].self, from: data),
-           runs.map(\.text).joined() == task.notes {
+           runs.map(\.text).joined() == notes {
             var loaded = AttributedString()
             for run in runs {
                 var part = AttributedString(run.text)
@@ -476,7 +506,7 @@ struct NotesEditor: View {
             }
             text = Self.restyled(loaded)
         } else {
-            text = Self.restyled(AttributedString(task.notes))
+            text = Self.restyled(AttributedString(notes))
         }
         textAtLastSelection = text
     }
@@ -491,7 +521,7 @@ struct NotesEditor: View {
         }
         let plain = String(text.characters)
         let format = runs.allSatisfy(\.isPlain) ? nil : try? JSONEncoder().encode(runs)
-        if task.notes != plain { task.notes = plain }
-        if task.notesFormat != format { task.notesFormat = format }
+        if notes != plain { notes = plain }
+        if self.format != format { self.format = format }
     }
 }

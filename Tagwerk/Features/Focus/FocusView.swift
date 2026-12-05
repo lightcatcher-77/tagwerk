@@ -148,7 +148,7 @@ struct FocusView: View {
                 }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
-                NotesEditor(task: task, isExpanded: $notesExpanded)
+                NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat, isExpanded: $notesExpanded)
                     .id(task.persistentModelID)
                     .frame(maxWidth: TW.Size.focusRingMac)
 
