@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// Formatierbare Notiz zur Aufgabe (Fokus), gleich auf Mac und iPhone:
-/// Überschrift, fett, kursiv, unterstrichen, Stichpunkte, nummerierte Liste, Ein-/Ausrücken.
+/// Überschrift, fett, kursiv, unterstrichen, Stichpunkte, nummerierte Liste, Checkliste, Ein-/Ausrücken.
+/// Checkboxen sind die Zeichen „☐ “ / „☑ “; Tippen auf das Kästchen hakt ab.
+/// Die Kopfzeile klappt die Notizen ein und aus; beim Tippen schließt „Fertig“ die Tastatur.
 /// Listen und Einzüge stehen als Zeichen im Text („• “, „1. “, Tabulator), weil der
 /// SwiftUI-TextEditor keine eigenen Listen kennt. Enter setzt eine Liste fort, Enter in
 /// einem leeren Punkt beendet sie.
@@ -10,25 +12,20 @@ import SwiftUI
 /// anderswo geändert wurde, erscheint sie unformatiert.
 struct NotesEditor: View {
     @Bindable var task: TaskItem
+    @Binding var isExpanded: Bool
     @State private var text = AttributedString()
     @State private var selection = AttributedTextSelection()
+    /// Text bei der letzten Cursor-Bewegung: Nur wenn er gleich blieb, war es ein Tippen ins Kästchen.
+    @State private var textAtLastSelection = AttributedString()
+    @FocusState private var editing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
-            formatBar
-            TextEditor(text: $text, selection: $selection)
-                .font(.twBody)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: TW.Size.focusNotesMin - TW.Size.headerButton)
-                .overlay(alignment: .topLeading) {
-                    if text.characters.isEmpty {
-                        Text("Notizen")
-                            .font(.twBody)
-                            .foregroundStyle(Color.twTextSecondary)
-                            .padding(.leading, TW.Space.dot)
-                            .allowsHitTesting(false)
-                    }
-                }
+            header
+            if isExpanded {
+                formatBar
+                editor
+            }
         }
         .padding(TW.Space.s)
         .background(Color.twTextPrimary.opacity(0.07), in: RoundedRectangle.tw(TW.Radius.field))
@@ -37,20 +34,79 @@ struct NotesEditor: View {
             continueList(old: old, new: new)
             save()
         }
+        .onChange(of: selectedOffsets()) { toggleCheckboxAtCursor() }
     }
 
-    private var formatBar: some View {
-        HStack(spacing: 0) {
-            formatButton("Überschrift", Icon.heading) { toggleHeading() }
-            formatButton("Fett", Icon.bold, key: "b") { toggleInline(\.bold) }
-            formatButton("Kursiv", Icon.italic, key: "i") { toggleInline(\.italic) }
-            formatButton("Unterstrichen", Icon.underline, key: "u") { toggleUnderline() }
-            formatButton("Stichpunkte", Icon.bulletList) { toggleList(numbered: false) }
-            formatButton("Nummerierte Liste", Icon.numberList) { toggleList(numbered: true) }
-            formatButton("Ausrücken", Icon.outdent, key: "[") { shiftIndent(by: -1) }
-            formatButton("Einrücken", Icon.indent, key: "]") { shiftIndent(by: 1) }
+    private var header: some View {
+        HStack(spacing: TW.Space.xs) {
+            Button {
+                editing = false
+                withAnimation(TW.Motion.quick) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: TW.Space.xs) {
+                    Image(systemName: Icon.disclosure)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        .foregroundStyle(Color.twTextSecondary)
+                    Text("Notizen")
+                        .font(.twTask)
+                    if !isExpanded, let first = task.notes.split(separator: "\n").first {
+                        Text(first)
+                            .font(.twBody)
+                            .foregroundStyle(Color.twTextSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: TW.Size.headerButton)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isExpanded ? "Einklappen" : "Ausklappen")
+            #if os(iOS)
+            if editing {
+                Button("Fertig") { editing = false }
+                    .font(.twTask)
+                    .foregroundStyle(Color.twAccent)
+                    .frame(minHeight: TW.Size.headerButton)
+            }
+            #endif
         }
-        .foregroundStyle(Color.twTextSecondary)
+    }
+
+    private var editor: some View {
+        TextEditor(text: $text, selection: $selection)
+            .focused($editing)
+            .font(.twBody)
+            .scrollContentBackground(.hidden)
+            .frame(minHeight: TW.Size.focusNotesMin - TW.Size.headerButton)
+            .overlay(alignment: .topLeading) {
+                if text.characters.isEmpty {
+                    Text("Notizen")
+                        .font(.twBody)
+                        .foregroundStyle(Color.twTextSecondary)
+                        .padding(.leading, TW.Space.dot)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    /// Scrollt seitlich, falls die Knöpfe auf dem iPhone nicht nebeneinander passen.
+    private var formatBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                formatButton("Überschrift", Icon.heading) { toggleHeading() }
+                formatButton("Fett", Icon.bold, key: "b") { toggleInline(\.bold) }
+                formatButton("Kursiv", Icon.italic, key: "i") { toggleInline(\.italic) }
+                formatButton("Unterstrichen", Icon.underline, key: "u") { toggleUnderline() }
+                formatButton("Stichpunkte", Icon.bulletList) { toggleList(.bullet) }
+                formatButton("Nummerierte Liste", Icon.numberList) { toggleList(.number) }
+                formatButton("Checkliste", Icon.checklist) { toggleList(.check) }
+                formatButton("Ausrücken", Icon.outdent, key: "[") { shiftIndent(by: -1) }
+                formatButton("Einrücken", Icon.indent, key: "]") { shiftIndent(by: 1) }
+            }
+            .foregroundStyle(Color.twTextSecondary)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func formatButton(_ title: String, _ symbol: String, key: KeyEquivalent? = nil,
@@ -151,16 +207,47 @@ struct NotesEditor: View {
         }
     }
 
-    private func toggleList(numbered: Bool) {
+    private enum ListKind { case bullet, number, check }
+
+    private static func listKind(of marker: String) -> ListKind? {
+        if marker == bullet { return .bullet }
+        if marker == unchecked || marker == checked { return .check }
+        return marker.first?.isNumber == true ? .number : nil
+    }
+
+    private func toggleList(_ kind: ListKind) {
         editLines { lines, range in
-            let already = range.allSatisfy {
-                let marker = Self.prefix(of: lines[$0]).marker
-                return numbered ? marker.first?.isNumber == true : marker == Self.bullet
-            }
+            let already = range.allSatisfy { Self.listKind(of: Self.prefix(of: lines[$0]).marker) == kind }
+            let target: ListKind? = already ? nil : kind
             for (count, index) in range.enumerated() {
-                let marker = already ? "" : (numbered ? "\(count + 1). " : Self.bullet)
+                let marker = switch target {
+                case .bullet?: Self.bullet
+                case .number?: "\(count + 1). "
+                case .check?: Self.unchecked
+                case nil: ""
+                }
                 Self.setPrefix(&lines[index], tabs: Self.prefix(of: lines[index]).tabs, marker: marker)
             }
+        }
+    }
+
+    /// Steht der Cursor nach einem Tippen (Text unverändert) direkt vor oder hinter einem
+    /// Kästchen, wird es ab- bzw. wieder angehakt.
+    private func toggleCheckboxAtCursor() {
+        defer { textAtLastSelection = text }
+        let selected = selectedOffsets()
+        guard text == textAtLastSelection, selected.isEmpty else { return }
+        let offset = selected.lowerBound
+        let lines = Self.lines(of: text)
+        let lineIndex = String(text.characters).prefix(offset).filter { $0 == "\n" }.count
+        let lineStart = lines[..<lineIndex].reduce(lineIndex) { $0 + $1.characters.count }
+        let prefix = Self.prefix(of: lines[lineIndex])
+        guard Self.listKind(of: prefix.marker) == .check else { return }
+        let box = lineStart + prefix.tabs
+        guard offset == box || offset == box + 1 else { return }
+        editLines { lines, range in
+            Self.setPrefix(&lines[range.lowerBound], tabs: prefix.tabs,
+                           marker: prefix.marker == Self.checked ? Self.unchecked : Self.checked)
         }
     }
 
@@ -174,13 +261,15 @@ struct NotesEditor: View {
     }
 
     private static let bullet = "• "
+    private static let unchecked = "☐ "
+    private static let checked = "☑ "
 
     /// Einzug (Tabulatoren) und Listenzeichen am Zeilenanfang.
     private static func prefix(of line: AttributedString) -> (tabs: Int, marker: String) {
         let plain = String(line.characters)
         let tabs = plain.prefix { $0 == "\t" }.count
         let rest = plain.dropFirst(tabs)
-        if rest.hasPrefix(bullet) { return (tabs, bullet) }
+        for marker in [bullet, unchecked, checked] where rest.hasPrefix(marker) { return (tabs, marker) }
         let digits = rest.prefix { $0.isNumber }
         if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(". ") {
             return (tabs, String(digits) + ". ")
@@ -277,6 +366,7 @@ struct NotesEditor: View {
         }
         var marker = previous.marker
         if let number = Int(marker.dropLast(2)) { marker = "\(number + 1). " }
+        if marker == Self.checked { marker = Self.unchecked }
         let insertAt = updated.characters.index(after: breakIndex)
         let prefix = String(repeating: "\t", count: previous.tabs) + marker
         updated.insert(AttributedString(prefix), at: insertAt)
@@ -311,6 +401,7 @@ struct NotesEditor: View {
         } else {
             text = AttributedString(task.notes)
         }
+        textAtLastSelection = text
     }
 
     private func save() {

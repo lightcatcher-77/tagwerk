@@ -29,6 +29,14 @@ struct FocusView: View {
     /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
     @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
     @State private var chromeHeight: CGFloat = 0
+    /// iPhone: Notizen eingeklappt, damit der Ring groß sein kann. Mac: ausgeklappt.
+    @State private var notesExpanded: Bool
+
+    init(platform: TimerHeroFont.Platform = .phone, onClose: (() -> Void)? = nil) {
+        self.platform = platform
+        self.onClose = onClose
+        _notesExpanded = State(initialValue: platform == .mac)
+    }
 
     /// Offene Aufgaben von heute (inkl. liegengebliebener) in der Reihenfolge der Heute-Liste.
     private var openToday: [TaskItem] {
@@ -45,7 +53,8 @@ struct FocusView: View {
     /// Innenabstand des Inhalts oben und unten.
     private let verticalInset = TW.Space.m
     private var ringSize: CGFloat {
-        let fitsHeight = viewport.height - 2 * verticalInset - chromeHeight - TW.Size.focusNotesMin
+        let notesHeight = notesExpanded ? TW.Size.focusNotesMin : TW.Size.tapTarget
+        let fitsHeight = viewport.height - 2 * verticalInset - chromeHeight - notesHeight
         let fitsWidth = viewport.width - 2 * TW.Space.l
         return min(ringMax, fitsHeight, fitsWidth).clamped(to: TW.Size.focusRingMin...ringMax)
     }
@@ -139,7 +148,7 @@ struct FocusView: View {
                 }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
-                NotesEditor(task: task)
+                NotesEditor(task: task, isExpanded: $notesExpanded)
                     .id(task.persistentModelID)
                     .frame(maxWidth: TW.Size.focusRingMac)
 
@@ -151,7 +160,13 @@ struct FocusView: View {
             .padding(.vertical, verticalInset)
             .frame(maxWidth: .infinity)
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+        .scrollDismissesKeyboard(.interactively)
+        // Ohne Tastatur gemessen, damit der Ring beim Tippen nicht schrumpft.
+        .background {
+            Color.clear
+                .ignoresSafeArea(.keyboard)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+        }
     }
 
     /// Ring nur mit Ziel (geplante Dauer oder Pomodoro); ohne Ring nimmt die Uhr keine Ringhöhe ein.
@@ -180,6 +195,9 @@ struct FocusView: View {
                     .font(.twMeta)
                     .foregroundStyle(Color.twTextSecondary)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .frame(maxWidth: hasRing(task) ? ringSize * TW.Size.focusRingTextRatio : nil)
         }
         .frame(height: hasRing(task) ? ringSize : nil)
         .accessibilityElement(children: .ignore)

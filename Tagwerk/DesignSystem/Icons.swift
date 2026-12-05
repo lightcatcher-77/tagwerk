@@ -45,4 +45,6 @@ enum Icon {
     static let numberList = "list.number"
     static let indent = "increase.indent"
     static let outdent = "decrease.indent"
+    static let checklist = "checklist"
+    static let disclosure = "chevron.down"
 }
