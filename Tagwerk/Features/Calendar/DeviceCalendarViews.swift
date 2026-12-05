@@ -31,6 +31,7 @@ struct DeviceCalendarMenu: View {
             }
         } label: {
             Image(systemName: store.isActive ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                .foregroundStyle(store.isActive ? Color.twAccent : Color.twTextPrimary)
                 .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
         }
         .buttonStyle(.glass)
@@ -50,12 +51,12 @@ struct AllDayRow: View {
         HStack(alignment: .top, spacing: 0) {
             Color.clear.frame(width: TW.Size.hourLabelWidth, height: 1)
             ForEach(days, id: \.self) { day in
-                VStack(spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(events(day).filter(\.isAllDay)) { event in
                         DeviceEventLabel(event: event)
                     }
                 }
-                .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
+                .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.bottom, TW.Space.xs)
@@ -72,10 +73,10 @@ struct DeviceEventLabel: View {
             HStack(spacing: 4) {
                 Circle().fill(event.color).frame(width: 6, height: 6)
                 Text(event.title).font(.twCaption).lineLimit(1).foregroundStyle(Color.twTextSecondary)
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, TW.Space.xs).padding(.vertical, 2)
-            .overlay(RoundedRectangle.tw(TW.Radius.xs).stroke(event.color.opacity(0.7), lineWidth: 1))
+            .background(event.color.opacity(0.12), in: Capsule())
+            .overlay(Capsule().stroke(event.color.opacity(0.7), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
