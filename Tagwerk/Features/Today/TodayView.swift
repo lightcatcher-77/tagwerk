@@ -86,6 +86,7 @@ struct TodayView: View {
                 Text(TWFormat.duration(trackedToday)).font(.twSection).monospacedDigit()
                 Text("heute").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
+            .fixedSize()
             VStack(alignment: .leading, spacing: TW.Space.xxs) {
                 ProgressBarTW(value: weekQuestTime / TimeInterval(weekGoal * 3600), color: .twAccent)
                     .frame(width: TW.Size.weekBarWidth)
