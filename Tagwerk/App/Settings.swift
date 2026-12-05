@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Einstellungen (Design-System 6.7), gespeichert mit @AppStorage.
 enum SettingKey {
-    static let weekGoalHours = "weekGoalHours"
     static let pomodoroEnabled = "pomodoroEnabled"
     static let focusMinutes = "focusMinutes"
     static let breakMinutes = "breakMinutes"
@@ -14,14 +13,12 @@ enum SettingKey {
 }
 
 enum SettingDefault {
-    static let weekGoalHours = 20
     static let focusMinutes = 25
     static let breakMinutes = 5
     static let rounds = 4
 }
 
 struct SettingsView: View {
-    @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @AppStorage(SettingKey.pomodoroEnabled) private var pomodoro = false
     @AppStorage(SettingKey.focusMinutes) private var focusMinutes = SettingDefault.focusMinutes
     @AppStorage(SettingKey.breakMinutes) private var breakMinutes = SettingDefault.breakMinutes
@@ -31,15 +28,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Stepper(value: $weekGoal, in: 1...80) {
-                        LabeledContent("Wochenziel", value: "\(weekGoal) h Quest-Zeit")
-                    }
-                } header: {
-                    Text("Woche")
-                } footer: {
-                    Text("Eine Orientierung, keine Bewertung.")
-                }
                 Section("Fokus") {
                     Toggle("Pomodoro", isOn: $pomodoro)
                     if pomodoro {

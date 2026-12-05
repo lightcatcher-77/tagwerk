@@ -15,6 +15,8 @@ final class Quest {
     var sortIndex: Int = 0
     /// Abgeschlossen am; nil = aktiv.
     var completedAt: Date?
+    /// Optionales Wochenpensum in Stunden; nil = keine Vorgabe.
+    var weeklyHours: Int?
 
     @Relationship(deleteRule: .cascade, inverse: \Deliverable.quest)
     var deliverables: [Deliverable]? = []
@@ -44,6 +46,16 @@ final class Quest {
 
     func trackedTime(since start: Date, until end: Date = .distantFuture) -> TimeInterval {
         (tasks ?? []).reduce(0) { $0 + $1.trackedTime(since: start, until: end) }
+    }
+
+    /// Erfasste Zeit und Summe der Pensen (h) der aktiven Quests mit Wochenpensum in der Woche ab `weekStart`;
+    /// nil, wenn keine aktive Quest ein Pensum hat (dann gibt es keinen Fortschrittsbalken).
+    static func weekPensum(of quests: [Quest], weekStart: Date) -> (done: TimeInterval, goalHours: Int)? {
+        let withPensum = quests.filter { $0.isActive && ($0.weeklyHours ?? 0) > 0 }
+        guard !withPensum.isEmpty else { return nil }
+        let end = Day.adding(7, to: weekStart)
+        return (withPensum.reduce(0) { $0 + $1.trackedTime(since: weekStart, until: end) },
+                withPensum.reduce(0) { $0 + ($1.weeklyHours ?? 0) })
     }
 }
 

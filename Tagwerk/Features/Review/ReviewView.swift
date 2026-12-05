@@ -16,7 +16,6 @@ struct ReviewView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @AppStorage(SettingKey.weekGoalHours) private var weekGoal = SettingDefault.weekGoalHours
     @State private var weekStart = Day.weekStart()
     @State private var reflection: WeekReflection?
     @State private var isWideWindow = true
@@ -135,13 +134,16 @@ struct ReviewView: View {
     }
 
     private var tiles: some View {
-        let goal = TimeInterval(weekGoal * 3600)
         let questShare = totalSeconds > 0 ? questSeconds / totalSeconds : 0
         let daysSoFar = weekStart == Day.weekStart()
             ? Double((Calendar.current.dateComponents([.day], from: weekStart, to: Day.today).day ?? 0) + 1)
             : 7
-        let goalTile = StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(questSeconds)) / \(weekGoal) h",
-                                detail: "\(TWFormat.percent(questSeconds / goal)) des Ziels", valueColor: .twAccent)
+        // Ziel-Kachel nur, wenn aktive Quests ein Wochenpensum haben.
+        let goalTile = Quest.weekPensum(of: quests, weekStart: weekStart).map { pensum in
+            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(pensum.goalHours) h",
+                     detail: "\(TWFormat.percent(pensum.done / TimeInterval(pensum.goalHours * 3600))) des Ziels",
+                     valueColor: .twAccent)
+        }
         let otherTiles = Group {
             StatTile(label: "Tagesdurchschnitt", value: TWFormat.duration(totalSeconds / daysSoFar))
             StatTile(label: "Quest-Arbeit", value: TWFormat.percent(questShare),
