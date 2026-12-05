@@ -224,10 +224,16 @@ struct ReviewView: View {
     private var weeksChart: some View {
         let average = lastWeeks.map(\.hours).reduce(0, +) / Double(lastWeeks.count)
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Letzte Wochen")
+            CardTitle("Quest-Stunden · Letzte Wochen")
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("Durchschnitt über \(lastWeeks.count) Wochen")
+                    .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                Text("\(TWFormat.duration(average * 3600)) / Woche").font(.twTask).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
             Chart {
                 ForEach(lastWeeks) { value in
-                    BarMark(x: .value("Woche", "KW \(Day.weekNumber(value.day))"), y: .value("Stunden", value.hours))
+                    BarMark(x: .value("Woche", value.day.formatted(.dateTime.day().month(.abbreviated))), y: .value("Stunden", value.hours))
                         .foregroundStyle(value.day == weekStart ? Color.twAccent : Color.twTextSecondary)
                         .cornerRadius(TW.Radius.xs)
                 }
