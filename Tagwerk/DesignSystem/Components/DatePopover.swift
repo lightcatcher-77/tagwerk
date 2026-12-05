@@ -31,7 +31,7 @@ struct TWDatePopover: View {
             }
             .padding(.horizontal, TW.Space.s)
             .frame(height: TW.Size.inputHeight)
-            .background(Color.twSurface2, in: .tw(TW.Radius.s))
+            .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
             .accessibilityElement(children: .combine)
 
             HStack {
