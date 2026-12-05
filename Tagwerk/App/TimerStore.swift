@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(iOS)
+import ActivityKit
+#endif
 
 /// Der eine Timer der App, aufgebaut wie bei Quest:
 /// - Es gibt immer nur eine aktuelle Aufgabe. Startet man eine andere, wird die erste pausiert.
@@ -68,6 +71,13 @@ final class TimerStore {
 
     func phaseProgress(at date: Date = .now) -> Double {
         1 - remaining(at: date) / phaseLength
+    }
+
+    /// Ziel für den Fortschritt ohne Pomodoro: die Schätzung, sonst (oder wenn
+    /// überschritten) die nächste volle Stunde.
+    private func progressGoal(for task: TaskItem, elapsed: TimeInterval) -> TimeInterval {
+        let estimate = TimeInterval(task.estimatedMinutes * 60)
+        return estimate > elapsed ? estimate : (floor(elapsed / 3600) + 1) * 3600
     }
 
     // MARK: Steuerung
@@ -163,6 +173,8 @@ final class TimerStore {
         }
         #if os(macOS)
         syncVorssaint()
+        #else
+        syncLiveActivity()
         #endif
     }
 
@@ -223,6 +235,8 @@ final class TimerStore {
         defaults.set(segmentStart, forKey: Stored.segmentStart)
         #if os(macOS)
         syncVorssaint()
+        #else
+        syncLiveActivity()
         #endif
     }
 
@@ -242,12 +256,10 @@ final class TimerStore {
         vorssaintTaskUID = running
     }
 
-    /// Stoppuhr ab der heute erfassten Zeit, dazu Aufgabe, Quest-Farbe und Ziel für den
-    /// Fortschritt: die Schätzung, sonst (oder wenn überschritten) die nächste volle Stunde.
+    /// Stoppuhr ab der heute erfassten Zeit, dazu Aufgabe, Quest-Farbe und Ziel für den Fortschritt.
     private func startCommand(for task: TaskItem) -> String {
         let elapsed = elapsedToday()
-        let estimate = TimeInterval(task.estimatedMinutes * 60)
-        let goal = estimate > elapsed ? estimate : (floor(elapsed / 3600) + 1) * 3600
+        let goal = progressGoal(for: task, elapsed: elapsed)
         let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+?#"))
         let title = task.title.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
         var command = "start?mode=stopwatch&elapsed=\(Int(elapsed))&goal=\(Int(goal))&title=\(title)"
@@ -262,6 +274,54 @@ final class TimerStore {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         NSWorkspace.shared.open(url, configuration: configuration)
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: Live-Aktivität (Sperrbildschirm und Dynamic Island)
+
+    /// Startet die Live-Aktivität, sobald der Timer läuft, hält sie bei Pause, Fortsetzen
+    /// und Phasenwechsel aktuell und beendet sie, wenn keine Aufgabe mehr aktuell ist.
+    private func syncLiveActivity() {
+        let activities = Activity<TimerActivityAttributes>.activities
+        guard let task else {
+            for activity in activities {
+                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            }
+            return
+        }
+        let content = ActivityContent(state: liveActivityState(for: task), staleDate: nil)
+        if let activity = activities.first {
+            Task { await activity.update(content) }
+        } else if isRunning {
+            _ = try? Activity.request(attributes: TimerActivityAttributes(), content: content)
+        }
+    }
+
+    private func liveActivityState(for task: TaskItem) -> TimerActivityAttributes.ContentState {
+        let now = Date.now
+        let start: Date
+        let end: Date
+        var phaseLabel: String?
+        if usesPomodoro {
+            end = now.addingTimeInterval(remaining(at: now))
+            start = end.addingTimeInterval(-phaseLength)
+            phaseLabel = phase == .focus ? "Fokus \(round) von \(rounds)" : "Pause"
+        } else {
+            let elapsed = elapsedToday(at: now)
+            start = now.addingTimeInterval(-elapsed)
+            end = start.addingTimeInterval(progressGoal(for: task, elapsed: elapsed))
+        }
+        return TimerActivityAttributes.ContentState(
+            title: task.title,
+            questName: task.quest?.name,
+            questColorHex: task.quest?.color.onBlackHex,
+            phaseLabel: phaseLabel,
+            start: start,
+            end: end,
+            countsDown: usesPomodoro,
+            pausedAt: isRunning ? nil : now
+        )
     }
     #endif
 

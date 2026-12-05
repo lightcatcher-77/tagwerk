@@ -32,6 +32,21 @@ struct TagwerkApp: App {
             UserDefaults.standard.set(true, forKey: sampleKey)
         }
         timer.restore(from: container.mainContext)
+
+        #if os(iOS)
+        // Knöpfe der Live-Aktivität; die App läuft dafür evtl. nur im Hintergrund,
+        // daher sofort speichern.
+        let context = container.mainContext
+        TimerControlIntent.handler = { action in
+            switch action {
+            case .togglePause: timer.togglePause()
+            case .stop: timer.clear()
+            case .complete:
+                if let task = timer.task { TaskActions.toggleDone(task, timer: timer, toasts: toasts) }
+            }
+            try? context.save()
+        }
+        #endif
     }
 
     var body: some Scene {
