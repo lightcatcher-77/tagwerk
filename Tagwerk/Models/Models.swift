@@ -27,6 +27,9 @@ final class Quest {
     @Relationship(deleteRule: .cascade, inverse: \Timebox.quest)
     var timeboxes: [Timebox]? = []
 
+    @Relationship(deleteRule: .nullify, inverse: \Habit.quest)
+    var habits: [Habit]? = []
+
     init(name: String, color: QuestColor, targetDate: Date? = nil) {
         self.name = name
         self.colorRaw = color.rawValue
@@ -98,6 +101,8 @@ final class TaskItem {
 
     var quest: Quest?
     var deliverable: Deliverable?
+    /// Gesetzt, wenn die Aufgabe die Tagesinstanz eines Habits ist.
+    var habit: Habit?
 
     @Relationship(deleteRule: .cascade, inverse: \TimeEntry.task)
     var entries: [TimeEntry]? = []
@@ -121,6 +126,25 @@ final class TaskItem {
 
     static func doneRatio(_ tasks: [TaskItem]) -> Double {
         tasks.isEmpty ? 0 : Double(tasks.filter(\.isDone).count) / Double(tasks.count)
+    }
+}
+
+/// Wiederholbare Gewohnheit einer Quest (z. B. „Laufen gehen“). Anders als eine Aufgabe ist sie nie
+/// „erledigt“: Wer sie einem Tag hinzufügt, legt eine Aufgabe (`TaskItem.habit`) für genau diesen Tag an.
+@Model
+final class Habit {
+    var name: String = ""
+    var createdAt: Date = Date.now
+    var sortIndex: Int = 0
+    var quest: Quest?
+
+    @Relationship(deleteRule: .nullify, inverse: \TaskItem.habit)
+    var instances: [TaskItem]? = []
+
+    init(name: String, quest: Quest?) {
+        self.name = name
+        self.quest = quest
+        self.sortIndex = Int(Date.now.timeIntervalSince1970)
     }
 }
 
