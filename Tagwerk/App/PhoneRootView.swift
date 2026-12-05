@@ -57,7 +57,13 @@ struct PhoneRootView: View {
         .tint(.twAccent)
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented: $app.showSettings) { SettingsView() }
-        .fullScreenCover(isPresented: $app.showFocus) { FocusView(platform: .phone) }
+        .fullScreenCover(isPresented: $app.showFocus) {
+            // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.
+            NavigationStack {
+                FocusView(platform: .phone)
+                    .toolbarVisibility(.hidden, for: .navigationBar)
+            }
+        }
     }
 
     private func page<Content: View>(path: Binding<[Quest]>? = nil,

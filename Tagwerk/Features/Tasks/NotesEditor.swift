@@ -149,25 +149,23 @@ struct NotesEditor: View {
     @ToolbarContentBuilder
     private var keyboardBar: some ToolbarContent {
         ToolbarItemGroup(placement: .keyboard) {
-            if editing {
-                Menu {
-                    Button("Überschrift", systemImage: Icon.heading) { toggleHeading() }
-                    Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold) }
-                    Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic) }
-                    Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline() }
-                } label: {
-                    Text("Aa").font(.twTask)
-                }
-                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
-                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
-                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
-                Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1) }
-                Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1) }
-                Spacer()
-                Button("Fertig", systemImage: Icon.done) { editing = false }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.twAccent)
+            Menu {
+                Button("Überschrift", systemImage: Icon.heading) { toggleHeading() }
+                Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold) }
+                Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic) }
+                Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline() }
+            } label: {
+                Text("Aa").font(.twTask)
             }
+            Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check) }
+            Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet) }
+            Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number) }
+            Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1) }
+            Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1) }
+            Spacer()
+            Button("Fertig", systemImage: Icon.done) { editing = false }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.twAccent)
         }
     }
     #endif
