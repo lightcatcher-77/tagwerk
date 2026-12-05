@@ -17,6 +17,9 @@ struct QuestDetailView: View {
     @State private var looseCollapsed = false
     @State private var editingDeliverable: Deliverable?
     @State private var dueDeliverable: Deliverable?
+    @State private var inlineEditing: Deliverable?
+    @State private var nameDraft = ""
+    @FocusState private var nameFocused: Bool
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -128,11 +131,6 @@ struct QuestDetailView: View {
                             Button("Frist", systemImage: Icon.week) { dueDeliverable = d }
                                 .tint(.twAccent)
                             Button("Bearbeiten", systemImage: Icon.edit) { editingDeliverable = d }
-                        }
-                        .contextMenu {
-                            Button("Bearbeiten", systemImage: Icon.edit) { editingDeliverable = d }
-                            Button("Frist setzen", systemImage: Icon.week) { dueDeliverable = d }
-                            Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(d) }
                         }
                 case .loose:
                     Button {
@@ -306,12 +304,6 @@ struct QuestDetailView: View {
     private func deliverableHeader(_ d: Deliverable) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
             HStack(alignment: .center, spacing: TW.Space.s) {
-                Button {
-                    withAnimation(.snappy) {
-                        if collapsed.contains(d.persistentModelID) { collapsed.remove(d.persistentModelID) }
-                        else { collapsed.insert(d.persistentModelID) }
-                    }
-                } label: {
                 HStack(spacing: TW.Space.s) {
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(collapsed.contains(d.persistentModelID) ? 0 : 90))
@@ -319,7 +311,19 @@ struct QuestDetailView: View {
                     .foregroundStyle(Color.twTextSecondary)
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
-                        Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
+                        if isInlineEditing(d) {
+                            TextField("Name", text: $nameDraft)
+                                .font(.twSection)
+                                .textFieldStyle(.plain)
+                                .focused($nameFocused)
+                                .submitLabel(.done)
+                                .onSubmit(commitInlineEdit)
+                                .onChange(of: nameFocused) { _, focused in
+                                    if !focused && isInlineEditing(d) { commitInlineEdit() }
+                                }
+                        } else {
+                            Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
+                        }
                         if d.isComplete {
                             Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
                         }
@@ -338,9 +342,44 @@ struct QuestDetailView: View {
                 Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
+                .onTapGesture {
+                    guard !isInlineEditing(d) else { return }
+                    withAnimation(.snappy) {
+                        if collapsed.contains(d.persistentModelID) { collapsed.remove(d.persistentModelID) }
+                        else { collapsed.insert(d.persistentModelID) }
+                    }
                 }
-                .buttonStyle(.plain)
+                .onLongPressGesture {
+                    nameDraft = d.name
+                    inlineEditing = d
+                    nameFocused = true
+                }
                 .accessibilityLabel("\(d.name) ein- oder ausklappen")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: "Bearbeiten") {
+                    nameDraft = d.name
+                    inlineEditing = d
+                    nameFocused = true
+                }
+                if isInlineEditing(d) {
+                    Button {
+                        dueDeliverable = d
+                    } label: {
+                        Image(systemName: Icon.week)
+                            .font(.twSection)
+                            .foregroundStyle(d.dueDate == nil ? Color.twAccent : Color.twTextPrimary)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                            .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Frist für \(d.name)")
+                    Button("Fertig", action: commitInlineEdit)
+                        .font(.twMeta)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.twAccent)
+                        .frame(minHeight: TW.Size.tapTarget)
+                } else {
                 Button {
                     newTaskDeliverable = d
                     showNewTask = true
@@ -354,12 +393,26 @@ struct QuestDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Aufgabe zu \(d.name) hinzufügen")
+                }
             }
             ProgressBarTW(value: d.progress, color: quest.color.color)
         }
         .textCase(nil)
         .padding(.top, TW.Space.m)
         .padding(.bottom, TW.Space.xs)
+    }
+
+    private func isInlineEditing(_ d: Deliverable) -> Bool {
+        inlineEditing?.persistentModelID == d.persistentModelID
+    }
+
+    /// Beendet die Inline-Bearbeitung (Fertig, Return oder Fokusverlust); leerer Name wird verworfen.
+    private func commitInlineEdit() {
+        guard let d = inlineEditing else { return }
+        let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { d.name = name }
+        inlineEditing = nil
+        nameFocused = false
     }
 
     /// Gestrichelte Zeile am Ende wie „+ Neue Quest“ in der Übersicht.
