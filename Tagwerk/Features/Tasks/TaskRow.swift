@@ -53,7 +53,13 @@ struct TaskRow: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
                                   bottom: TW.Space.rowGap, trailing: TW.Space.m))
-        .sheet(isPresented: $editing) { TaskEditSheet(task: task) }
+        .sheet(isPresented: $editing) {
+            #if os(macOS)
+            TaskDetailSheet(task: task)
+            #else
+            TaskEditSheet(task: task)
+            #endif
+        }
     }
 }
 

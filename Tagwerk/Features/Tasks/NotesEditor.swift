@@ -13,6 +13,8 @@ import SwiftUI
 struct NotesEditor: View {
     @Bindable var task: TaskItem
     @Binding var isExpanded: Bool
+    /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
+    var showsHeader = true
     @State private var text = AttributedString()
     @State private var selection = AttributedTextSelection()
     /// Text bei der letzten Cursor-Bewegung: Nur wenn er gleich blieb, war es ein Tippen ins Kästchen.
@@ -29,7 +31,7 @@ struct NotesEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
-            header
+            if showsHeader { header }
             if isExpanded {
                 formatBar
                 editor
