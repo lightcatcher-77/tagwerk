@@ -45,9 +45,14 @@ struct CalendarBlock: Identifiable {
     let quest: Quest?
     let entry: TimeEntry?
     let timebox: Timebox?
+    /// Mehrere erfasste Abschnitte derselben Aufgabe an einem Tag, zu einem Block zusammengefasst (dann ist `entry` nil).
+    var segments: [TimeEntry] = []
 
     var planned: Bool { timebox != nil }
-    var task: TaskItem? { entry?.task }
+    var isMerged: Bool { segments.count > 1 }
+    var task: TaskItem? { entry?.task ?? segments.first?.task }
+    /// Erfasste Zeit ohne die Lücken dazwischen.
+    var recorded: TimeInterval { segments.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) } }
 
     func set(start: Date, end: Date) {
         entry?.start = start; entry?.end = end
@@ -92,6 +97,8 @@ struct DayTimeline: View {
     @State private var newEntryStart: Date?
     /// Block, dessen Details offen sind.
     @State private var detailBlock: CalendarBlock?
+    /// Zusammengefasster Block, dessen Abschnittsliste offen ist.
+    @State private var mergedID: PersistentIdentifier?
     /// Mac: Block mit der kleinen Übersicht beim Daraufzeigen.
     @State private var popoverID: PersistentIdentifier?
     /// Gerätetermin mit offenen Einzelheiten.
@@ -109,14 +116,36 @@ struct DayTimeline: View {
     private var dayEnd: Date { Day.adding(1, to: day) }
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
 
+    private func makeBlock(_ entry: TimeEntry) -> CalendarBlock {
+        CalendarBlock(id: entry.persistentModelID, start: entry.start, end: entry.end,
+                      title: entry.task?.title ?? "Gelöschte Aufgabe",
+                      color: entry.task?.quest?.color.color ?? Color.twTextSecondary,
+                      onColor: entry.task?.quest?.color.onColor ?? .twOnAccent,
+                      done: entry.task?.isDone == true, quest: entry.task?.quest, entry: entry, timebox: nil)
+    }
+
+    /// Mehrere Einträge derselben Aufgabe an diesem Tag werden ein Block vom ersten Beginn bis zum letzten Ende.
     private var blocks: [CalendarBlock] {
-        entries.map {
-            CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
-                          title: $0.task?.title ?? "Gelöschte Aufgabe",
-                          color: $0.task?.quest?.color.color ?? Color.twTextSecondary,
-                          onColor: $0.task?.quest?.color.onColor ?? .twOnAccent,
-                          done: $0.task?.isDone == true, quest: $0.task?.quest, entry: $0, timebox: nil)
-        } + timeboxes.map {
+        var singles: [CalendarBlock] = []
+        var groups: [[TimeEntry]] = []
+        var indexByTask: [PersistentIdentifier: Int] = [:]
+        for entry in entries.sorted(by: { $0.start < $1.start }) {
+            if let task = entry.task {
+                if let i = indexByTask[task.persistentModelID] { groups[i].append(entry) }
+                else { indexByTask[task.persistentModelID] = groups.count; groups.append([entry]) }
+            } else {
+                singles.append(makeBlock(entry))
+            }
+        }
+        let recorded = singles + groups.map { group -> CalendarBlock in
+            let first = makeBlock(group[0])
+            guard group.count > 1 else { return first }
+            return CalendarBlock(id: first.id, start: group.map(\.start).min() ?? first.start,
+                                 end: group.map(\.end).max() ?? first.end, title: first.title, color: first.color,
+                                 onColor: first.onColor, done: first.done, quest: first.quest,
+                                 entry: nil, timebox: nil, segments: group)
+        }
+        return recorded + timeboxes.map {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
                           title: $0.quest?.name ?? "Quest", color: $0.quest?.color.color ?? Color.twAccent,
                           onColor: $0.quest?.color.onColor ?? .twOnAccent,
@@ -363,7 +392,95 @@ struct DayTimeline: View {
         block.planned ? dayEnd : min(dayEnd, max(.now, block.end))
     }
 
+    @ViewBuilder
     private func entryBlock(_ item: CalendarBlock) -> some View {
+        if item.isMerged { mergedBlock(item) } else { singleBlock(item) }
+    }
+
+    /// Zusammengefasste Abschnitte: erfasste Zeit in Tint mit Streifen, die Lücken schraffiert und blass.
+    /// Antippen öffnet die Abschnittsliste (dort einzeln bearbeiten oder löschen); Ziehen und Griffe gibt es
+    /// für den Sammelblock nicht, weil unklar wäre, welcher Abschnitt sich bewegt.
+    private func mergedBlock(_ item: CalendarBlock) -> some View {
+        let place = lane(for: item)
+        let height = max(TW.Size.timeBlockMinHeight, y(item.end) - y(item.start))
+        let segs = item.segments.sorted { $0.start < $1.start }
+        let top = y(item.start)
+        let rects = segs.map { (y: y($0.start) - top, h: max(TW.Size.timeBlockMinHeight, y($0.end) - y($0.start))) }
+        let meta = "\(TWFormat.hm(item.recorded)) erfasst · \(segs.count) Abschnitte"
+        return ZStack(alignment: .topLeading) {
+            MergedGapHatch(color: item.color, segments: rects)
+            ForEach(Array(rects.enumerated()), id: \.offset) { _, r in
+                ZStack(alignment: .leading) {
+                    item.color.opacity(TW.Size.entryTint)
+                    Rectangle().fill(item.color).frame(width: TW.Size.blockStripe)
+                }
+                .frame(height: r.h)
+                .offset(y: r.y)
+            }
+            if height >= TW.Size.timeBlockTitleMinHeight {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title).lineLimit(1)
+                        #if os(iOS)
+                        .font(.twMeta)
+                        #else
+                        .font(.twCaption)
+                        #endif
+                        .foregroundStyle(Color.twTextPrimary)
+                    if height >= TW.Size.timeBlockTitleMinHeight * 2 {
+                        Text(meta).font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1)
+                    }
+                }
+                .padding(.leading, TW.Size.blockStripe + TW.Space.xxs).padding(.vertical, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: height, alignment: .top)
+        .clipShape(RoundedRectangle.tw(TW.Radius.block))
+        .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+        .padding(.horizontal, 2)
+        .frame(width: place.width)
+        .opacity(isActiveLayer(item) ? 1 : 0.55)
+        .contentShape(Rectangle())
+        .onTapGesture { mergedID = item.id }
+        .popover(isPresented: Binding(get: { mergedID == item.id },
+                                      set: { if !$0 && mergedID == item.id { mergedID = nil } }),
+                 arrowEdge: .trailing) { mergedSummary(item, segments: segs) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.title), \(meta), \(TWFormat.clock(item.start)) bis \(TWFormat.clock(item.end)), nicht zusammenhängend")
+        .accessibilityAddTraits(.isButton)
+        .offset(x: place.x, y: top)
+        .zIndex(isActiveLayer(item) ? 1 : 0)
+    }
+
+    private func mergedSummary(_ item: CalendarBlock, segments: [TimeEntry]) -> some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            Text(item.title).font(.twSection)
+            if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
+            Text("\(TWFormat.hm(item.recorded)) erfasst in \(segments.count) Abschnitten, nicht zusammenhängend")
+                .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+            ForEach(segments) { entry in
+                HStack {
+                    Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end)) · \(TWFormat.hm(TWFormat.span(from: entry.start, to: entry.end)))")
+                        .font(.twMeta).monospacedDigit()
+                    Spacer(minLength: TW.Space.m)
+                    Button { mergedID = nil; detailBlock = makeBlock(entry) } label: { Image(systemName: Icon.edit) }
+                        .accessibilityLabel("Abschnitt bearbeiten")
+                    Button(role: .destructive) { mergedID = nil; deleteSegment(entry, title: item.title) } label: { Image(systemName: Icon.delete) }
+                        .accessibilityLabel("Abschnitt löschen")
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(TW.Space.m)
+        .frame(minWidth: 260, alignment: .leading)
+    }
+
+    private func deleteSegment(_ entry: TimeEntry, title: String) {
+        context.delete(entry)
+        toasts.show("Abschnitt von „\(title)“ gelöscht")
+    }
+
+    private func singleBlock(_ item: CalendarBlock) -> some View {
         let isEditing = editing == item.id
         let showHandles = isEditing || hoveredID == item.id
         let start = isEditing ? draft?.start ?? item.start : item.start
@@ -734,6 +851,38 @@ struct BlockSurface: View {
                 .frame(width: TW.Size.blockStripe)
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
+    }
+}
+
+/// Schraffur in den Lücken eines zusammengefassten Blocks (zwischen den erfassten Abschnitten).
+struct MergedGapHatch: View {
+    let color: Color
+    /// Erfasste Abschnitte (Oberkante und Höhe relativ zum Block), nach Beginn sortiert.
+    let segments: [(y: CGFloat, h: CGFloat)]
+
+    var body: some View {
+        Canvas { ctx, size in
+            var gaps: [CGRect] = []
+            var cursor: CGFloat = 0
+            for s in segments {
+                if s.y > cursor { gaps.append(CGRect(x: 0, y: cursor, width: size.width, height: s.y - cursor)) }
+                cursor = max(cursor, s.y + s.h)
+            }
+            if cursor < size.height { gaps.append(CGRect(x: 0, y: cursor, width: size.width, height: size.height - cursor)) }
+            for gap in gaps {
+                ctx.fill(Path(gap), with: .color(color.opacity(0.05)))
+                var layer = ctx
+                layer.clip(to: Path(gap))
+                var lines = Path()
+                var x = gap.minX - gap.height
+                while x < gap.maxX {
+                    lines.move(to: CGPoint(x: x, y: gap.maxY))
+                    lines.addLine(to: CGPoint(x: x + gap.height, y: gap.minY))
+                    x += 7
+                }
+                layer.stroke(lines, with: .color(color.opacity(0.28)), lineWidth: 1)
+            }
+        }
     }
 }
 
