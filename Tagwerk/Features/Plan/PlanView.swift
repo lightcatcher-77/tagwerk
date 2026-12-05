@@ -219,7 +219,7 @@ struct DayColumn: View {
                         TaskRow(task: task)
                             .draggable(task.uid.uuidString)
                             .dropDestination(for: String.self) { items, _ in
-                                _ = place(items, at: index)
+                                place(items, at: index)
                             } isTargeted: { targeted in
                                 if targeted { targetedIndex = index } else if targetedIndex == index { targetedIndex = nil }
                             }
