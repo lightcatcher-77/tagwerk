@@ -18,6 +18,14 @@ struct NotesEditor: View {
     /// Text bei der letzten Cursor-Bewegung: Nur wenn er gleich blieb, war es ein Tippen ins Kästchen.
     @State private var textAtLastSelection = AttributedString()
     @FocusState private var editing: Bool
+    /// Gemessene Texthöhe und Unterkante der Cursor-Zeile (Spiegeltext), damit der Editor mitwächst
+    /// und die äußere Ansicht der aktuellen Zeile folgt.
+    @State private var contentHeight: CGFloat = 0
+    @State private var caretBottom: CGFloat = 0
+
+    private static let caretID = "notesCaret"
+    private static let verticalInset: CGFloat = 8
+    private static let horizontalInset: CGFloat = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
@@ -73,21 +81,66 @@ struct NotesEditor: View {
         }
     }
 
+    /// Der Editor wächst mit dem Text (kein eigenes Scrollen); die äußere Ansicht scrollt zur Cursor-Zeile.
     private var editor: some View {
-        TextEditor(text: $text, selection: $selection)
-            .focused($editing)
-            .font(.twBody)
-            .scrollContentBackground(.hidden)
-            .frame(minHeight: TW.Size.focusNotesMin - TW.Size.headerButton)
-            .overlay(alignment: .topLeading) {
-                if text.characters.isEmpty {
-                    Text("Notizen")
-                        .font(.twBody)
-                        .foregroundStyle(Color.twTextSecondary)
-                        .padding(.leading, TW.Space.dot)
+        ScrollViewReader { proxy in
+            TextEditor(text: $text, selection: $selection)
+                .focused($editing)
+                .font(.twBody)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .frame(height: max(TW.Size.focusNotesMin - TW.Size.headerButton,
+                                   contentHeight + 2 * Self.verticalInset + 28))
+                .overlay(alignment: .topLeading) {
+                    if text.characters.isEmpty {
+                        Text("Notizen")
+                            .font(.twBody)
+                            .foregroundStyle(Color.twTextSecondary)
+                            .padding(.leading, TW.Space.dot)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    Color.clear
+                        .frame(width: 1, height: 44)
+                        .offset(y: caretBottom - 16)
+                        .id(Self.caretID)
                         .allowsHitTesting(false)
                 }
-            }
+                .background(alignment: .topLeading) { mirror }
+                .onChange(of: caretBottom) { scrollToCaret(proxy, after: 0) }
+                .onChange(of: contentHeight) { scrollToCaret(proxy, after: 0) }
+                .onChange(of: editing) { scrollToCaret(proxy, after: 0.35) }
+        }
+    }
+
+    /// Unsichtbarer Text in derselben Schrift: liefert Gesamthöhe und Höhe bis zum Cursor.
+    private var mirror: some View {
+        let characters = text.characters
+        let cursor = min(selectedOffsets().upperBound, characters.count)
+        var untilCursor = AttributedString(text[..<characters.index(characters.startIndex, offsetBy: cursor)])
+        untilCursor.append(AttributedString("\u{200B}"))
+        return ZStack(alignment: .topLeading) {
+            Text(text)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            Text(untilCursor)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { caretBottom = $0 }
+        }
+        .font(.twBody)
+        .padding(.horizontal, Self.horizontalInset)
+        .padding(.top, Self.verticalInset)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func scrollToCaret(_ proxy: ScrollViewProxy, after delay: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard editing else { return }
+            withAnimation(TW.Motion.quick) { proxy.scrollTo(Self.caretID) }
+        }
     }
 
     /// Scrollt seitlich, falls die Knöpfe auf dem iPhone nicht nebeneinander passen.
@@ -260,6 +313,28 @@ struct NotesEditor: View {
         }
     }
 
+    /// Große Listenzeichen wie in Apple Notizen: Punkt und Kästchen in größerer Schrift (nur das
+    /// Zeichen, nicht das Leerzeichen dahinter, damit der getippte Text normal bleibt).
+    private static func restyled(_ text: AttributedString) -> AttributedString {
+        var result = AttributedString()
+        for (index, var line) in lines(of: text).enumerated() {
+            let marker = prefix(of: line)
+            if marker.marker == bullet || marker.marker == unchecked || marker.marker == checked {
+                let start = line.characters.index(line.startIndex, offsetBy: marker.tabs)
+                let range = start..<line.characters.index(after: start)
+                if marker.marker == bullet {
+                    line[range].font = Font.system(.title2, weight: .bold)
+                } else {
+                    line[range].font = Font.system(.title)
+                    line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
+                }
+            }
+            if index > 0 { result.append(AttributedString("\n")) }
+            result.append(line)
+        }
+        return result
+    }
+
     private static let bullet = "• "
     private static let unchecked = "☐ "
     private static let checked = "☑ "
@@ -301,7 +376,7 @@ struct NotesEditor: View {
             if index > 0 { joined.append(AttributedString("\n")) }
             joined.append(line)
         }
-        text = joined
+        text = Self.restyled(joined)
         let cursor = lines[...last].reduce(last) { $0 + $1.characters.count }
         selection = AttributedTextSelection(
             insertionPoint: text.characters.index(text.startIndex, offsetBy: cursor))
@@ -370,7 +445,7 @@ struct NotesEditor: View {
         let insertAt = updated.characters.index(after: breakIndex)
         let prefix = String(repeating: "\t", count: previous.tabs) + marker
         updated.insert(AttributedString(prefix), at: insertAt)
-        text = updated
+        text = Self.restyled(updated)
         selection = AttributedTextSelection(
             insertionPoint: text.characters.index(text.startIndex, offsetBy: changed + 1 + prefix.count))
     }
@@ -397,9 +472,9 @@ struct NotesEditor: View {
                 if run.underline { part.underlineStyle = Text.LineStyle.single }
                 loaded.append(part)
             }
-            text = loaded
+            text = Self.restyled(loaded)
         } else {
-            text = AttributedString(task.notes)
+            text = Self.restyled(AttributedString(task.notes))
         }
         textAtLastSelection = text
     }
