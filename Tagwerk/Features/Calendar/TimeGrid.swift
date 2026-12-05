@@ -163,6 +163,7 @@ struct DayTimeline: View {
         .sheet(isPresented: Binding(get: { newEntryStart != nil }, set: { if !$0 { newEntryStart = nil } })) {
             if let start = newEntryStart {
                 ManualEntrySheet(start: start, end: start + Self.newEntryLength, kind: newKind(at: start))
+                    .onSaved { editing = $0 }
             }
         }
         #if os(macOS)
@@ -170,9 +171,9 @@ struct DayTimeline: View {
         #endif
         .sheet(item: $detailBlock) { block in
             if let entry = block.entry {
-                ManualEntrySheet(entry: entry)
+                ManualEntrySheet(entry: entry).onSaved { editing = $0 }
             } else if let timebox = block.timebox {
-                ManualEntrySheet(timebox: timebox)
+                ManualEntrySheet(timebox: timebox).onSaved { editing = $0 }
             }
         }
     }
