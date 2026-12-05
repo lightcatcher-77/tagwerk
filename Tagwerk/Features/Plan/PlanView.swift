@@ -14,6 +14,8 @@ struct PlanView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
+    /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
+    @State private var jumpToToday = 0
     @AppStorage(SettingKey.planSidebar) private var showSidebar = true
 
     private var usesBoard: Bool {
@@ -42,6 +44,10 @@ struct PlanView: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Woche planen") {
                 TaskFilterButtons()
+                Button("Heute") { jumpToToday += 1 }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Color.twAccent)
+                    .accessibilityLabel("Zu heute springen")
                 if usesBoard {
                     Text(Day.today.formatted(.dateTime.month(.wide).year()))
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
@@ -80,6 +86,15 @@ struct PlanView: View {
     }
 
     private var list: some View {
+        ScrollViewReader { proxy in
+            listContent
+                .onChange(of: jumpToToday) {
+                    withAnimation { proxy.scrollTo(PlanRow.header(Day.today).id, anchor: .top) }
+                }
+        }
+    }
+
+    private var listContent: some View {
         List {
             ForEach(rows) { row in
                 switch row {
@@ -219,6 +234,9 @@ struct PlanView: View {
             }
             // Heute in den Blick holen, wie Quest beim Öffnen des Plans.
             .onAppear { proxy.scrollTo(Day.today, anchor: .center) }
+            .onChange(of: jumpToToday) {
+                withAnimation { proxy.scrollTo(Day.today, anchor: .center) }
+            }
         }
     }
 }
