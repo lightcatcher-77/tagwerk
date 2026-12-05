@@ -68,12 +68,13 @@ struct TaskCard: View {
                 if let onToggleTimer, !task.isDone {
                     Button(action: onToggleTimer) {
                         Image(systemName: isActive && isRunning ? Icon.pause : Icon.play)
-                            .font(.twCaption)
+                            .font(.twBody)
                             .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
-                            .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(-(TW.Size.tapTarget - TW.Size.chipLarge) / 2) // 44-pt-Trefferfläche, optisch 30 pt
                     .accessibilityLabel(isActive && isRunning ? "Pausieren" : "Timer starten")
                 }
             }
