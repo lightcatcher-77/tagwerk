@@ -60,7 +60,7 @@ struct PlanView: View {
     private enum PlanRow: Identifiable {
         case header(Date?)
         case task(TaskItem, day: Date?)
-        /// Unsichtbarer Platzhalter unter einem leeren Tag: zwischen zwei Köpfen allein nimmt die Liste nichts an.
+        /// Ablageplatz unter einem leeren Tag: zwischen zwei Köpfen allein nimmt die Liste nichts an.
         case empty(Date?)
 
         var id: String {
@@ -96,18 +96,21 @@ struct PlanView: View {
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
                 case .empty:
-                    // Unsichtbarer Ablageplatz: sieht aus wie ein leerer Tag, nimmt aber Aufgaben an.
-                    Color.clear
-                        .frame(height: TW.Space.xs)
-                        .listRowInsets(EdgeInsets())
+                    // Gestrichelter Ablageplatz unter einem leeren Tag. Immer sichtbar, weil .onMove
+                    // den Beginn des Ziehens nicht meldet.
+                    RoundedRectangle.tw(TW.Radius.card)
+                        .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
+                        .frame(height: TW.Size.inputHeight)
+                        .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
+                                                  bottom: TW.Space.rowGap, trailing: TW.Space.m))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
-                        .moveDisabled(true)
+                    // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
+                    // nichts ablegen. Den Platzhalter selbst zu ziehen bewirkt nichts (siehe move).
                 }
             }
             .onMove(perform: move)
         }
-        .environment(\.defaultMinListRowHeight, 0)   // sonst wäre der unsichtbare Platzhalter 44 pt hoch
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
@@ -164,6 +167,7 @@ struct PlanView: View {
         let movedTasks = source.compactMap { index -> TaskItem? in
             if case .task(let task, _) = rows[index] { task } else { nil }
         }
+        guard !movedTasks.isEmpty else { return }   // nur der Platzhalter wurde gezogen
         let target = changes.first { movedTasks.contains($0.0) }?.1
         if let target, target < Day.today { return }
         for (task, newDay, position) in changes {
