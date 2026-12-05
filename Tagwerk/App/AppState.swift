@@ -9,7 +9,7 @@ final class AppState {
         case today, plan, calendar, focus, quests, review
     }
 
-    var section: Section = .today
+    var section: Section = .today { didSet { endSelection() } }
     /// Geöffnete Quest-Detailseite; leer = Quests-Übersicht. Erneutes Wählen des Tabs „Quests“ leert ihn.
     var questPath: [Quest] = []
     var showQuickInput = false
@@ -30,6 +30,24 @@ final class AppState {
     /// Gewählte Quest, sonst standardmäßig die aktive (solange der Standardfilter an ist).
     var effectiveQuestFilter: PersistentIdentifier? {
         questFilter ?? (autoFilterOff ? nil : activeQuest)
+    }
+
+    /// Mehrfachauswahl: Aufgaben (über `uid`), auf die „Datum“ und „Löschen“ der Auswahlleiste wirken.
+    var selecting = false
+    var selected: Set<UUID> = []
+
+    func beginSelection(with task: TaskItem) {
+        selecting = true
+        selected.insert(task.uid)
+    }
+
+    func toggleSelection(_ task: TaskItem) {
+        if selected.contains(task.uid) { selected.remove(task.uid) } else { selected.insert(task.uid) }
+    }
+
+    func endSelection() {
+        selecting = false
+        selected = []
     }
 
     var isFiltering: Bool { effectiveQuestFilter != nil }

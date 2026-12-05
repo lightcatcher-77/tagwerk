@@ -58,6 +58,70 @@ enum TaskActions {
         toasts.show("„\(title)“ gelöscht")
     }
 
+    /// Mehrere Aufgaben auf einen Tag oder nach „Irgendwann“ (nil), mit einem gemeinsamen Undo.
+    static func moveAll(_ tasks: [TaskItem], to day: Date?, toasts: ToastCenter) {
+        let previous = tasks.map { ($0, $0.day, $0.sortIndex) }
+        let start = Int(Date.now.timeIntervalSince1970)
+        for (offset, task) in tasks.enumerated() {
+            task.day = day.map { Calendar.current.startOfDay(for: $0) }
+            task.sortIndex = start + offset
+        }
+        toasts.show("\(tasks.count) Aufgaben \(destination(for: day)) verschoben") {
+            for (task, day, index) in previous where !task.isDeleted {
+                task.day = day
+                task.sortIndex = index
+            }
+        }
+    }
+
+    /// Löscht mehrere Aufgaben; „Widerrufen“ legt sie samt Zeiteinträgen wieder an.
+    static func deleteAll(_ tasks: [TaskItem], context: ModelContext, timer: TimerStore, toasts: ToastCenter) {
+        struct Snapshot {
+            let uid: UUID, title: String, day: Date?, sortIndex: Int, estimatedMinutes: Int
+            let isDone: Bool, doneAt: Date?, notes: String, notesFormat: Data?, createdAt: Date
+            let quest: Quest?, deliverable: Deliverable?
+            let entries: [(start: Date, end: Date, isPomodoro: Bool)]
+        }
+        let snapshots = tasks.map { t in
+            Snapshot(uid: t.uid, title: t.title, day: t.day, sortIndex: t.sortIndex,
+                     estimatedMinutes: t.estimatedMinutes, isDone: t.isDone, doneAt: t.doneAt,
+                     notes: t.notes, notesFormat: t.notesFormat, createdAt: t.createdAt,
+                     quest: t.quest, deliverable: t.deliverable,
+                     entries: (t.entries ?? []).map { ($0.start, $0.end, $0.isPomodoro) })
+        }
+        for task in tasks {
+            if timer.isCurrent(task) { timer.clear() }
+            context.delete(task)
+        }
+        toasts.show("\(snapshots.count) Aufgaben gelöscht") {
+            for s in snapshots {
+                let task = TaskItem(title: s.title, day: s.day, estimatedMinutes: s.estimatedMinutes)
+                context.insert(task)
+                task.uid = s.uid
+                task.sortIndex = s.sortIndex
+                task.isDone = s.isDone
+                task.doneAt = s.doneAt
+                task.notes = s.notes
+                task.notesFormat = s.notesFormat
+                task.createdAt = s.createdAt
+                task.quest = s.quest
+                task.deliverable = s.deliverable
+                for e in s.entries {
+                    let entry = TimeEntry(start: e.start, end: e.end, isPomodoro: e.isPomodoro)
+                    context.insert(entry)
+                    entry.task = task
+                }
+            }
+        }
+    }
+
+    private static func destination(for day: Date?) -> String {
+        guard let day else { return "nach „Irgendwann“" }
+        if Calendar.current.isDateInToday(day) { return "auf heute" }
+        if Calendar.current.isDateInTomorrow(day) { return "auf morgen" }
+        return "auf \(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))"
+    }
+
     private static func label(for day: Date?) -> String {
         guard let day else { return "Nach „Irgendwann“ verschoben" }
         if Calendar.current.isDateInToday(day) { return "Auf heute verschoben" }

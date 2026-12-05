@@ -62,6 +62,21 @@ struct TaskFilterButtons: View {
             .buttonStyle(.plain)
             .help(app.hideOther ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
             .accessibilityLabel(app.hideOther ? "Sonstige Aufgaben einblenden" : "Sonstige Aufgaben ausblenden")
+
+            Button {
+                if app.selecting { app.endSelection() } else { app.selecting = true }
+            } label: {
+                Image(systemName: Icon.select)
+                    .font(.twMeta)
+                    .padding(.horizontal, TW.Space.s)
+                    .frame(minHeight: TW.Size.chipSmall)
+                    .foregroundStyle(app.selecting ? Color.twOnAccent : Color.twTextSecondary)
+                    .background(app.selecting ? Color.twAccent : Color.twSurface2, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(app.selecting ? "Auswahl beenden (Esc)" : "Mehrere Aufgaben auswählen (⌘-Klick)")
+            .accessibilityLabel(app.selecting ? "Auswahl beenden" : "Mehrere Aufgaben auswählen")
         }
     }
 
