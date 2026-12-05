@@ -31,6 +31,7 @@ struct CalendarBlock: Identifiable {
     let title: String
     let color: Color
     let done: Bool
+    let quest: Quest?
     let entry: TimeEntry?
     let timebox: Timebox?
 
@@ -72,6 +73,9 @@ struct DayTimeline: View {
     @State private var newEntryStart: Date?
     /// Block, dessen Details offen sind.
     @State private var detailBlock: CalendarBlock?
+    /// Mac: Block mit der kleinen Übersicht beim Daraufzeigen.
+    @State private var popoverID: PersistentIdentifier?
+    @State private var hoverTask: Task<Void, Never>?
 
     private static let step: TimeInterval = 15 * 60
     private var dayStart: Date { Calendar.current.startOfDay(for: day) }
@@ -83,11 +87,11 @@ struct DayTimeline: View {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
                           title: $0.task?.title ?? "Gelöschte Aufgabe",
                           color: $0.task?.quest?.color.color ?? Color.twTextSecondary,
-                          done: $0.task?.isDone == true, entry: $0, timebox: nil)
+                          done: $0.task?.isDone == true, quest: $0.task?.quest, entry: $0, timebox: nil)
         } + timeboxes.map {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
                           title: $0.quest?.name ?? "Quest", color: $0.quest?.color.color ?? Color.twAccent,
-                          done: false, entry: nil, timebox: $0)
+                          done: false, quest: $0.quest, entry: nil, timebox: $0)
         }
     }
     private func isActiveLayer(_ block: CalendarBlock) -> Bool { block.planned == (mode == .quests) }
@@ -119,8 +123,14 @@ struct DayTimeline: View {
                 }
                 if isToday { nowLine(at: timeline.date) }
                 if let draft, editing != nil {
-                    timeBubble(draft.start).offset(y: y(draft.start) - 18)
-                    timeBubble(draft.end).offset(y: y(draft.end) + 2)
+                    #if os(macOS)
+                    // Wie in Quest: eine Marke unter dem Block mit Zeitraum und Dauer.
+                    timeBubble("\(TWFormat.clock(draft.start))–\(TWFormat.clock(draft.end)) · \(TWFormat.duration(draft.duration))")
+                        .offset(y: y(draft.end) + 2)
+                    #else
+                    timeBubble(TWFormat.clock(draft.start)).offset(y: y(draft.start) - 18)
+                    timeBubble(TWFormat.clock(draft.end)).offset(y: y(draft.end) + 2)
+                    #endif
                 }
             }
             .coordinateSpace(.named(Self.space))
@@ -150,8 +160,8 @@ struct DayTimeline: View {
     private static let newEntryLength: TimeInterval = 30 * 60
 
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
-    private func timeBubble(_ date: Date) -> some View {
-        Text(TWFormat.clock(date))
+    private func timeBubble(_ text: String) -> some View {
+        Text(text)
             .font(.twCaption).monospacedDigit()
             .padding(.horizontal, TW.Space.xs)
             .background(Color.twSurface2, in: Capsule())
@@ -235,7 +245,16 @@ struct DayTimeline: View {
             }
             .onLongPressGesture(minimumDuration: 0.3) { editing = item.id }
             // Vor den Griffen angehängt, damit deren eigene Gesten Vorrang behalten.
+            #if os(macOS)
+            // Am Mac lässt sich ein Block gleich ziehen, ohne ihn vorher auszuwählen.
+            .highPriorityGesture(moveGesture(item))
+            .onHover { hover(item.id, inside: $0) }
+            .popover(isPresented: Binding(get: { popoverID == item.id },
+                                          set: { if !$0 && popoverID == item.id { popoverID = nil } }),
+                     arrowEdge: .trailing) { summary(item) }
+            #else
             .highPriorityGesture(moveGesture(item), including: isEditing ? .all : .subviews)
+            #endif
             .overlay(alignment: .top) {
                 if isEditing {
                     handle(color: color, alignment: .trailing)
@@ -274,8 +293,57 @@ struct DayTimeline: View {
             .zIndex(isEditing ? 1 : 0)
     }
 
-    /// Griff zum Ziehen: oben rechts für den Anfang, unten links für das Ende, wie in Apples Kalender.
+    /// Mac: kleine Übersicht beim Daraufzeigen, bleibt offen, solange der Zeiger auf Block oder Übersicht ist.
+    private func hover(_ id: PersistentIdentifier, inside: Bool) {
+        hoverTask?.cancel()
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(inside ? 350 : 250))
+            guard !Task.isCancelled else { return }
+            popoverID = inside ? (draft == nil ? id : nil) : nil
+        }
+    }
+
+    private func summary(_ item: CalendarBlock) -> some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            Text(item.title).font(.twSection)
+            if let quest = item.quest {
+                QuestChip(name: quest.name, color: quest.color)
+            } else {
+                Text("Sonstiges").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            }
+            Text("\(TWFormat.clock(item.start)) – \(TWFormat.clock(item.end)) · \(TWFormat.duration(item.end.timeIntervalSince(item.start)))")
+                .font(.twMeta).monospacedDigit()
+            Text(item.planned ? "Timebox (geplant)" : item.done ? "Erfasst · Aufgabe erledigt" : "Erfasst")
+                .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+            HStack {
+                Button("Bearbeiten …", systemImage: Icon.edit) { popoverID = nil; detailBlock = item }
+                Button("Löschen", systemImage: Icon.delete, role: .destructive) { popoverID = nil; delete(item) }
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(TW.Space.m)
+        .frame(minWidth: 240, alignment: .leading)
+        .onHover { inside in
+            hoverTask?.cancel()
+            if !inside { hover(item.id, inside: false) }
+        }
+    }
+
+    /// Griff zum Ziehen: iPhone oben rechts für den Anfang, unten links für das Ende, wie in Apples Kalender.
+    @ViewBuilder
     private func handle(color: Color, alignment: Alignment) -> some View {
+        #if os(macOS)
+        // Mac wie in Quest: „•••“ mittig am oberen und unteren Rand.
+        Image(systemName: "ellipsis")
+            .font(.twCaption.weight(.bold))
+            .foregroundStyle(Color.twOnAccent)
+            .frame(width: 28, height: 14)
+            .background(color, in: Capsule())
+            .frame(width: TW.Size.timeHandleHit, height: TW.Size.timeHandleHit)
+            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityHidden(true)
+        #else
         Circle()
             .fill(Color.twSurface1)
             .stroke(color, lineWidth: 2)
@@ -284,6 +352,7 @@ struct DayTimeline: View {
             .contentShape(Rectangle())
             .frame(maxWidth: .infinity, alignment: alignment)
             .accessibilityHidden(true)
+        #endif
     }
 
     /// Zieht Anfang oder Ende in 15-Minuten-Schritten; mindestens 15 Minuten bleiben stehen.
@@ -300,7 +369,7 @@ struct DayTimeline: View {
                 }
             }
             .onEnded { _ in
-                if let draft { item.set(start: draft.start, end: draft.end) }
+                if let draft { update(item, start: draft.start, end: draft.end) }
                 draft = nil
             }
     }
@@ -315,12 +384,14 @@ struct DayTimeline: View {
                 let latestStart = max(upperBound(item) - length, dayStart)
                 let start = min(max(snapped(item.start + delta), dayStart), latestStart)
                 draft = DateInterval(start: start, duration: length)
+                editing = item.id
+                popoverID = nil
                 if onMoveToDay != nil { dragX = value.translation.width }
             }
             .onEnded { _ in
                 let shift = dayShift
                 if let draft {
-                    item.set(start: Self.shifted(draft.start, by: shift), end: Self.shifted(draft.end, by: shift))
+                    update(item, start: Self.shifted(draft.start, by: shift), end: Self.shifted(draft.end, by: shift))
                 }
                 draft = nil
                 dragX = 0
@@ -329,6 +400,16 @@ struct DayTimeline: View {
                     onMoveToDay?(Self.shifted(day, by: shift))
                 }
             }
+    }
+
+    /// Speichert neue Zeiten; der Undo-Toast stellt die alten wieder her (wie „Zeit aktualisiert“ in Quest).
+    private func update(_ item: CalendarBlock, start: Date, end: Date) {
+        guard start != item.start || end != item.end else { return }
+        let (oldStart, oldEnd) = (item.start, item.end)
+        item.set(start: start, end: end)
+        toasts.show(item.planned ? "Timebox aktualisiert" : "Zeit aktualisiert") {
+            item.set(start: oldStart, end: oldEnd)
+        }
     }
 
     private static func shifted(_ date: Date, by days: Int) -> Date {
