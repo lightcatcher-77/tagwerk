@@ -36,6 +36,18 @@ struct TaskCard: View {
             }
             Spacer(minLength: 0)
             if let accessory { accessory }
+            if let onToggleTimer, !task.isDone {
+                Button(action: onToggleTimer) {
+                    Image(systemName: isActive && isRunning ? Icon.pause : Icon.play)
+                        .font(.twBody)
+                        .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -(TW.Size.tapTarget - TW.Size.chipLarge) / 2)
+                .accessibilityLabel(isActive && isRunning ? "Pausieren" : "Timer starten")
+            }
         }
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)
@@ -56,7 +68,7 @@ struct TaskCard: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.dot))
             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
-        if task.quest != nil || !meta.isEmpty || isActive || (onToggleTimer != nil && !task.isDone) {
+        if task.quest != nil || !meta.isEmpty || isActive {
             layout {
                 if let quest = task.quest {
                     QuestChip(name: quest.name, color: quest.color)
@@ -65,18 +77,6 @@ struct TaskCard: View {
                     Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
                 }
                 if isActive { LiveTimeCapsule() }
-                if let onToggleTimer, !task.isDone {
-                    Button(action: onToggleTimer) {
-                        Image(systemName: isActive && isRunning ? Icon.pause : Icon.play)
-                            .font(.twBody)
-                            .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
-                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(-(TW.Size.tapTarget - TW.Size.chipLarge) / 2) // 44-pt-Trefferfläche, optisch 30 pt
-                    .accessibilityLabel(isActive && isRunning ? "Pausieren" : "Timer starten")
-                }
             }
         }
     }

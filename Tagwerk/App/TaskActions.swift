@@ -22,6 +22,12 @@ enum TaskActions {
         }
     }
 
+    /// Startet den Timer; eine überfällige Aufgabe rutscht dabei auf heute.
+    static func startTimer(_ task: TaskItem, timer: TimerStore, toasts: ToastCenter) {
+        if let day = task.day, day < Day.today { move(task, to: Day.today, toasts: toasts) }
+        timer.start(task)
+    }
+
     /// Verschiebt auf einen Tag oder nach „Irgendwann“ (nil).
     static func move(_ task: TaskItem, to day: Date?, toasts: ToastCenter) {
         let previous = task.day
