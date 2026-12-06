@@ -296,7 +296,7 @@ struct DayTimeline: View {
         .frame(width: eventWidth.map { $0 - 4 }, height: height, alignment: .topLeading)
         .background { DeviceBlockSurface(color: event.color) }
         .overlay(alignment: .bottomLeading) {
-            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) }
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) { eventDetailID = event.id } }
         }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
@@ -522,7 +522,7 @@ struct DayTimeline: View {
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
         .overlay(alignment: .bottomLeading) {
-            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) }
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) { mergedID = item.id } }
         }
         .padding(.horizontal, 2)
         .frame(width: place.width)
@@ -531,7 +531,7 @@ struct DayTimeline: View {
         .onTapGesture { mergedID = item.id }
         .popover(isPresented: Binding(get: { mergedID == item.id },
                                       set: { if !$0 && mergedID == item.id { mergedID = nil } }),
-                 arrowEdge: .trailing) { mergedSummary(item, segments: segs) }
+                 arrowEdge: mergedArrowEdge) { mergedSummary(item, segments: segs) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.title), \(meta), \(TWFormat.clock(item.start)) bis \(TWFormat.clock(item.end)), nicht zusammenhängend")
         .accessibilityAddTraits(.isButton)
@@ -578,7 +578,7 @@ struct DayTimeline: View {
             }
         }
         .padding(TW.Space.m)
-        .frame(minWidth: 280, idealWidth: 320, maxWidth: 360, alignment: .leading)
+        .frame(width: 280, alignment: .leading)
         #if os(iOS)
         // Auf dem iPhone sonst ein leeres, zu kleines Sheet: als skaliertes Fenster aufpoppen lassen.
         .presentationCompactAdaptation(.popover)
@@ -588,6 +588,24 @@ struct DayTimeline: View {
     private func deleteSegment(_ entry: TimeEntry, title: String) {
         context.delete(entry)
         toasts.show("Abschnitt von „\(title)“ gelöscht")
+    }
+
+    /// Mac: Fenster seitlich neben dem Block. iPhone: darüber oder darunter, seitlich ist der Platz zu schmal.
+    private var mergedArrowEdge: Edge {
+        #if os(macOS)
+        .trailing
+        #else
+        .bottom
+        #endif
+    }
+
+    private func tapped(_ item: CalendarBlock) {
+        #if os(macOS)
+        open(item)
+        #else
+        // iPhone: Antippen bearbeitet direkt, erst Halten startet das Ändern der Zeit.
+        detailBlock = item
+        #endif
     }
 
     private func singleBlock(_ item: CalendarBlock) -> some View {
@@ -606,19 +624,13 @@ struct DayTimeline: View {
             : item.task != nil ? "\(TWFormat.clock(start))–\(TWFormat.clock(end)) · erfasst" : nil
         return block(title: item.title, color: color, onColor: item.onColor, start: start, end: end,
                      done: item.task != nil, editing: isEditing, targetDay: targetDay,
-                     planned: item.planned && !item.isPlanTask, primary: isActiveLayer(item), look: look, meta: meta)
+                     planned: item.planned && !item.isPlanTask, primary: isActiveLayer(item), look: look, meta: meta,
+                     onCalloutTap: { tapped(item) })
             .frame(width: place.width)
             // Die Ebene des gewählten Modus ist kräftig; erfasste Zeit auf der Quests-Ebene ist bewusst blass.
             .opacity(!item.planned && !isActiveLayer(item) ? 0.55 : 1)
             .contentShape(Rectangle())
-            .onTapGesture {
-                #if os(macOS)
-                open(item)
-                #else
-                // iPhone: Antippen bearbeitet direkt, erst Halten startet das Ändern der Zeit.
-                detailBlock = item
-                #endif
-            }
+            .onTapGesture { tapped(item) }
             .onLongPressGesture(minimumDuration: 0.3) { editing = item.id }
             // Vor den Griffen angehängt, damit deren eigene Gesten Vorrang behalten.
             #if os(macOS)
@@ -861,7 +873,7 @@ struct DayTimeline: View {
 
     private func block(title: String, color: Color, onColor: Color = .twOnAccent, start: Date, end: Date, done: Bool,
                        editing: Bool = false, targetDay: Date? = nil, planned: Bool = false,
-                       primary: Bool = true, look: PlanLook = .none, meta: String? = nil) -> some View {
+                       primary: Bool = true, look: PlanLook = .none, meta: String? = nil, onCalloutTap: (() -> Void)? = nil) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         // Timebox auf der Quests-Ebene: volle Farbe; sonst Tint mit normaler Schrift.
@@ -913,7 +925,7 @@ struct DayTimeline: View {
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay(alignment: .bottomLeading) {
-            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color) }
+            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color, onTap: onCalloutTap) }
         }
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
@@ -1123,6 +1135,8 @@ struct MergedGapHatch: View {
 struct BlockCallout: View {
     let title: String
     let color: Color
+    /// Das Etikett hängt außerhalb des Blocks und gehört nicht zu dessen Tippfläche: eigene Aktion nötig.
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: TW.Space.xxs) {
@@ -1139,7 +1153,8 @@ struct BlockCallout: View {
         .padding(.top, 3)
         .alignmentGuide(.bottom) { $0[.top] }
         .contentShape(Rectangle())
-        .accessibilityHidden(true)
+        .onTapGesture { onTap?() }
+        .accessibilityHidden(onTap == nil)
     }
 }
 
