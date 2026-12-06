@@ -177,32 +177,11 @@ struct QuestDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        #if os(iOS)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
-                    Button("Aufgabe hinzufügen", systemImage: Icon.add) {
-                        newTaskDeliverable = nil
-                        showNewTask = true
-                    }
-                    Button("Deliverable hinzufügen", systemImage: "shippingbox") {
-                        newDeliverableName = ""
-                        showNewDeliverable = true
-                    }
-                    Divider()
-                    if quest.isActive {
-                        Button("Quest abschließen", systemImage: Icon.completeQuest, action: completeQuest)
-                    } else {
-                        Button("Wieder aktivieren", systemImage: Icon.reopen) { quest.completedAt = nil }
-                    }
-                    Button("Quest löschen", systemImage: Icon.delete, role: .destructive) {
-                        confirmDelete = true
-                    }
-                } label: {
-                    Label("Mehr", systemImage: Icon.more)
-                }
-            }
+            ToolbarItem(placement: .primaryAction) { moreMenu }
         }
+        #endif
         .sheet(isPresented: $showEdit) { NewQuestSheet(quest: quest) }
         .sheet(item: $editingDeliverable) { DeliverableSheet(deliverable: $0) }
         .sheet(item: $dueDeliverable) { d in
@@ -266,6 +245,32 @@ struct QuestDetailView: View {
         toasts.show("Halte kurz inne. Du hast es geschafft.") { q.completedAt = nil }
     }
 
+    /// Quest-Aktionen. iPhone: Navigationsleiste; Mac: im Kopf, damit die Fensterleiste nicht überläuft (»).
+    private var moreMenu: some View {
+        Menu {
+            Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
+            Button("Aufgabe hinzufügen", systemImage: Icon.add) {
+                newTaskDeliverable = nil
+                showNewTask = true
+            }
+            Button("Deliverable hinzufügen", systemImage: "shippingbox") {
+                newDeliverableName = ""
+                showNewDeliverable = true
+            }
+            Divider()
+            if quest.isActive {
+                Button("Quest abschließen", systemImage: Icon.completeQuest, action: completeQuest)
+            } else {
+                Button("Wieder aktivieren", systemImage: Icon.reopen) { quest.completedAt = nil }
+            }
+            Button("Quest löschen", systemImage: Icon.delete, role: .destructive) {
+                confirmDelete = true
+            }
+        } label: {
+            Label("Mehr", systemImage: Icon.more)
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: TW.Space.m) {
             QuestTile(quest: quest, size: TW.Size.questTileLarge)
@@ -283,6 +288,14 @@ struct QuestDetailView: View {
                 .foregroundStyle(Color.twTextSecondary)
             }
             Spacer(minLength: 0)
+            #if os(macOS)
+            moreMenu
+                .menuStyle(.button)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .menuIndicator(.hidden)
+                .labelStyle(.iconOnly)
+            #endif
             ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
                 .overlay {
                     Text("\(Int(quest.progress * 100)) %")
