@@ -566,7 +566,7 @@ struct DayTimeline: View {
                             Image(systemName: Icon.edit).frame(width: 36, height: 36).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Abschnitt bearbeiten")
-                        Button(role: .destructive) { mergedID = nil; deleteSegment(entry, title: item.title) } label: {
+                        Button(role: .destructive) { deleteSegment(entry, title: item.title) } label: {
                             Image(systemName: Icon.delete).frame(width: 36, height: 36).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Abschnitt löschen")
