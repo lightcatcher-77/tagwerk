@@ -1,6 +1,6 @@
 # HANDOFF – Tagwerk für Codex
 
-Stand: 6.12.2026 (main `0138dbe`, PR #47 offen). Diese Datei fasst zusammen, was ein neuer Agent (Codex) wissen muss, um an Tagwerk weiterzubauen. Verbindlich bleiben `CLAUDE.md` (Arbeitsregeln) und `docs/Tagwerk-Design-System.md` (Design). Antworten an Daniel immer auf Deutsch.
+Stand: 6.12.2026 nachmittags (main `0686a28`, PR #47 und #48 gemergt, keine PR offen). Diese Datei fasst zusammen, was ein neuer Agent (Codex) wissen muss, um an Tagwerk weiterzubauen. Verbindlich bleiben `CLAUDE.md` (Arbeitsregeln) und `docs/Tagwerk-Design-System.md` (Design). Antworten an Daniel immer auf Deutsch.
 
 ---
 
@@ -130,19 +130,23 @@ Daniel hat `vorssaint-utils` (GPL-3) geforkt (`github.com/lightcatcher-77/vorssa
 
 Gebaut und in main (jeweils durch Daniel nur teilweise im Xcode geprüft; Cloud-Änderungen sind ungebaut):
 - Start (Tagesliste mit Schnelleingabe `#Quest`, Überfällig-Block, Tages-Zeitleiste), Plan (gestern…+7, Irgendwann), Kalender (Wochen-/Tagesansicht, Monatsansicht, Zeitblöcke ziehen/verschieben/Griffe, Pinch-Zoom PR #46, Geplant-Ablage PR #42, zusammengefasste Einträge PR #43, Timeboxen PR #23, Gerätekalender lesend PR #39), Fokus (Timer, Pomodoro, Notizen), Quests (+Detail, Deliverables mit Frist, Pensum), Rückblick (Wochen, Reflexion), Logbuch, Einstellungen, Habits (PR #37, Habit-Symbol in Karte), Mehrfachauswahl (PR #26), Wischaktionen, Zentrale Datumsauswahl (PR #22), Live Activity (PR #17), Mac-Kürzel (H P C F Q R, N, V; Leertaste Timer, X erledigt, T/D/W Datum, ⌘⌫ löschen), schwebendes Plus + Habit-Knopf auch am Mac (PR #45).
-- Irgendwann-Ablage im iPhone-Plan (PR #44): Aufbau da, **Ablegen funktioniert noch nicht** (siehe 11).
+- „Ziehen und Planen“ Teil 1 (PR #47, gemergt, Daniel: „passt“): `Timebox.task` (geplante Zeit je Aufgabe), Plan-Blöcke für Aufgaben in der Zukunft, Blockstile (`PlanLook`: none/planned/missed), Schraffur für verpasste Blöcke, Kreis oben rechts, Aktionen für Verpasstes.
+- Teil 2 (PR #48, gemergt): Ablage als Glasfläche (`AblageTray` in `PlannedTray.swift`, Overlay im `ControlLayer`, `glassEffectID`-Morph) mit Reitern Aufgaben / Habits / Quests; Habits und Quests sind ziehbar. iPhone-Kalender v3 (`WeekRing`, `DayBar`, Menü) in `CalendarView.swift`. Plan nimmt Ablage-Drops an (`dropHabit`, `dropQuest`, Tages-Ablage wie „Auf morgen“ mit Undo).
+- Kalender-Blöcke: kurze Blöcke zeigen ein antippbares Etikett (`BlockCallout`); Abschnitts-Popup zusammengefasster Einträge als skaliertes Fenster (0686a28).
+- Notiz-Formatleiste (iPhone, 96be802): alle 9 Formate als einzelne Knöpfe, seitlich wischbar, „Fertig“ fest rechts.
+- Irgendwann-Ablage im iPhone-Plan (PR #44 plus Nachbesserungen): Aufbau da, Ablegen auf Tages-Kacheln per `onDrop`; Daniels Bestätigung, dass es funktioniert, fehlt (siehe 11).
 
 README.md beschreibt noch „Prototyp 0.3“ und ist nicht auf dem neuesten Stand.
 
 ## 11. Offene Punkte und laufende Arbeit
 
 **Laufend: Design-Änderungen „Ziehen und Planen“ in 3 PRs nacheinander** (Anleitung `ANLEITUNG.md` + 12 Bilder im iCloud-Ordner `Tagwerk/Design Änderungen/`):
-- PR #47 (1/3, offen, ungebaut): `Timebox.task`, Plan-Blöcke in der Zukunft, Blockstile (`PlanLook`), Schraffur, Kreis oben rechts, Verpasst-Aktionen.
-- Teil 2: Ablage mit 3 Reitern (Morph 5.5), iPhone-Kalender v3 (Abschn. 13 der Anleitung).
-- Teil 3: Anheben überall, Ziel-Dock, iPad/Mac links.
+- Teil 1 (PR #47) und Teil 2 (PR #48) sind **gemergt** (Ablage mit 3 Reitern, Morph 5.5, iPhone-Kalender v3), beide ungebaut in der Cloud entstanden; Daniel hat Teil 1 bestätigt.
+- **Teil 3 steht aus:** Anheben überall, Ziel-Dock, Ablage links auf iPad/Mac. Offen aus Teil 2: Popover auf Ring/Balken, KW im Monat, Tests.
+- Git: Der Entwicklungsbranch der Reihe wird nach dem Merge per Fast-Forward vom neuen main weitergeführt (Force-Push wird blockiert).
 - Abweichung: Habits sind bei uns Tagesaufgaben (`TaskItem.habit`), kein eigenes Habit-Plan-Modell.
 
-**Irgendwann-Ablage im iPhone-Plan funktioniert noch nicht:** Vier Versuche (`dropDestination` auf Zeilen → `onInsert` → DropDelegate-Overlay → Tages-Kacheln mit `dropDestination` → Tages-Kacheln mit `onDrop`/DropDelegate, main `a4745c6`). Die Kacheln erscheinen, Ablegen tat beim 3. Versuch nichts; 4. Versuch von Daniel noch nicht bestätigt. Wunsch: soll sich wie „Verschieben in anderen Tag“ anfühlen. Wahrscheinlich geht es mit den Mustern aus dem Kalender (`TimelineDropDelegate`) – nicht erneut `List`-Zeilen als Ablageziel.
+**Irgendwann-Ablage im iPhone-Plan (Bestätigung durch Daniel offen; zuletzt meldete er, dass Ablegen nichts tat):** Vier Versuche (`dropDestination` auf Zeilen → `onInsert` → DropDelegate-Overlay → Tages-Kacheln mit `dropDestination` → Tages-Kacheln mit `onDrop`/DropDelegate, main `a4745c6`). Die Kacheln erscheinen, Ablegen tat beim 3. Versuch nichts; 4. Versuch von Daniel noch nicht bestätigt. Wunsch: soll sich wie „Verschieben in anderen Tag“ anfühlen. Wahrscheinlich geht es mit den Mustern aus dem Kalender (`TimelineDropDelegate`) – nicht erneut `List`-Zeilen als Ablageziel.
 
 Weitere offene Punkte:
 - Build/Test durch Daniel offen für die meisten Änderungen seit 4.12. (kein Xcode in der Cloud).
