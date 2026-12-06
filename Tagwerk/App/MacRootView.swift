@@ -10,12 +10,15 @@ struct MacRootView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
-    @State private var showNew = false
     @FocusState private var detailFocused: Bool
 
     var body: some View {
         @Bindable var app = app
-        NavigationStack(path: $app.questPath) { detail }
+        // Unten Platz für Plus und Habit-Knopf; der Kalender regelt seine Zeitachse selbst.
+        NavigationStack(path: $app.questPath) {
+            detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
+                                  for: .scrollContent)
+        }
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
             // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
@@ -55,10 +58,6 @@ struct MacRootView: View {
                         }
                         .sharedBackgroundVisibility(.hidden)
                     }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button("Neue Aufgabe", systemImage: Icon.add) { showNew = true }
-                            .keyboardShortcut("n", modifiers: .command)
-                    }
                 }
             }
             .onAppear { detailFocused = true }
@@ -72,12 +71,6 @@ struct MacRootView: View {
                 app.showFocus = false
                 app.section = .focus
             }
-            .onChange(of: app.showQuickInput) { _, show in
-                guard show else { return }
-                app.showQuickInput = false
-                showNew = true
-            }
-            .sheet(isPresented: $showNew) { TaskEditSheet(day: app.section == .plan ? nil : .now) }
     }
 
     @ViewBuilder private var detail: some View {
@@ -98,13 +91,17 @@ struct MacRootView: View {
     }
 
     /// Kürzel wie in Quest. Sie wirken nur, wenn kein Textfeld den Fokus hat (Esc löst ihn).
-    /// Ansichten: H Start, P Plan, C Kalender, F Fokus, Q Quests, R Rückblick; N neue Aufgabe,
+    /// Ansichten: H Start, P Plan, C Kalender, F Fokus, Q Quests, R Rückblick; N neue Aufgabe (schwebende Schnelleingabe, ⌘N ebenso),
     /// V Sonstiges ein/aus. Unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen,
     /// W nächste Woche, ⌘⌫ löschen. Im Fokus: Leertaste startet/pausiert.
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         let hovered = app.hoveredTask.flatMap { $0.isDeleted ? nil : $0 }
         if press.modifiers == .command, press.key == .delete, let task = hovered {
             TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+            return .handled
+        }
+        if press.modifiers == .command, press.characters == "n" {
+            app.showQuickInput = true
             return .handled
         }
         if press.key == .escape, app.selecting {
@@ -119,7 +116,7 @@ struct MacRootView: View {
         case "f": app.section = .focus
         case "q": app.section = .quests
         case "r": app.section = .review
-        case "n": showNew = true
+        case "n": app.showQuickInput = true
         case "v": app.hideOther.toggle()
         case " " where app.section == .focus:
             timer.togglePause()

@@ -119,9 +119,6 @@ struct TodayView: View {
             HStack {
                 Text("AUFGABEN").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
                 Spacer()
-                #if os(macOS)
-                HabitButton(mode: .today, compact: true)
-                #endif
                 TaskFilterButtons()
             }
             .plainRow()

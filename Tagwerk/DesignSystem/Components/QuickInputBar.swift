@@ -83,7 +83,10 @@ struct QuickInputBar: View {
             .onSubmit(submit)
             .submitLabel(.done)
             #if os(macOS)
-            .onExitCommand { focused = false }   // Esc löst den Fokus, damit Einzeltasten wieder wirken
+            .onExitCommand {   // Esc löst den Fokus, damit Einzeltasten wieder wirken; die schwebende Leiste schließt
+                focused = false
+                if !inline { onClose() }
+            }
             #endif
     }
 
