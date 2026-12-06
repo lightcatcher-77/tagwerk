@@ -106,7 +106,7 @@ struct TaskCard: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.dot))
             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
-        if showsDate || task.quest != nil || !meta.isEmpty || isActive {
+        if showsDate || task.quest != nil || task.habit != nil || !meta.isEmpty || isActive {
             layout {
                 if showsDate {
                     Text(TWFormat.planDay(task.day))
@@ -114,6 +114,11 @@ struct TaskCard: View {
                         .lineLimit(1).fixedSize()
                 } else if let quest = task.quest {
                     QuestChip(name: quest.name, color: quest.color)
+                }
+                if task.habit != nil {
+                    Image(systemName: Icon.habit)
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        .accessibilityLabel("Habit")
                 }
                 if !meta.isEmpty {
                     Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
