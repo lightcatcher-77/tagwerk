@@ -131,10 +131,6 @@ struct ControlLayer: View {
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
-            // Geplant-Ablage im Kalender: offen über den Knöpfen, zu als Chip (iOS: links neben dem Plus).
-            if app.tray.isShown && app.tray.state == .open && !app.selecting {
-                PlannedTrayPanel(model: app.tray)
-            }
             if app.selecting || app.section == .focus {
                 // Mehrfachauswahl und Fokus-Ansicht (Mac) ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
@@ -143,11 +139,12 @@ struct ControlLayer: View {
             } else {
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille; Habits gegenüber links.
                 HStack {
-                    if app.tray.showsChip { PlannedTrayChip(model: app.tray) }
+                    // Platz für den Chip der Ablage; er selbst liegt als Overlay darüber und wächst beim Öffnen nach oben.
+                    if app.tray.isShown { Color.clear.frame(width: AblageTray.chipSize.width, height: AblageTray.chipSize.height) }
                     if let habitMode { HabitButton(mode: habitMode) }
                     Spacer(minLength: 0)
-                    // Bei offener Ablage blendet das Plus aus.
-                    if app.tray.state != .open || !app.tray.isShown {
+                    // Bei offener Ablage weicht das Plus (skaliert und blendet aus).
+                    let trayOpen = app.tray.isShown && app.tray.state == .open
                     Button { app.showQuickInput = true } label: {
                         Image(systemName: Icon.add)
                             .font(.twSection)
@@ -156,8 +153,13 @@ struct ControlLayer: View {
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.circle)
                     .tint(.twAccent)
+                    .scaleEffect(trayOpen ? 0.6 : 1)
+                    .opacity(trayOpen ? 0 : 1)
+                    .allowsHitTesting(!trayOpen)
                     .accessibilityLabel("Neu")
-                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if app.tray.isShown { AblageTray(model: app.tray) }
                 }
             }
             if let toast = toasts.current {
