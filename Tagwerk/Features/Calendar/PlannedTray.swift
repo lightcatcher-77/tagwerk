@@ -258,19 +258,21 @@ struct PlannedCard: View {
             HStack {
                 Text("\(PlannedTrayModel.minutes(task)) Min.").font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 Spacer()
-                Image(systemName: task.isDone ? "checkmark" : "line.3.horizontal")
-                    .font(.footnote).foregroundStyle(Color.twTextSecondary)
+                Image(systemName: task.isDone ? "checkmark" : (task.habit != nil ? Icon.habit : "line.3.horizontal"))
+                    .font(.footnote.weight(task.habit != nil ? .bold : .regular))
+                    .foregroundStyle(task.habit != nil ? quest : Color.twTextSecondary)
             }
         }
         .padding(.vertical, 9).padding(.leading, 16).padding(.trailing, 10)
         .frame(width: 148, height: 76, alignment: .leading)
+        .background(task.habit != nil ? quest.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .background(Color.twSurface1, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(alignment: .leading) {
             Rectangle().fill(quest).frame(width: 4)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(isSource ? quest : Color.twHairline, lineWidth: isSource ? 1.5 : 1))
+            .strokeBorder(isSource || task.habit != nil ? quest : Color.twHairline, lineWidth: isSource || task.habit != nil ? 1.5 : 1))
         .opacity(task.isDone ? 0.6 : (isSource ? 0.28 : 1))
         .accessibilityElement(children: .combine)
     }

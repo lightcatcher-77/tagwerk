@@ -37,11 +37,17 @@ struct TaskCard: View {
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)
         .background {
-            if !task.isDone { RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1) }
+            if !task.isDone {
+                RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)
+                // Habit: getönte Karte in der Quest-Farbe.
+                if task.habit != nil { RoundedRectangle.tw(TW.Radius.card).fill(checkColor.opacity(0.16)) }
+            }
         }
         .overlay {
             if isActive || selection == true {
                 RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twAccent, lineWidth: 2)
+            } else if task.habit != nil && !task.isDone {
+                RoundedRectangle.tw(TW.Radius.card).strokeBorder(checkColor.opacity(0.6), lineWidth: 1.5)
             } else if contrast == .increased && !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twHairline, lineWidth: 1)
             }
@@ -117,7 +123,7 @@ struct TaskCard: View {
                 }
                 if task.habit != nil {
                     Image(systemName: Icon.habit)
-                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        .font(.twMeta.weight(.bold)).foregroundStyle(checkColor)
                         .accessibilityLabel("Habit")
                 }
                 if !meta.isEmpty {
