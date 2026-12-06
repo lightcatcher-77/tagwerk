@@ -127,6 +127,8 @@ enum TW {
         static let questTintReduced: Double = 0.24
         /// Kalender: erfasste Zeit, blasse Timebox, Gerätetermin
         static let entryTint:      Double  = 0.18
+        /// Platz unter einem zu niedrigen Block für sein hängendes Etikett (muss in der Tippfläche liegen)
+        static let calloutHitSpace: CGFloat = 26
         static let timeboxGhost:   Double  = 0.16
         static let deviceFill:     Double  = 0.09
         static let tileTint:       Double  = 0.18

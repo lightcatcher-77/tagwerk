@@ -298,6 +298,8 @@ struct DayTimeline: View {
         .overlay(alignment: .bottomLeading) {
             if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) { eventDetailID = event.id } }
         }
+        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        .padding(.bottom, height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture { eventDetailID = event.id }
@@ -524,6 +526,8 @@ struct DayTimeline: View {
         .overlay(alignment: .bottomLeading) {
             if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) { mergedID = item.id } }
         }
+        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        .padding(.bottom, height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .frame(width: place.width)
         .opacity(isActiveLayer(item) ? 1 : 0.55)
@@ -927,6 +931,8 @@ struct DayTimeline: View {
         .overlay(alignment: .bottomLeading) {
             if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color, onTap: onCalloutTap) }
         }
+        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        .padding(.bottom, !editing && height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(planned ? "Timebox " : look == .planned ? "Geplant " : look == .missed ? "Verpasst, nicht erfasst " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
