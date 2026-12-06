@@ -71,8 +71,10 @@ struct CalendarBlock: Identifiable {
     var segments: [TimeEntry] = []
 
     var planned: Bool { timebox != nil }
+    /// Plan-Block einer Aufgabe (Umriss), im Gegensatz zur Quest-Timebox.
+    var isPlanTask: Bool { timebox?.task != nil }
     var isMerged: Bool { segments.count > 1 }
-    var task: TaskItem? { entry?.task ?? segments.first?.task }
+    var task: TaskItem? { entry?.task ?? segments.first?.task ?? timebox?.task }
     /// Erfasste Zeit ohne die Lücken dazwischen.
     var recorded: TimeInterval { segments.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) } }
 
@@ -170,13 +172,15 @@ struct DayTimeline: View {
         }
         return recorded + timeboxes.map {
             CalendarBlock(id: $0.persistentModelID, start: $0.start, end: $0.end,
-                          title: $0.quest?.name ?? "Quest", color: $0.quest?.color.color ?? Color.twAccent,
+                          title: $0.task?.title ?? $0.quest?.name ?? "Quest",
+                          color: $0.quest?.color.color ?? ($0.task != nil ? Color.twTextSecondary : Color.twAccent),
                           onColor: $0.quest?.color.onColor ?? .twOnAccent,
-                          done: false, quest: $0.quest, entry: nil, timebox: $0)
+                          done: $0.task?.isDone == true, quest: $0.quest, entry: nil, timebox: $0)
         }
     }
     /// Beide Ebenen lassen sich gleich bearbeiten; die gewählte liegt oben.
-    private func isActiveLayer(_ block: CalendarBlock) -> Bool { block.planned == (mode == .quests) }
+    /// Plan-Blöcke von Aufgaben gehören zu keiner Ebene und sind immer kräftig.
+    private func isActiveLayer(_ block: CalendarBlock) -> Bool { block.isPlanTask || block.planned == (mode == .quests) }
 
     /// Überlappen sich erfasste Zeit und Timebox, teilen sie sich die Spalte: Timebox links, Eintrag rechts.
     private func lane(for item: CalendarBlock) -> (x: CGFloat, width: CGFloat?) {
@@ -207,6 +211,7 @@ struct DayTimeline: View {
                 // Breite am Raster messen: Es nimmt nur den angebotenen Platz. Am Außenrahmen messen konnte sich die Breite
                 // an breiteren Blöcken aufschaukeln (Endlosschleife, App friert ein).
                 grid.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                pastHatch(now: timeline.date)
                 ForEach(timedEvents) { deviceBlock($0) }
                 ForEach(blocks.filter { !isActiveLayer($0) }) { entryBlock($0) }
                 ForEach(blocks.filter(isActiveLayer)) { entryBlock($0) }
@@ -305,20 +310,25 @@ struct DayTimeline: View {
         .accessibilityLabel("Kalendertermin \(event.title), \(TWFormat.clock(event.start)) bis \(TWFormat.clock(event.end)), \(event.calendarTitle)")
     }
 
-    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen: legt einen nachgetragenen Zeiteintrag an.
-    /// Beginn = Ablegeposition (15-Minuten-Raster), Dauer = Schätzung der Aufgabe, sonst 30 Minuten,
-    /// nie über „jetzt“ hinaus. Nur im Aufgaben-Modus.
+    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen. Beginn = Ablegeposition (15-Minuten-Raster),
+    /// Dauer = Schätzung der Aufgabe, sonst 30 Minuten. Vor „jetzt“: nachgetragener Zeiteintrag (nie über „jetzt“
+    /// hinaus); ab „jetzt“: Plan-Block (Umriss). Nur im Aufgaben-Modus.
     private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
         guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
               let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
         else { return false }
         let seconds = Double(dropY / hourHeight) * 3600
         let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
-        guard start < .now else {
-            toasts.show("Zeit lässt sich nur bis jetzt eintragen")
-            return false
-        }
         let length = task.estimatedMinutes > 0 ? TimeInterval(task.estimatedMinutes * 60) : Self.newEntryLength
+        guard start < .now else {
+            // Zukunft: Plan-Block statt erfasster Zeit.
+            let plan = Timebox(start: start, end: min(start + length, dayEnd), quest: task.quest)
+            context.insert(plan)
+            plan.task = task
+            task.day = dayStart
+            toasts.show("Geplant: \(TWFormat.clock(plan.start))–\(TWFormat.clock(plan.end))") { context.delete(plan) }
+            return true
+        }
         let entry = TimeEntry(start: start, end: min(start + length, .now), isPomodoro: false)
         entry.task = task
         context.insert(entry)
@@ -331,7 +341,9 @@ struct DayTimeline: View {
         let minutes = PlannedTrayModel.minutes(task)
         let end = start.addingTimeInterval(TimeInterval(minutes * 60))
         let valid = tray.hoverIsValid
-        let tint = valid ? Color.twAccent : Color.twWarning
+        // Vor „jetzt“ wird erfasst (gefüllt), ab „jetzt“ geplant (Umriss) – die Vorschau zeigt schon das Ergebnis.
+        let willPlan = start >= now
+        let tint = valid ? (task.quest?.color.color ?? Color.twAccent) : Color.twWarning
         let shared = deviceEvents.contains { !$0.isAllDay && $0.start < end && $0.end > start }
         let w: CGFloat? = width > 0 ? (shared ? width * Self.ownShare : width) : nil
         return ZStack(alignment: .topLeading) {
@@ -339,13 +351,14 @@ struct DayTimeline: View {
                 .overlay(alignment: .leading) { Circle().fill(tint).frame(width: 10, height: 10).offset(x: -3) }
                 .offset(y: y(start) - 1)
             RoundedRectangle.tw(TW.Radius.block)
-                .fill(tint.opacity(valid ? 0.20 : 0.18))
+                .fill(willPlan && valid ? Color.twSurface1.opacity(0.85) : tint.opacity(valid ? 0.20 : 0.18))
                 .overlay(RoundedRectangle.tw(TW.Radius.block)
                     .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
                 .overlay(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(task.title).font(.twTask).lineLimit(1)
-                        Text(valid ? "\(minutes) Min." : "Nur bis jetzt (\(TWFormat.clock(now)))")
+                        Text(valid ? "\(willPlan ? "wird geplant" : "wird erfasst") · \(TWFormat.clock(start))–\(TWFormat.clock(end))"
+                                   : "Hier nicht möglich")
                             .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     }
                     .padding(.vertical, 5).padding(.horizontal, 12)
@@ -521,11 +534,16 @@ struct DayTimeline: View {
         let end = isEditing ? draft?.end ?? item.end : item.end
         let color = item.color
         let targetDay = isEditing && dayShift != 0 ? Self.shifted(day, by: dayShift) : nil
-        let kindName = item.planned ? "Timebox" : "Eintrag"
+        let kindName = item.planned ? (item.isPlanTask ? "Plan" : "Timebox") : "Eintrag"
         let place = lane(for: item)
+        let missed = item.timebox?.isMissed(now: .now) == true
+        let look: PlanLook = item.isPlanTask ? (missed ? .missed : .planned) : .none
+        let meta: String? = item.isPlanTask
+            ? (missed ? "geplant · nicht erfasst" : "\(TWFormat.clock(start))–\(TWFormat.clock(end)) · geplant")
+            : item.task != nil ? "\(TWFormat.clock(start))–\(TWFormat.clock(end)) · erfasst" : nil
         return block(title: item.title, color: color, onColor: item.onColor, start: start, end: end,
-                     done: item.task != nil, editing: isEditing, targetDay: targetDay, planned: item.planned,
-                     primary: isActiveLayer(item))
+                     done: item.task != nil, editing: isEditing, targetDay: targetDay,
+                     planned: item.planned && !item.isPlanTask, primary: isActiveLayer(item), look: look, meta: meta)
             .frame(width: place.width)
             // Die Ebene des gewählten Modus ist kräftig; erfasste Zeit auf der Quests-Ebene ist bewusst blass.
             .opacity(!item.planned && !isActiveLayer(item) ? 0.55 : 1)
@@ -566,20 +584,19 @@ struct DayTimeline: View {
                         .highPriorityGesture(dragGesture(item, movesStart: false))
                 }
             }
-            .overlay(alignment: checkboxAlignment) {
-                // Klickbare Checkbox: zeigt, dass es eine Aufgabe ist, und hakt sie ab.
+            .overlay(alignment: .topTrailing) {
+                // Der Kreis gehört der Aufgabe, nicht dem Zeitraum: auf jedem Aufgaben-Block gleich, oben rechts.
+                // Er hakt nur die Aufgabe ab und erzeugt oder löscht keine Zeit.
                 if let task = item.task, y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight {
                     Button { TaskActions.toggleDone(task, timer: timer, toasts: toasts) } label: {
                         Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: checkboxSize, weight: .semibold))
-                            .foregroundStyle(color)
-                            .frame(width: 28, height: 28)
+                            .foregroundStyle(look == .missed ? color.opacity(0.5) : color)
+                            .frame(width: 34, height: 34)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    #if os(iOS)
-                    .padding(.leading, 8)
-                    #endif
+                    .padding(.trailing, 2)
                     .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
                 }
             }
@@ -587,18 +604,29 @@ struct DayTimeline: View {
             .overlay(alignment: .bottomTrailing) {
                 // Langes Drücken zeigt hier die Griffe, deshalb „Löschen“ als Knopf statt Kontextmenü.
                 if isEditing && y(end) - y(start) >= TW.Size.timeBlockTitleMinHeight * 2 {
-                    Button(role: .destructive) { delete(item) } label: {
-                        Image(systemName: Icon.delete).font(.twCaption)
-                            .frame(width: 26, height: 26)
+                    if missed {
+                        Menu {
+                            missedActions(item)
+                        } label: {
+                            Image(systemName: "ellipsis.circle").font(.twCaption)
+                                .frame(width: 26, height: 26)
+                        }
+                        .accessibilityLabel("Verpasster Plan: Aktionen")
+                    } else {
+                        Button(role: .destructive) { delete(item) } label: {
+                            Image(systemName: Icon.delete).font(.twCaption)
+                                .frame(width: 26, height: 26)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("\(kindName) löschen")
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("\(kindName) löschen")
                 }
             }
             #endif
             #if os(macOS)
             .contextMenu {
                 Button("Bearbeiten …", systemImage: Icon.edit) { detailBlock = item }
+                if missed { missedActions(item) }
                 Button("\(kindName) löschen", systemImage: Icon.delete, role: .destructive) { delete(item) }
             }
             #endif
@@ -608,14 +636,8 @@ struct DayTimeline: View {
             .zIndex(isEditing ? 2 : (isActiveLayer(item) ? 1 : 0))
     }
 
-    /// iPhone: Checkbox links vom Titel und größer, Mac: kompakt rechts oben.
-    #if os(iOS)
-    private let checkboxAlignment = Alignment.topLeading
-    private let checkboxSize: CGFloat = 19
-    #else
-    private let checkboxAlignment = Alignment.topTrailing
-    private let checkboxSize: CGFloat = 15
-    #endif
+    /// Kreis der Aufgabe oben rechts, 18 pt.
+    private let checkboxSize: CGFloat = 18
 
     /// Mac: kleine Übersicht beim Daraufzeigen, bleibt offen, solange der Zeiger auf Block oder Übersicht ist.
     private func hover(_ id: PersistentIdentifier, inside: Bool) {
@@ -662,7 +684,7 @@ struct DayTimeline: View {
             }
             Text("\(TWFormat.clock(item.start)) – \(TWFormat.clock(item.end)) · \(TWFormat.duration(TWFormat.span(from: item.start, to: item.end)))")
                 .font(.twMeta).monospacedDigit()
-            Text(item.planned ? "Timebox (geplant)" : item.done ? "Erfasst · Aufgabe erledigt" : "Erfasst")
+            Text(item.isPlanTask ? "Geplant" : item.planned ? "Timebox (geplant)" : item.done ? "Erfasst · Aufgabe erledigt" : "Erfasst")
                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)
             HStack {
                 Button("Bearbeiten …", systemImage: Icon.edit) { popoverID = nil; detailBlock = item }
@@ -776,24 +798,21 @@ struct DayTimeline: View {
 
     private func block(title: String, color: Color, onColor: Color = .twOnAccent, start: Date, end: Date, done: Bool,
                        editing: Bool = false, targetDay: Date? = nil, planned: Bool = false,
-                       primary: Bool = true) -> some View {
+                       primary: Bool = true, look: PlanLook = .none, meta: String? = nil) -> some View {
         let height = max(TW.Size.timeBlockMinHeight, y(end) - y(start))
         let roomy = height >= TW.Size.timeBlockTitleMinHeight * 2
         // Timebox auf der Quests-Ebene: volle Farbe; sonst Tint mit normaler Schrift.
         let strong = planned && primary
-        let titleColor = strong ? onColor : Color.twTextPrimary
+        let titleColor = strong ? onColor : look == .missed ? Color.twTextSecondary : Color.twTextPrimary
         let symbolColor = strong ? onColor : color
         return HStack(alignment: .top, spacing: TW.Space.xxs) {
             Color.clear.frame(width: TW.Size.blockStripe)
-            #if os(iOS)
-            // iPhone: Platz für die Checkbox links neben dem Titel.
-            if done && height >= TW.Size.timeBlockTitleMinHeight { Color.clear.frame(width: 30, height: 1) }
-            #endif
             if height >= TW.Size.timeBlockTitleMinHeight {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 3) {
                         if planned { Image(systemName: "flag.fill").font(.system(size: 9)).foregroundStyle(symbolColor) }
-                        Text(title).lineLimit(roomy && !editing ? 2 : 1)
+                        Text(title).lineLimit(roomy && !editing && meta == nil ? 2 : 1)
+                            .strikethrough(look == .missed)
                     }
                     #if os(iOS)
                     .font(.twMeta)
@@ -806,26 +825,24 @@ struct DayTimeline: View {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
                             .foregroundStyle(symbolColor)
-                    } else if !editing && height >= TW.Size.timeBlockTitleMinHeight * 3 {
-                        // Genug Höhe (hineingezoomt): Uhrzeit als dritte Stufe, wie in Apples Kalender.
-                        Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
+                    } else if !editing && (meta != nil ? roomy : height >= TW.Size.timeBlockTitleMinHeight * 3) {
+                        // Aufgaben-Blöcke: Zeitraum und Art („erfasst“, „geplant“). Sonst bei viel Höhe nur die Uhrzeit.
+                        Text(meta ?? "\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
                             .font(.twCaption).monospacedDigit()
                             .foregroundStyle(strong ? onColor.opacity(0.8) : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
                 Spacer(minLength: 0)
-                // Platz für die Checkbox einer Aufgabe, die darüber liegt.
-                #if os(macOS)
-                if done { Color.clear.frame(width: 22, height: 1) }
-                #endif
+                // Platz für den Kreis der Aufgabe, der darüber liegt.
+                if done { Color.clear.frame(width: 30, height: 1) }
             } else {
                 Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height, alignment: .top)
-        .background { BlockSurface(color: color, planned: planned, isPrimary: primary) }
+        .background { BlockSurface(color: color, planned: planned, isPrimary: primary, look: look) }
         .overlay {
             if editing {
                 RoundedRectangle.tw(TW.Radius.block).stroke(Color.twTextPrimary, lineWidth: 2)
@@ -837,7 +854,21 @@ struct DayTimeline: View {
         }
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(planned ? "Timebox " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
+        .accessibilityLabel("\(planned ? "Timebox " : look == .planned ? "Geplant " : look == .missed ? "Verpasst, nicht erfasst " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
+    }
+
+    /// Vergangenheit: bis zur Jetzt-Linie bzw. über den ganzen Tag liegt eine feine Schraffur hinter den Blöcken.
+    @ViewBuilder
+    private func pastHatch(now: Date) -> some View {
+        let height = dayEnd <= now ? hourHeight * 24 : (isToday ? y(now) : 0)
+        if height > 0 {
+            PastHatch()
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private func nowLine(at date: Date) -> some View {
@@ -863,6 +894,47 @@ struct DayTimeline: View {
         .accessibilityHidden(true)
     }
 
+    /// Aktionen für einen verpassten Plan-Block: Zeit übernehmen, auf morgen, löschen.
+    @ViewBuilder
+    private func missedActions(_ item: CalendarBlock) -> some View {
+        Button("Zeit übernehmen", systemImage: "clock.badge.checkmark") { takeOver(item) }
+        Button("Auf morgen", systemImage: "arrow.right.circle") { moveToTomorrow(item) }
+        Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(item) }
+    }
+
+    /// Macht aus dem Plan-Block erfasste Zeit (höchstens bis jetzt); die Aufgabe bleibt offen.
+    private func takeOver(_ item: CalendarBlock) {
+        guard let plan = item.timebox, let task = plan.task else { return }
+        editing = nil
+        let (start, end, quest) = (plan.start, plan.end, plan.quest)
+        let entry = TimeEntry(start: start, end: min(end, .now), isPomodoro: false)
+        context.insert(entry)
+        entry.task = task
+        context.delete(plan)
+        toasts.show("Zeit für „\(task.title)“ übernommen") {
+            context.delete(entry)
+            let plan = Timebox(start: start, end: end, quest: quest)
+            context.insert(plan)
+            plan.task = task
+        }
+    }
+
+    /// Verschiebt den Plan-Block auf morgen, gleiche Uhrzeit.
+    private func moveToTomorrow(_ item: CalendarBlock) {
+        guard let plan = item.timebox else { return }
+        editing = nil
+        let (oldStart, oldEnd) = (plan.start, plan.end)
+        let oldDay = plan.task?.day
+        plan.start = Self.shifted(oldStart, by: 1)
+        plan.end = Self.shifted(oldEnd, by: 1)
+        if let task = plan.task { task.day = Calendar.current.startOfDay(for: plan.start) }
+        toasts.show("Auf morgen verschoben") {
+            plan.start = oldStart
+            plan.end = oldEnd
+            plan.task?.day = oldDay
+        }
+    }
+
     private func delete(_ item: CalendarBlock) {
         if editing == item.id { editing = nil }
         if let entry = item.entry {
@@ -881,21 +953,73 @@ struct BlockSurface: View {
     let color: Color
     let planned: Bool
     let isPrimary: Bool
+    var look: PlanLook = .none
 
     var body: some View {
         let strong = planned && isPrimary
         ZStack(alignment: .leading) {
             Group {
-                if strong { color }
-                else if planned { color.opacity(TW.Size.timeboxGhost) }
-                else { color.opacity(TW.Size.entryTint) }
+                switch look {
+                case .planned: Color.twSurface1
+                case .missed: Color.clear
+                case .none:
+                    if strong { color }
+                    else if planned { color.opacity(TW.Size.timeboxGhost) }
+                    else { color.opacity(TW.Size.entryTint) }
+                }
             }
-            Rectangle()
-                .fill(strong ? Color.white.opacity(0.45) : color)
-                .opacity(planned && !isPrimary ? 0.55 : 1)
-                .frame(width: TW.Size.blockStripe)
+            switch look {
+            case .planned: DashedStripe(color: color).frame(width: TW.Size.blockStripe)
+            case .missed: DashedStripe(color: Color.twTextSecondary.opacity(0.6)).frame(width: TW.Size.blockStripe)
+            case .none:
+                Rectangle()
+                    .fill(strong ? Color.white.opacity(0.45) : color)
+                    .opacity(planned && !isPrimary ? 0.55 : 1)
+                    .frame(width: TW.Size.blockStripe)
+            }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
+        .overlay {
+            switch look {
+            case .planned: RoundedRectangle.tw(TW.Radius.block).strokeBorder(color.opacity(0.85), lineWidth: 1.5)
+            case .missed: RoundedRectangle.tw(TW.Radius.block).strokeBorder(Color.twHairline, lineWidth: 1.5)
+            case .none: EmptyView()
+            }
+        }
+    }
+}
+
+/// Aussehen eines Aufgaben-Blocks im Plan: geplant (Umriss, gestrichelter Balken) oder verpasst (grau, durchgestrichen).
+enum PlanLook { case none, planned, missed }
+
+/// Gestrichelter Balken (5 an, 4 aus) am linken Rand eines Plan-Blocks.
+struct DashedStripe: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            var y: CGFloat = 0
+            while y < size.height {
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: min(5, size.height - y))), with: .color(color))
+                y += 9
+            }
+        }
+    }
+}
+
+/// Feine Schraffur (135°) für vergangene Zeit.
+struct PastHatch: View {
+    var body: some View {
+        Canvas { ctx, size in
+            var lines = Path()
+            var x = -size.height
+            while x < size.width {
+                lines.move(to: CGPoint(x: x, y: size.height))
+                lines.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += 8
+            }
+            ctx.stroke(lines, with: .color(Color.twTextPrimary.opacity(0.035)), lineWidth: 3)
+        }
     }
 }
 

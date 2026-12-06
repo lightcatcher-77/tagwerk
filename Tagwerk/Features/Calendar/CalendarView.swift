@@ -380,9 +380,10 @@ struct CalendarView: View {
         let tracked = total(entries(on: selectedDay))
         let allDay = deviceCalendars.events(on: selectedDay).filter(\.isAllDay)
         let compact = app.tray.isShown && app.tray.state != .closed
+        let questBoxes = timeboxes(on: selectedDay).filter { $0.task == nil }
         let meta = mode == .tasks
             ? "\(TWFormat.hmm(tracked)) erfasst · \(tasks.count) \(tasks.count == 1 ? "Aufgabe" : "Aufgaben") geplant"
-            : "\(TWFormat.hmm(tracked)) erfasst · \(timeboxes(on: selectedDay).count) \(timeboxes(on: selectedDay).count == 1 ? "Timebox" : "Timeboxen")"
+            : "\(TWFormat.hmm(tracked)) erfasst · \(questBoxes.count) \(questBoxes.count == 1 ? "Timebox" : "Timeboxen")"
         return VStack(alignment: .leading, spacing: 3) {
             if compact {
                 HStack {

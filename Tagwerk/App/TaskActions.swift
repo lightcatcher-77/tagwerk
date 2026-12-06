@@ -16,9 +16,20 @@ enum TaskActions {
             task.isDone = true
             task.doneAt = .now
         }
-        toasts.show("„\(task.title)“ erledigt") {
+        // Zukünftige Plan-Blöcke einer erledigten Aufgabe entfallen.
+        let future = (task.timeboxes ?? []).filter { $0.end > .now }
+        let removed = future.map { (start: $0.start, end: $0.end, quest: $0.quest) }
+        let context = task.modelContext
+        future.forEach { context?.delete($0) }
+        let note = removed.isEmpty ? "" : " · \(removed.count) geplanter Block entfernt"
+        toasts.show("„\(task.title)“ erledigt\(note)") {
             task.isDone = false
             task.doneAt = nil
+            for r in removed {
+                let plan = Timebox(start: r.start, end: r.end, quest: r.quest)
+                context?.insert(plan)
+                plan.task = task
+            }
         }
     }
 
