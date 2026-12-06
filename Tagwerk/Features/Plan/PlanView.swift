@@ -16,8 +16,6 @@ struct PlanView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
-    /// iPhone: Tag, über dem gerade eine Aufgabe aus der Ablage schwebt.
-    @State private var targetedDay: Date?
     /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
     @State private var jumpToToday = 0
     @AppStorage(SettingKey.planSidebar) private var showSidebar = true
@@ -81,16 +79,43 @@ struct PlanView: View {
         }
     }
 
-    /// Ablegen aus der Ablage auf einen Tag (Kopf oder Aufgabe darin): hängt hinten an, mit Rückgängig.
-    private func dropFromTray(_ items: [String], on day: Date) -> Bool {
-        let moved = day < Day.today ? [] : items.compactMap { raw -> TaskItem? in
-            guard let uid = UUID(uuidString: raw) else { return nil }
-            let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
-            return try? context.fetch(descriptor).first
+    /// Ablegen aus der Ablage zwischen zwei Zeilen der Liste (`onInsert`, verträgt sich mit `onMove`):
+    /// Die Aufgabe gehört zum Tageskopf darüber und steht an der Ablegeposition. Mit Rückgängig.
+    private func insertFromTray(at offset: Int, providers: [NSItemProvider]) {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                let raw = object as? String
+                Task { @MainActor in
+                    let ok = raw.map { dropFromTray($0, at: offset) } ?? false
+                    app.tray.finishDrag(reopen: !ok)
+                }
+            }
         }
-        if !moved.isEmpty { TaskActions.moveAll(moved, to: day, toasts: toasts) }
-        app.tray.finishDrag(reopen: moved.isEmpty)
-        return !moved.isEmpty
+    }
+
+    private func dropFromTray(_ raw: String, at offset: Int) -> Bool {
+        let current = rows
+        guard let headerIndex = current[..<min(offset, current.count)].lastIndex(where: {
+            if case .header = $0 { true } else { false }
+        }), case .header(let day) = current[headerIndex] else { return false }   // über dem ersten Tag
+        if let day, day < Day.today { return false }
+        var dayTasks: [TaskItem] = []
+        var index = 0
+        for (position, row) in current.enumerated().dropFirst(headerIndex + 1) {
+            guard case .task(let task, _) = row else { break }
+            if position < offset { index += 1 }
+            dayTasks.append(task)
+        }
+        guard let uid = UUID(uuidString: raw) else { return false }
+        let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
+        guard let task = try? context.fetch(descriptor).first else { return false }
+        let previous = (task.day, task.sortIndex)
+        TaskActions.place([task], on: day, in: dayTasks, at: index)
+        toasts.show("„\(task.title)“ \(day == nil ? "nach Irgendwann" : "auf \(title(day))")") {
+            task.day = previous.0
+            task.sortIndex = previous.1
+        }
+        return true
     }
 
     // MARK: iPhone
@@ -134,16 +159,15 @@ struct PlanView: View {
                     // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
                     // nichts ablegen, leere Tage wären dann kein Ziel. Einen Kopf zu ziehen bewirkt nichts (siehe move).
                     header(day)
-                        .modifier(TrayDrop(day: day, targetedDay: $targetedDay, enabled: !usesBoard, drop: dropFromTray))
                 case .task(let task, let day):
                     let isPast = day.map { $0 < Day.today } ?? false
                     TaskRow(task: task)
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
-                        .modifier(TrayDrop(day: day, targetedDay: $targetedDay, enabled: !usesBoard, drop: dropFromTray))
                 }
             }
             .onMove(perform: move)
+            .onInsert(of: [.plainText], perform: insertFromTray)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -271,26 +295,6 @@ struct PlanView: View {
             .onChange(of: jumpToToday) {
                 withAnimation { proxy.scrollTo(Day.today, anchor: .center) }
             }
-        }
-    }
-}
-
-/// iPhone: macht einen Tageskopf bzw. eine Aufgabe zum Ziel für Karten aus der „Irgendwann“-Ablage; der Tag leuchtet beim Darüberziehen.
-private struct TrayDrop: ViewModifier {
-    let day: Date?
-    @Binding var targetedDay: Date?
-    let enabled: Bool
-    let drop: ([String], Date) -> Bool
-
-    func body(content: Content) -> some View {
-        if let day, enabled {
-            content
-                .dropDestination(for: String.self) { items, _ in drop(items, day) } isTargeted: { targeted in
-                    if targeted { targetedDay = day } else if targetedDay == day { targetedDay = nil }
-                }
-                .listRowBackground(targetedDay == day ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear)
-        } else {
-            content
         }
     }
 }
