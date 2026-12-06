@@ -74,15 +74,44 @@ struct PlanView: View {
         if usesBoard {
             app.tray.release("Irgendwann")
         } else {
-            app.tray.configure(title: "Irgendwann", hint: "Auf einen Tag ziehen", tracksHover: false, tasks: backlog)
+            app.tray.configure(title: "Irgendwann", tracksHover: false, tasks: backlog)
         }
     }
 
     /// Ablegen aus der Ablage auf einen Tag: wie „Auf morgen“, mit Rückgängig-Toast.
     private func dropFromTray(_ raw: String, on day: Date) -> Bool {
+        if raw == AblageTray.habitPayload { return dropHabit(on: day) }
+        if raw == AblageTray.questPayload { return dropQuest(on: day) }
         guard let uid = UUID(uuidString: raw) else { return false }
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
         guard let task = try? context.fetch(descriptor).first else { return false }
+        TaskActions.move(task, to: day, toasts: toasts)
+        return true
+    }
+
+    /// Habit aus der Ablage: Tagesaufgabe anlegen, am selben Tag nur einmal.
+    private func dropHabit(on day: Date) -> Bool {
+        guard let habit = app.tray.draggedHabit else { return false }
+        let exists = (habit.instances ?? []).contains { $0.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true }
+        guard !exists else {
+            toasts.show("„\(habit.name)“ ist an diesem Tag schon dran")
+            return false
+        }
+        let task = TaskItem(title: habit.name, day: day, quest: habit.quest)
+        context.insert(task)
+        task.habit = habit
+        toasts.show("Habit „\(habit.name)“ hinzugefügt") { context.delete(task) }
+        return true
+    }
+
+    /// Quest aus der Ablage: Die nächste offene Aufgabe der Quest ohne Tag kommt auf den Tag.
+    private func dropQuest(on day: Date) -> Bool {
+        guard let quest = app.tray.draggedQuest else { return false }
+        let open = (quest.tasks ?? []).filter { !$0.isDone && $0.day == nil }.sorted { $0.sortIndex < $1.sortIndex }
+        guard let task = open.first else {
+            toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+            return false
+        }
         TaskActions.move(task, to: day, toasts: toasts)
         return true
     }

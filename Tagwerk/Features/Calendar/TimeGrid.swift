@@ -229,7 +229,7 @@ struct DayTimeline: View {
                         .allowsHitTesting(false)
                 }
                 if isToday { nowLine(at: timeline.date) }
-                if let tray, let start = tray.hoverStart, let task = tray.draggedTask { dropPreview(tray, start: start, task: task, now: timeline.date) }
+                if let tray, let start = tray.hoverStart, let preview = tray.dragPreview { dropPreview(tray, start: start, preview: preview, now: timeline.date) }
                 if let draft, editing != nil {
                     #if os(macOS)
                     // Wie in Quest: eine Marke unter dem Block mit Zeitraum und Dauer.
@@ -314,36 +314,76 @@ struct DayTimeline: View {
     /// Dauer = Schätzung der Aufgabe, sonst 30 Minuten. Vor „jetzt“: nachgetragener Zeiteintrag (nie über „jetzt“
     /// hinaus); ab „jetzt“: Plan-Block (Umriss). Nur im Aufgaben-Modus.
     private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
-        guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
-              let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
-        else { return false }
+        guard mode == .tasks, let raw = items.first else { return false }
         let seconds = Double(dropY / hourHeight) * 3600
         let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
-        let length = task.estimatedMinutes > 0 ? TimeInterval(task.estimatedMinutes * 60) : Self.newEntryLength
+        if raw == AblageTray.questPayload { return dropQuest(start: start) }
+
+        var created: TaskItem?
+        let task: TaskItem
+        var length = Self.newEntryLength
+        if raw == AblageTray.habitPayload {
+            // Habit: Tagesaufgabe anlegen (am selben Tag nur einmal), danach wie eine Aufgabe behandeln.
+            guard let habit = tray?.draggedHabit else { return false }
+            let exists = (habit.instances ?? []).contains { $0.day.map { Calendar.current.isDate($0, inSameDayAs: dayStart) } == true }
+            guard !exists else {
+                toasts.show("„\(habit.name)“ ist an diesem Tag schon dran")
+                return false
+            }
+            let instance = TaskItem(title: habit.name, day: dayStart, quest: habit.quest)
+            context.insert(instance)
+            instance.habit = habit
+            created = instance
+            task = instance
+            length = TimeInterval(PlannedTrayModel.habitMinutes * 60)
+        } else {
+            guard let uid = UUID(uuidString: raw),
+                  let found = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
+            else { return false }
+            task = found
+            if task.estimatedMinutes > 0 { length = TimeInterval(task.estimatedMinutes * 60) }
+        }
         guard start < .now else {
             // Zukunft: Plan-Block statt erfasster Zeit.
             let plan = Timebox(start: start, end: min(start + length, dayEnd), quest: task.quest)
             context.insert(plan)
             plan.task = task
             task.day = dayStart
-            toasts.show("Geplant: \(TWFormat.clock(plan.start))–\(TWFormat.clock(plan.end))") { context.delete(plan) }
+            toasts.show("Geplant: \(TWFormat.clock(plan.start))–\(TWFormat.clock(plan.end))") {
+                context.delete(plan)
+                if let created { context.delete(created) }
+            }
             return true
         }
         let entry = TimeEntry(start: start, end: min(start + length, .now), isPomodoro: false)
         entry.task = task
         context.insert(entry)
-        toasts.show("Zeit für „\(task.title)“ eingetragen") { context.delete(entry) }
+        toasts.show("Zeit für „\(task.title)“ eingetragen") {
+            context.delete(entry)
+            if let created { context.delete(created) }
+        }
+        return true
+    }
+
+    /// Quest aus der Ablage: eine Stunde Timebox ab der Ablegeposition, auch in der Vergangenheit erlaubt.
+    private func dropQuest(start: Date) -> Bool {
+        guard let quest = tray?.draggedQuest else { return false }
+        let box = Timebox(start: start, end: min(start.addingTimeInterval(TimeInterval(PlannedTrayModel.questMinutes * 60)), dayEnd), quest: quest)
+        context.insert(box)
+        toasts.show("Timebox \(TWFormat.clock(box.start)) erstellt") { context.delete(box) }
         return true
     }
 
     /// Vorschau beim Ziehen aus der Geplant-Ablage: gestrichelter Block (gelb schraffiert hinter „jetzt“), Einrast-Linie, Zeitmarken.
-    private func dropPreview(_ tray: PlannedTrayModel, start: Date, task: TaskItem, now: Date) -> some View {
-        let minutes = PlannedTrayModel.minutes(task)
+    private func dropPreview(_ tray: PlannedTrayModel, start: Date,
+                             preview: (title: String, minutes: Int, color: Color), now: Date) -> some View {
+        let minutes = preview.minutes
         let end = start.addingTimeInterval(TimeInterval(minutes * 60))
         let valid = tray.hoverIsValid
         // Vor „jetzt“ wird erfasst (gefüllt), ab „jetzt“ geplant (Umriss) – die Vorschau zeigt schon das Ergebnis.
         let willPlan = start >= now
-        let tint = valid ? (task.quest?.color.color ?? Color.twAccent) : Color.twWarning
+        let kindText = tray.draggedQuest != nil ? "Timebox" : (willPlan ? "wird geplant" : "wird erfasst")
+        let tint = valid ? preview.color : Color.twWarning
         let shared = deviceEvents.contains { !$0.isAllDay && $0.start < end && $0.end > start }
         let w: CGFloat? = width > 0 ? (shared ? width * Self.ownShare : width) : nil
         return ZStack(alignment: .topLeading) {
@@ -356,8 +396,8 @@ struct DayTimeline: View {
                     .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
                 .overlay(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(task.title).font(.twTask).lineLimit(1)
-                        Text(valid ? "\(willPlan ? "wird geplant" : "wird erfasst") · \(TWFormat.clock(start))–\(TWFormat.clock(end))"
+                        Text(preview.title).font(.twTask).lineLimit(1)
+                        Text(valid ? "\(kindText) · \(TWFormat.clock(start))–\(TWFormat.clock(end))"
                                    : "Hier nicht möglich")
                             .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     }

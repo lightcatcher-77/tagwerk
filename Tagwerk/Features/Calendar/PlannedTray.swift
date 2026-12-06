@@ -1,20 +1,28 @@
 import SwiftUI
+import SwiftData
 
-/// Geplant-Ablage im Kalender (Aufgaben-Ebene): geplante Aufgaben des gewählten Tages als Karten zum Ziehen auf die Uhrzeit.
-/// Chip links über der Tab-Leiste bzw. unten im Zeitbereich (Zustand zu), offene Ablage darüber, beim Ziehen schrumpft sie zum blassen Chip.
-/// Die Ansichten stehen in `ControlLayer` (schiebt die Zeitachse über die untere Safe-Area-Leiste nach oben, kein Überlappen).
+/// Ablage mit den Reitern Aufgaben · Habits · Quests (Kalender und iPhone-Plan). Zu ist sie ein Glas-Chip „⌃ Ablage · n“,
+/// offen dieselbe Glasfläche, größer: Die Ecke links unten bleibt, Reiter und Karten kommen aus dem Chip.
+/// Die Ansicht steht als Overlay in `ControlLayer` und überdeckt dann die Zeitachse, statt sie zu verschieben.
 enum PlannedTray { case closed, open, dragging }
+
+enum AblageTab: String, CaseIterable {
+    case tasks = "Aufgaben", habits = "Habits", quests = "Quests"
+}
 
 @MainActor @Observable final class PlannedTrayModel {
     var state: PlannedTray = .closed
     /// Wer die Ablage gerade nutzt: Kalender („Geplant“, Ziel Uhrzeit) oder Plan auf dem iPhone („Irgendwann“, Ziel Tag).
     var title = "Geplant"
-    var hint = "Auf die Uhrzeit ziehen"
     /// Nur der Kalender meldet die Position beim Ziehen; im Plan gibt es keinen Abbruch-Weg 1, ein Tipp auf den Chip öffnet wieder.
     var tracksHover = true
-    /// Geplante Aufgaben des gewählten Tages; leer = keine Ablage. Setzt `CalendarView`.
+    /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Plan: Irgendwann). Setzt die jeweilige Ansicht.
     var tasks: [TaskItem] = []
+    /// Ablage vorhanden (Kalender-Aufgabenebene, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
+    private(set) var enabled = false
     var draggedTaskID: UUID?
+    var draggedHabit: Habit?
+    var draggedQuest: Quest?
     /// Vorschau auf der Zeitachse (15-Minuten-Raster) und ob dort abgelegt werden darf (Zukunft = Plan-Block, sonst erfasste Zeit).
     var hoverStart: Date?
     var hoverIsValid = true
@@ -30,29 +38,44 @@ enum PlannedTray { case closed, open, dragging }
     /// Abstand oben im Scrollbereich der Zeitachse (Padding in `CalendarView.timeline`).
     static let topInset = TW.Space.xs
 
-    func configure(title: String, hint: String, tracksHover: Bool, tasks: [TaskItem]) {
+    func configure(title: String, tracksHover: Bool, tasks: [TaskItem]) {
         self.title = title
-        self.hint = hint
         self.tracksHover = tracksHover
         self.tasks = tasks
-        if tasks.isEmpty { state = .closed }
+        enabled = true
     }
 
     /// Räumt die Ablage, aber nur wenn sie noch dem gehört, der sie freigibt (Tabwechsel: neue Ansicht erscheint vor der alten).
     func release(_ owner: String) {
         guard title == owner else { return }
         tasks = []
+        enabled = false
         state = .closed
     }
 
-    var isShown: Bool { !tasks.isEmpty }
-    var showsChip: Bool { isShown && state != .open }
+    var isShown: Bool { enabled }
     var draggedTask: TaskItem? { tasks.first { $0.uid == draggedTaskID } }
+    var isDragging: Bool { draggedTaskID != nil || draggedHabit != nil || draggedQuest != nil }
 
     static func minutes(_ task: TaskItem) -> Int { task.estimatedMinutes > 0 ? task.estimatedMinutes : 30 }
+    /// Vorgabedauern der Matrix: Aufgabe Schätzung oder 30 Min., Habit 15 Min., Quest 60 Min.
+    static let habitMinutes = 15
+    static let questMinutes = 60
 
-    func beginDrag(_ task: TaskItem) {
-        draggedTaskID = task.uid
+    /// Titel, Dauer und Farbe der gerade gezogenen Karte für die Vorschau auf der Zeitachse.
+    var dragPreview: (title: String, minutes: Int, color: Color)? {
+        if let task = draggedTask { return (task.title, Self.minutes(task), task.quest?.color.color ?? Color.twAccent) }
+        if let habit = draggedHabit { return (habit.name, Self.habitMinutes, habit.quest?.color.color ?? Color.twAccent) }
+        if let quest = draggedQuest { return (quest.name, Self.questMinutes, quest.color.color) }
+        return nil
+    }
+
+    func beginDrag(_ task: TaskItem) { begin { draggedTaskID = task.uid } }
+    func beginDrag(_ habit: Habit) { begin { draggedHabit = habit } }
+    func beginDrag(_ quest: Quest) { begin { draggedQuest = quest } }
+
+    private func begin(_ set: () -> Void) {
+        set()
         withAnimation(TW.Motion.morph) { state = .dragging }
         armAbort()
     }
@@ -100,105 +123,153 @@ enum PlannedTray { case closed, open, dragging }
         hoverStart = nil
         hoverScreenY = nil
         draggedTaskID = nil
+        draggedHabit = nil
+        draggedQuest = nil
         withAnimation(TW.Motion.morph) { state = reopen ? .open : .closed }
     }
 }
 
-/// Glas-Chip „⌃ Geplant · n“.
-struct PlannedTrayChip: View {
+/// Die Ablage als eine Glasfläche: Chip „⌃ Ablage · n“ links unten; offen wächst dieselbe Fläche nach oben und rechts
+/// (361 × 150), die untere Zeile ist der Chip mit den Reitern, darüber die Karten. Nach oben wischen öffnet, nach unten schließt.
+struct AblageTray: View {
     @Bindable var model: PlannedTrayModel
+    @Query(sort: \Habit.sortIndex) private var habits: [Habit]
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex) private var quests: [Quest]
+    @AppStorage("ablageTab") private var tab = AblageTab.tasks
+    @Namespace private var glassSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let chipSize = CGSize(width: 124, height: 44)
+    private static let openWidth: CGFloat = 361
+    private var isOpen: Bool { model.state == .open }
+    private var animation: Animation { TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion) }
 
     var body: some View {
-        Button { model.draggedTaskID = nil; withAnimation(TW.Motion.morph) { model.state = .open } } label: {
-            HStack(spacing: 6) {
+        GlassEffectContainer {
+            VStack(alignment: .leading, spacing: 0) {
+                if isOpen {
+                    cards
+                        .frame(height: 74).padding(.top, 14).padding(.bottom, 18)
+                        .transition(.asymmetric(
+                            insertion: .offset(y: 16).combined(with: .opacity).animation(animation.delay(0.16)),
+                            removal: .offset(y: 16).combined(with: .opacity).animation(.easeIn(duration: 0.15))))
+                }
+                HStack(spacing: 8) {
+                    chipLabel
+                    if isOpen {
+                        Picker("Ablage", selection: $tab) {
+                            ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        .frame(height: 32)
+                        .transition(.asymmetric(
+                            insertion: .offset(x: -14).combined(with: .opacity).animation(animation.delay(0.09)),
+                            removal: .offset(x: -14).combined(with: .opacity).animation(.easeIn(duration: 0.15))))
+                    }
+                }
+                .frame(height: Self.chipSize.height)
+            }
+            .padding(.horizontal, isOpen ? 10 : 0)
+            .frame(width: isOpen ? Self.openWidth : Self.chipSize.width, alignment: .leading)
+            .twGlass(in: RoundedRectangle.tw(isOpen ? 26 : 22), interactive: !isOpen)
+            .glassEffectID("ablage", in: glassSpace)
+        }
+        .opacity(model.state == .dragging ? 0.55 : 1)
+        .animation(animation, value: model.state)
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if value.translation.height < -40 || value.predictedEndTranslation.height < -120 { setOpen(true) }
+            else if value.translation.height > 40 || value.predictedEndTranslation.height > 120 { setOpen(false) }
+        })
+        .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
+    }
+
+    private func setOpen(_ open: Bool) {
+        guard model.state != .dragging || open else { return }
+        model.draggedTaskID = nil
+        withAnimation(animation) { model.state = open ? .open : .closed }
+    }
+
+    private var chipLabel: some View {
+        Button { setOpen(!isOpen) } label: {
+            HStack(spacing: 7) {
                 Image(systemName: "chevron.up").font(.footnote.weight(.semibold))
-                Text(model.title).font(.system(.subheadline, design: .rounded, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+                Text("Ablage").font(.system(.subheadline, design: .rounded, weight: .semibold))
                 Text("\(model.tasks.count)").font(.system(.caption, design: .rounded, weight: .bold))
                     .foregroundStyle(Color.twOnAccent)
-                    .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+                    .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
                     .background(Color.twAccent, in: Capsule())
             }
             .foregroundStyle(Color.twTextPrimary)
-            .padding(.horizontal, 12).frame(height: 40)
-            .contentShape(Capsule())
+            .padding(.leading, 14).padding(.trailing, 12).frame(height: Self.chipSize.height)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .twGlass(interactive: true)
-        .frame(minHeight: TW.Size.tapTarget)
-        .opacity(model.state == .dragging ? 0.55 : 1)
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
-            if value.translation.height < -24 { withAnimation(TW.Motion.morph) { model.state = .open } }
-        })
-        .accessibilityLabel("\(model.title), \(model.tasks.count) Aufgaben")
-        .accessibilityHint("Öffnet die Ablage zum Ziehen")
+        .accessibilityLabel("Ablage, \(model.tasks.count) Aufgaben")
+        .accessibilityValue(isOpen ? "geöffnet" : "geschlossen")
     }
-}
 
-/// Offene Ablage: Griff, Kopfzeile, waagrecht scrollbare Karten.
-struct PlannedTrayPanel: View {
-    @Bindable var model: PlannedTrayModel
-    @Environment(AppState.self) private var app
-    @ScaledMetric private var cardHeight: CGFloat = 76
-    private static let groupHeaderHeight: CGFloat = 32
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(model.title).font(.system(.subheadline, design: .rounded, weight: .bold))
-                Text("\(model.tasks.count) Aufgaben").font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                Spacer(minLength: TW.Space.xs)
-                Text(model.hint).font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1)
-                Button { withAnimation(TW.Motion.morph) { model.state = .closed } } label: {
-                    Image(systemName: "chevron.down").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Ablage schließen")
-            }
-            .padding(.leading, 18).padding(.trailing, 4).frame(height: 42)
-
-            // Je Quest eine Gruppe: Kopf-Chip (Farbe, Name, Anzahl, Chevron) über den Karten, einklappbar.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: TW.Space.m) {
-                    ForEach(QuestGroup.groups(model.tasks)) { group in
-                        let collapsed = app.isCollapsed(group, scope: model.title)
-                        VStack(alignment: .leading, spacing: 6) {
-                            QuestGroupHeader(group: group, collapsed: collapsed, chip: true) {
-                                withAnimation(TW.Motion.standard) { app.toggleCollapsed(group, scope: model.title) }
+    /// Waagrecht scrollbare Karten des gewählten Reiters; Karten derselben Quest stehen nebeneinander.
+    private var cards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 10) {
+                switch tab {
+                case .tasks:
+                    let sorted = QuestGroup.groups(model.tasks).flatMap(\.tasks)
+                    ForEach(sorted) { task in
+                        AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
+                                   color: task.quest?.color.color ?? Color.twTextSecondary,
+                                   symbol: task.habit != nil ? Icon.habit : nil, tinted: task.habit != nil,
+                                   isSource: model.draggedTaskID == task.uid)
+                            .onDrag {
+                                // Zustandswechsel erst nach Start des Ziehens, sonst verschwindet die Quelle zu früh.
+                                Task { @MainActor in model.beginDrag(task) }
+                                return NSItemProvider(object: task.uid.uuidString as NSString)
+                            } preview: {
+                                AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
+                                           color: task.quest?.color.color ?? Color.twTextSecondary,
+                                           symbol: nil, tinted: false, isSource: false)
+                                    .rotationEffect(.degrees(-2.5)).scaleEffect(1.05)
                             }
-                            .frame(height: Self.groupHeaderHeight)
-                            if !collapsed {
-                                HStack(spacing: 10) {
-                                    ForEach(group.tasks) { task in
-                                        PlannedCard(task: task, isSource: model.draggedTaskID == task.uid)
-                                            .onDrag {
-                                                // Zustandswechsel erst nach Start des Ziehens, sonst verschwindet die Quelle zu früh.
-                                                Task { @MainActor in model.beginDrag(task) }
-                                                return NSItemProvider(object: task.uid.uuidString as NSString)
-                                            } preview: {
-                                                PlannedCard(task: task, isSource: false)
-                                                    .rotationEffect(.degrees(-2.5)).scaleEffect(1.05)
-                                            }
-                                            .disabled(task.isDone)
-                                    }
-                                }
-                            }
-                        }
+                            .disabled(task.isDone)
                     }
+                    if sorted.isEmpty { empty("Keine Aufgaben") }
+                case .habits:
+                    ForEach(habits) { habit in
+                        AblageCard(title: habit.name, subtitle: "\(PlannedTrayModel.habitMinutes) Min.",
+                                   color: habit.quest?.color.color ?? Color.twTextSecondary,
+                                   symbol: Icon.habit, tinted: true, isSource: model.draggedHabit === habit)
+                            .onDrag {
+                                Task { @MainActor in model.beginDrag(habit) }
+                                return NSItemProvider(object: Self.habitPayload as NSString)
+                            }
+                    }
+                    if habits.isEmpty { empty("Noch keine Habits") }
+                case .quests:
+                    ForEach(quests) { quest in
+                        AblageCard(title: quest.name, subtitle: "Timebox · 1 h", color: quest.color.color,
+                                   symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest)
+                            .onDrag {
+                                Task { @MainActor in model.beginDrag(quest) }
+                                return NSItemProvider(object: Self.questPayload as NSString)
+                            }
+                    }
+                    if quests.isEmpty { empty("Keine offenen Quests") }
                 }
-                .padding(.horizontal, TW.Space.m)
             }
-            .frame(height: cardHeight + Self.groupHeaderHeight + 6).padding(.bottom, 14)
+            .padding(.horizontal, 2)
         }
-        .twGlass(in: RoundedRectangle.tw(30))
-        .overlay(alignment: .top) {
-            Capsule().fill(Color.twTextPrimary.opacity(0.28)).frame(width: 36, height: 5).padding(.top, 6)
-                .allowsHitTesting(false)
-        }
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
-            if value.translation.height > 24 { withAnimation(TW.Motion.morph) { model.state = .closed } }
-        })
-        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
+
+    private func empty(_ text: String) -> some View {
+        Text(text).font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .center)
+            .frame(width: Self.openWidth - 24)
+    }
+
+    /// Text beim Ziehen eines Habits bzw. einer Quest; die Karte selbst steht in `PlannedTrayModel.draggedHabit/draggedQuest`.
+    static let habitPayload = "tagwerk-habit"
+    static let questPayload = "tagwerk-quest"
 }
 
 /// Aufgaben einer Quest (nil = ohne Quest) für die einklappbaren Gruppen in Ablage und „Irgendwann“-Spalte.
@@ -247,35 +318,42 @@ struct QuestGroupHeader: View {
     }
 }
 
-struct PlannedCard: View {
-    let task: TaskItem
+/// Karte der Ablage (150 × 74): Kreis bzw. Symbol, Titel, Dauer; Streifen und Rand in Quest-Farbe.
+struct AblageCard: View {
+    let title: String
+    let subtitle: String
+    let color: Color
+    /// nil = Kreis einer Aufgabe, sonst Symbol (Habit ↻, Quest-Flagge).
+    let symbol: String?
+    /// Habit: Quest-Farbe getönt mit Rahmen.
+    let tinted: Bool
     var isSource: Bool
 
     var body: some View {
-        let quest = task.quest?.color.color ?? Color.twTextSecondary
-        VStack(alignment: .leading) {
-            Text(task.title).font(.twTask).lineLimit(2).strikethrough(task.isDone)
-                .foregroundStyle(Color.twTextPrimary)
-            Spacer(minLength: 0)
-            HStack {
-                Text("\(PlannedTrayModel.minutes(task)) Min.").font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                Spacer()
-                Image(systemName: task.isDone ? "checkmark" : (task.habit != nil ? Icon.habit : "line.3.horizontal"))
-                    .font(.footnote.weight(task.habit != nil ? .bold : .regular))
-                    .foregroundStyle(task.habit != nil ? quest : Color.twTextSecondary)
+        HStack(spacing: 9) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 15, weight: .bold)).foregroundStyle(color)
+                    .frame(width: 20, height: 20)
+            } else {
+                Circle().strokeBorder(color, lineWidth: 2).frame(width: 20, height: 20)
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.twMeta.weight(.semibold)).lineLimit(2).foregroundStyle(Color.twTextPrimary)
+                Text(subtitle).font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 9).padding(.leading, 16).padding(.trailing, 10)
-        .frame(width: 148, height: 76, alignment: .leading)
-        .background(task.habit != nil ? quest.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 9).padding(.leading, 14).padding(.trailing, 8)
+        .frame(width: 150, height: 74, alignment: .leading)
+        .background(tinted ? color.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .background(Color.twSurface1, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(alignment: .leading) {
-            Rectangle().fill(quest).frame(width: 4)
+            Rectangle().fill(color).frame(width: 4)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(isSource || task.habit != nil ? quest : Color.twHairline, lineWidth: isSource || task.habit != nil ? 1.5 : 1))
-        .opacity(task.isDone ? 0.6 : (isSource ? 0.28 : 1))
+            .strokeBorder(isSource || tinted ? color : Color.twHairline, lineWidth: isSource || tinted ? 1.5 : 1))
+        .opacity(isSource ? 0.28 : 1)
         .accessibilityElement(children: .combine)
     }
 }
