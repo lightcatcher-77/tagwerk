@@ -1,12 +1,24 @@
 import SwiftUI
 import SwiftData
 
+/// Höhe einer Stunde; der Kalender überschreibt sie beim Zoomen per Pinch.
+private struct HourHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = TW.Size.hourHeight
+}
+extension EnvironmentValues {
+    var hourHeight: CGFloat {
+        get { self[HourHeightKey.self] }
+        set { self[HourHeightKey.self] = newValue }
+    }
+}
+
 /// Uhrzeit-Spalte links neben Zeitleiste und Kalender (00:00 … 23:00).
 /// Jede Stunde trägt ihre Zahl als id, damit ScrollViewReader zur aktuellen Uhrzeit springen kann.
 /// Das Label sitzt mittig auf der Stundenlinie. Mit `hidesNearNow` verschwindet das Label, das der
 /// Jetzt-Marke näher als zehn Minuten kommt.
 struct HourLabels: View {
     var hidesNearNow = false
+    @Environment(\.hourHeight) private var hourHeight
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
@@ -18,7 +30,7 @@ struct HourLabels: View {
                         .font(.twCaption).monospacedDigit()
                         .foregroundStyle(Color.twTextSecondary)
                         .opacity(hidesNearNow && abs(minutes - hour * 60) < 10 ? 0 : 1)
-                        .frame(width: TW.Size.hourLabelWidth, height: TW.Size.hourHeight, alignment: .topLeading)
+                        .frame(width: TW.Size.hourLabelWidth, height: hourHeight, alignment: .topLeading)
                         .offset(y: -8)
                         .id(hour)
                 }
@@ -86,6 +98,7 @@ struct DayTimeline: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.hourHeight) private var hourHeight
     /// Block mit sichtbaren Griffen.
     @State private var editing: PersistentIdentifier?
     /// Vorschau während des Ziehens, wird beim Loslassen gespeichert.
@@ -216,7 +229,7 @@ struct DayTimeline: View {
             }
             .coordinateSpace(.named(Self.space))
         }
-        .frame(height: TW.Size.hourHeight * 24, alignment: .top)
+        .frame(height: hourHeight * 24, alignment: .top)
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
         .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in drop([raw], atY: y) })
@@ -286,7 +299,7 @@ struct DayTimeline: View {
         guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
               let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
         else { return false }
-        let seconds = Double(dropY / TW.Size.hourHeight) * 3600
+        let seconds = Double(dropY / hourHeight) * 3600
         let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
         guard start < .now else {
             toasts.show("Zeit lässt sich nur bis jetzt eintragen")
@@ -324,7 +337,7 @@ struct DayTimeline: View {
                     }
                     .padding(.vertical, 5).padding(.horizontal, 12)
                 }
-                .frame(width: w, height: max(CGFloat(minutes) / 60 * TW.Size.hourHeight, TW.Size.timeBlockMinHeight))
+                .frame(width: w, height: max(CGFloat(minutes) / 60 * hourHeight, TW.Size.timeBlockMinHeight))
                 .overlay(alignment: .topLeading) { timeBubble(TWFormat.clock(start)).offset(y: -18) }
                 .overlay(alignment: .bottomLeading) { timeBubble(TWFormat.clock(end)).offset(y: 20) }
                 .offset(y: y(start))
@@ -375,7 +388,7 @@ struct DayTimeline: View {
                             }
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: TW.Size.hourHeight, maxHeight: TW.Size.hourHeight)
+                .frame(maxWidth: .infinity, minHeight: hourHeight, maxHeight: hourHeight)
                 .overlay(alignment: .top) { Rectangle().fill(Color.twHairline).frame(height: 1) }
             }
         }
@@ -383,7 +396,7 @@ struct DayTimeline: View {
 
     private func y(_ date: Date) -> CGFloat {
         let seconds = date.timeIntervalSince(dayStart).clamped(to: 0...86_400)
-        return CGFloat(seconds / 3600) * TW.Size.hourHeight
+        return CGFloat(seconds / 3600) * hourHeight
     }
 
     /// Spätestes Ende: Timeboxen bis Tagesende, erfasste Zeiten höchstens bis jetzt
@@ -671,7 +684,7 @@ struct DayTimeline: View {
     private func dragGesture(_ item: CalendarBlock, movesStart: Bool) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                let delta = TimeInterval(value.translation.height / hourHeight * 3600)
                 editing = item.id
                 if movesStart {
                     let start = min(max(snapped(item.start + delta), dayStart), item.end - Self.step)
@@ -696,7 +709,7 @@ struct DayTimeline: View {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 let length = item.end.timeIntervalSince(item.start)
-                let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                let delta = TimeInterval(value.translation.height / hourHeight * 3600)
                 let latestStart = max(upperBound(item) - length, dayStart)
                 let start = min(max(snapped(item.start + delta), dayStart), latestStart)
                 draft = DateInterval(start: start, duration: length)

@@ -15,6 +15,10 @@ struct CalendarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
     @State private var scrollPos = ScrollPosition()
+    /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar.
+    @State private var hourHeight = TW.Size.hourHeight
+    @State private var pinchBase: (height: CGFloat, offset: CGFloat)?
+    private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
     private let deviceCalendars = DeviceCalendarStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
@@ -149,6 +153,22 @@ struct CalendarView: View {
         plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
     }
 
+    /// Stufenloses Zoomen der Zeitachse (iPhone: Pinch, Mac: Trackpad). Die Uhrzeit unter den Fingern bleibt stehen.
+    private var pinchZoom: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let base = pinchBase ?? (height: hourHeight, offset: app.tray.scrollOffset)
+                pinchBase = base
+                let new = min(max(base.height * value.magnification, Self.hourHeightRange.lowerBound),
+                              Self.hourHeightRange.upperBound)
+                let anchorY = value.startLocation.y
+                hourHeight = new
+                app.tray.hourHeight = new
+                scrollPos.scrollTo(y: max(0, (base.offset + anchorY) * new / base.height - anchorY))
+            }
+            .onEnded { _ in pinchBase = nil }
+    }
+
     private var timeline: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -168,6 +188,8 @@ struct CalendarView: View {
                 }
                 .padding(.vertical, TW.Space.xs)
             }
+            .environment(\.hourHeight, hourHeight)
+            .simultaneousGesture(pinchZoom)
             .scrollPosition($scrollPos)
             .onScrollGeometryChange(for: CGPoint.self) {
                 CGPoint(x: $0.containerSize.height, y: $0.contentOffset.y)
@@ -510,7 +532,7 @@ struct CalendarView: View {
         let tray = app.tray
         guard tray.state == .dragging else { return }
         let zone: CGFloat = 56
-        let contentHeight = TW.Size.hourHeight * 24 + 2 * PlannedTrayModel.topInset
+        let contentHeight = hourHeight * 24 + 2 * PlannedTrayModel.topInset
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(16))
             guard let y = tray.hoverScreenY, tray.viewportHeight > 0 else { continue }

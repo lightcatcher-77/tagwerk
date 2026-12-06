@@ -21,6 +21,8 @@ enum PlannedTray { case closed, open, dragging }
     /// Fingerposition relativ zum sichtbaren Ausschnitt der Zeitachse (für das Auto-Scrollen).
     var hoverScreenY: CGFloat?
     var scrollOffset: CGFloat = 0
+    /// Aktuelle Stundenhöhe der Zeitachse (ändert sich beim Zoomen).
+    var hourHeight: CGFloat = TW.Size.hourHeight
     var viewportHeight: CGFloat = 0
     private var hoverDay = Date()
     private var abortTask: Task<Void, Never>?
@@ -69,7 +71,7 @@ enum PlannedTray { case closed, open, dragging }
     }
 
     private func applyHover(contentY: CGFloat) {
-        let minutes = Int((contentY / TW.Size.hourHeight) * 60 / 15) * 15
+        let minutes = Int((contentY / hourHeight) * 60 / 15) * 15
         let start = Calendar.current.date(byAdding: .minute, value: max(0, min(minutes, 24 * 60 - 15)),
                                           to: Calendar.current.startOfDay(for: hoverDay)) ?? hoverDay
         hoverStart = start
