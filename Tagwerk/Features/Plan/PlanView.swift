@@ -16,6 +16,9 @@ struct PlanView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var newTaskDay: Date?
     @State private var showNewTask = false
+    /// iPhone: Zeilenrahmen der Liste (ohne Neuzeichnen) und Tageskopf, über dem eine Karte aus der Ablage schwebt.
+    @State private var frames = RowFrames()
+    @State private var targetKey: String?
     /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
     @State private var jumpToToday = 0
     @AppStorage(SettingKey.planSidebar) private var showSidebar = true
@@ -76,39 +79,39 @@ struct PlanView: View {
         }
     }
 
-    /// Ablegen aus der Ablage zwischen zwei Zeilen der Liste (`onInsert`, verträgt sich mit `onMove`):
-    /// Die Aufgabe gehört zum Tageskopf darüber und steht an der Ablegeposition. Mit Rückgängig.
-    private func insertFromTray(at offset: Int, providers: [NSItemProvider]) {
-        for provider in providers {
-            _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-                let raw = object as? String
-                Task { @MainActor in
-                    let ok = raw.map { dropFromTray($0, at: offset) } ?? false
-                    app.tray.finishDrag(reopen: !ok)
-                }
-            }
-        }
-    }
-
-    private func dropFromTray(_ raw: String, at offset: Int) -> Bool {
+    /// Ziel unter dem Finger (y im Koordinatenraum der Liste): Zeile mit dem kleinsten Abstand, dazu Tag,
+    /// Einfügeposition im Tag (Kopf = ganz vorn, Aufgabe = davor oder danach je nach Hälfte) und Kopf-ID zum Leuchten.
+    private func trayTarget(atY y: CGFloat) -> (day: Date?, dayTasks: [TaskItem], index: Int, key: String)? {
         let current = rows
-        guard let headerIndex = current[..<min(offset, current.count)].lastIndex(where: {
-            if case .header = $0 { true } else { false }
-        }), case .header(let day) = current[headerIndex] else { return false }   // über dem ersten Tag
-        if let day, day < Day.today { return false }
+        let known = current.enumerated().compactMap { position, row in
+            frames.rects[row.id].map { (position, $0) }
+        }
+        guard let hit = known.min(by: { distance(y, $0.1) < distance(y, $1.1) }),
+              let headerIndex = current[...hit.0].lastIndex(where: { if case .header = $0 { true } else { false } }),
+              case .header(let day) = current[headerIndex] else { return nil }
         var dayTasks: [TaskItem] = []
-        var index = 0
-        for (position, row) in current.enumerated().dropFirst(headerIndex + 1) {
+        for row in current.dropFirst(headerIndex + 1) {
             guard case .task(let task, _) = row else { break }
-            if position < offset { index += 1 }
             dayTasks.append(task)
         }
-        guard let uid = UUID(uuidString: raw) else { return false }
+        var index = 0
+        if hit.0 > headerIndex { index = hit.0 - headerIndex - 1 + (y > hit.1.midY ? 1 : 0) }
+        return (day, dayTasks, index, current[headerIndex].id)
+    }
+
+    private func distance(_ y: CGFloat, _ rect: CGRect) -> CGFloat {
+        y < rect.minY ? rect.minY - y : (y > rect.maxY ? y - rect.maxY : 0)
+    }
+
+    /// Ablegen aus der Ablage: Die Aufgabe geht an den Tag unter dem Finger, mit Rückgängig.
+    private func dropFromTray(_ raw: String, atY y: CGFloat) -> Bool {
+        guard let target = trayTarget(atY: y), target.day.map({ $0 >= Day.today }) ?? true,
+              let uid = UUID(uuidString: raw) else { return false }
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
         guard let task = try? context.fetch(descriptor).first else { return false }
         let previous = (task.day, task.sortIndex)
-        TaskActions.place([task], on: day, in: dayTasks, at: index)
-        toasts.show("„\(task.title)“ \(day == nil ? "nach Irgendwann" : "auf \(title(day))")") {
+        TaskActions.place([task], on: target.day, in: target.dayTasks, at: target.index)
+        toasts.show("„\(task.title)“ \(target.day == nil ? "nach Irgendwann" : "auf \(title(target.day))")") {
             task.day = previous.0
             task.sortIndex = previous.1
         }
@@ -155,19 +158,33 @@ struct PlanView: View {
                 case .header(let day):
                     // Bewusst nicht moveDisabled: zwischen zwei unbeweglichen Zeilen lässt die Liste
                     // nichts ablegen, leere Tage wären dann kein Ziel. Einen Kopf zu ziehen bewirkt nichts (siehe move).
-                    header(day)
+                    header(day).trackFrame(row.id, in: frames)
                 case .task(let task, let day):
                     let isPast = day.map { $0 < Day.today } ?? false
                     TaskRow(task: task)
                         .opacity(isPast ? TW.Size.pastDayOpacity : 1)
                         .moveDisabled(task.isDone)
+                        .trackFrame(row.id, in: frames)
                 }
             }
             .onMove(perform: move)
-            .onInsert(of: [.plainText], perform: insertFromTray)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .coordinateSpace(name: RowFrames.space)
+        // Nur während die Karte aus der Ablage gezogen wird, liegt eine eigene Ablagefläche über der Liste:
+        // List-Zeilen mit .onMove nehmen selbst keine fremden Ablagen an. Sonst bleibt die Liste voll bedienbar.
+        .overlay {
+            Color.clear.contentShape(Rectangle())
+                .onDrop(of: [.plainText], delegate: PlanTrayDropDelegate(
+                    hover: { y in targetKey = y.flatMap { trayTarget(atY: $0)?.key } },
+                    commit: { raw, y in
+                        let ok = dropFromTray(raw, atY: y)
+                        targetKey = nil
+                        app.tray.finishDrag(reopen: !ok)
+                    }))
+                .allowsHitTesting(app.tray.state == .dragging)
+        }
     }
 
     /// Wie in der Erinnerungen-App: „Gestern“, „Heute“, „Morgen“, „Übermorgen“, danach „Di. 8. Dez.“.
@@ -202,7 +219,7 @@ struct PlanView: View {
         }
         .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
         .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
+        .listRowBackground(targetKey == PlanRow.header(day).id ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.m, leading: TW.Space.m, bottom: 0, trailing: TW.Space.m))
     }
 
@@ -293,6 +310,40 @@ struct PlanView: View {
                 withAnimation { proxy.scrollTo(Day.today, anchor: .center) }
             }
         }
+    }
+}
+
+/// Merkt die Rahmen der Listenzeilen. Bewusst kein beobachteter Zustand: das Scrollen soll nichts neu zeichnen.
+final class RowFrames {
+    static let space = "planList"
+    var rects: [String: CGRect] = [:]
+}
+
+private extension View {
+    func trackFrame(_ id: String, in frames: RowFrames) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .named(RowFrames.space)) } action: { frames.rects[id] = $0 }
+            .onDisappear { frames.rects[id] = nil }
+    }
+}
+
+/// Ablegen der Ablage-Karte auf der Plan-Liste; meldet die Fingerposition fürs Leuchten des Tages.
+private struct PlanTrayDropDelegate: DropDelegate {
+    let hover: (CGFloat?) -> Void
+    let commit: (String, CGFloat) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropEntered(info: DropInfo) { hover(info.location.y) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { hover(info.location.y); return DropProposal(operation: .copy) }
+    func dropExited(info: DropInfo) { hover(nil) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let y = info.location.y
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            let raw = object as? String
+            Task { @MainActor in commit(raw ?? "", y) }
+        }
+        return true
     }
 }
 
