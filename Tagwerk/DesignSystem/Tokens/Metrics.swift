@@ -106,6 +106,8 @@ enum TW {
         /// iPhone: Höhe der Tageskachel in der Wochenleiste (inkl. Zeile mit Plan-Punkt und Zeit)
         static let weekStripHeight: CGFloat = 76
         static let timeBlockTitleMinHeight: CGFloat = 18
+        /// Kalender-Zoom: ab dieser Stundenhöhe zeigen Uhrzeit-Spalte und Raster auch die halbe Stunde.
+        static let halfHourZoom:   CGFloat = 112
         /// Griffe zum Ziehen von Anfang und Ende eines Zeitblocks (Punkt und Trefferfläche)
         static let timeHandleDot:  CGFloat = 12
         static let timeHandleHit:  CGFloat = 32

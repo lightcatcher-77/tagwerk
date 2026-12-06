@@ -1,12 +1,24 @@
 import SwiftUI
 import SwiftData
 
+/// Höhe einer Stunde; der Kalender überschreibt sie beim Zoomen per Pinch.
+private struct HourHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat = TW.Size.hourHeight
+}
+extension EnvironmentValues {
+    var hourHeight: CGFloat {
+        get { self[HourHeightKey.self] }
+        set { self[HourHeightKey.self] = newValue }
+    }
+}
+
 /// Uhrzeit-Spalte links neben Zeitleiste und Kalender (00:00 … 23:00).
 /// Jede Stunde trägt ihre Zahl als id, damit ScrollViewReader zur aktuellen Uhrzeit springen kann.
 /// Das Label sitzt mittig auf der Stundenlinie. Mit `hidesNearNow` verschwindet das Label, das der
 /// Jetzt-Marke näher als zehn Minuten kommt.
 struct HourLabels: View {
     var hidesNearNow = false
+    @Environment(\.hourHeight) private var hourHeight
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
@@ -18,7 +30,17 @@ struct HourLabels: View {
                         .font(.twCaption).monospacedDigit()
                         .foregroundStyle(Color.twTextSecondary)
                         .opacity(hidesNearNow && abs(minutes - hour * 60) < 10 ? 0 : 1)
-                        .frame(width: TW.Size.hourLabelWidth, height: TW.Size.hourHeight, alignment: .topLeading)
+                        .frame(width: TW.Size.hourLabelWidth, height: hourHeight, alignment: .topLeading)
+                        .overlay(alignment: .topLeading) {
+                            // Weit hineingezoomt: zusätzlich die halbe Stunde, blasser.
+                            if hourHeight >= TW.Size.halfHourZoom {
+                                Text(String(format: "%02d:30", hour))
+                                    .font(.twCaption).monospacedDigit()
+                                    .foregroundStyle(Color.twTextSecondary.opacity(0.6))
+                                    .opacity(hidesNearNow && abs(minutes - hour * 60 - 30) < 10 ? 0 : 1)
+                                    .offset(y: hourHeight / 2)
+                            }
+                        }
                         .offset(y: -8)
                         .id(hour)
                 }
@@ -86,6 +108,7 @@ struct DayTimeline: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.hourHeight) private var hourHeight
     /// Block mit sichtbaren Griffen.
     @State private var editing: PersistentIdentifier?
     /// Vorschau während des Ziehens, wird beim Loslassen gespeichert.
@@ -216,7 +239,7 @@ struct DayTimeline: View {
             }
             .coordinateSpace(.named(Self.space))
         }
-        .frame(height: TW.Size.hourHeight * 24, alignment: .top)
+        .frame(height: hourHeight * 24, alignment: .top)
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
         .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in drop([raw], atY: y) })
@@ -267,6 +290,9 @@ struct DayTimeline: View {
         }
         .frame(width: eventWidth.map { $0 - 4 }, height: height, alignment: .topLeading)
         .background { DeviceBlockSurface(color: event.color) }
+        .overlay(alignment: .bottomLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) }
+        }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture { eventDetailID = event.id }
@@ -286,7 +312,7 @@ struct DayTimeline: View {
         guard mode == .tasks, let raw = items.first, let uid = UUID(uuidString: raw),
               let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
         else { return false }
-        let seconds = Double(dropY / TW.Size.hourHeight) * 3600
+        let seconds = Double(dropY / hourHeight) * 3600
         let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
         guard start < .now else {
             toasts.show("Zeit lässt sich nur bis jetzt eintragen")
@@ -324,7 +350,7 @@ struct DayTimeline: View {
                     }
                     .padding(.vertical, 5).padding(.horizontal, 12)
                 }
-                .frame(width: w, height: max(CGFloat(minutes) / 60 * TW.Size.hourHeight, TW.Size.timeBlockMinHeight))
+                .frame(width: w, height: max(CGFloat(minutes) / 60 * hourHeight, TW.Size.timeBlockMinHeight))
                 .overlay(alignment: .topLeading) { timeBubble(TWFormat.clock(start)).offset(y: -18) }
                 .overlay(alignment: .bottomLeading) { timeBubble(TWFormat.clock(end)).offset(y: 20) }
                 .offset(y: y(start))
@@ -375,15 +401,20 @@ struct DayTimeline: View {
                             }
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: TW.Size.hourHeight, maxHeight: TW.Size.hourHeight)
+                .frame(maxWidth: .infinity, minHeight: hourHeight, maxHeight: hourHeight)
                 .overlay(alignment: .top) { Rectangle().fill(Color.twHairline).frame(height: 1) }
+                .overlay {
+                    if hourHeight >= TW.Size.halfHourZoom {
+                        Rectangle().fill(Color.twHairline.opacity(0.5)).frame(height: 1)
+                    }
+                }
             }
         }
     }
 
     private func y(_ date: Date) -> CGFloat {
         let seconds = date.timeIntervalSince(dayStart).clamped(to: 0...86_400)
-        return CGFloat(seconds / 3600) * TW.Size.hourHeight
+        return CGFloat(seconds / 3600) * hourHeight
     }
 
     /// Spätestes Ende: Timeboxen bis Tagesende, erfasste Zeiten höchstens bis jetzt
@@ -437,6 +468,9 @@ struct DayTimeline: View {
         .frame(height: height, alignment: .top)
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+        .overlay(alignment: .bottomLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) }
+        }
         .padding(.horizontal, 2)
         .frame(width: place.width)
         .opacity(isActiveLayer(item) ? 1 : 0.55)
@@ -671,7 +705,7 @@ struct DayTimeline: View {
     private func dragGesture(_ item: CalendarBlock, movesStart: Bool) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                let delta = TimeInterval(value.translation.height / hourHeight * 3600)
                 editing = item.id
                 if movesStart {
                     let start = min(max(snapped(item.start + delta), dayStart), item.end - Self.step)
@@ -696,7 +730,7 @@ struct DayTimeline: View {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 let length = item.end.timeIntervalSince(item.start)
-                let delta = TimeInterval(value.translation.height / TW.Size.hourHeight * 3600)
+                let delta = TimeInterval(value.translation.height / hourHeight * 3600)
                 let latestStart = max(upperBound(item) - length, dayStart)
                 let start = min(max(snapped(item.start + delta), dayStart), latestStart)
                 draft = DateInterval(start: start, duration: length)
@@ -772,6 +806,11 @@ struct DayTimeline: View {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
                             .foregroundStyle(symbolColor)
+                    } else if !editing && height >= TW.Size.timeBlockTitleMinHeight * 3 {
+                        // Genug Höhe (hineingezoomt): Uhrzeit als dritte Stufe, wie in Apples Kalender.
+                        Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
+                            .font(.twCaption).monospacedDigit()
+                            .foregroundStyle(strong ? onColor.opacity(0.8) : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
@@ -793,6 +832,9 @@ struct DayTimeline: View {
             }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
+        .overlay(alignment: .bottomLeading) {
+            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color) }
+        }
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(planned ? "Timebox " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
@@ -886,6 +928,31 @@ struct MergedGapHatch: View {
                 layer.stroke(lines, with: .color(color.opacity(0.28)), lineWidth: 1)
             }
         }
+    }
+}
+
+/// Beschriftung eines Blocks, der für seinen Titel zu niedrig ist (weit herausgezoomt oder sehr kurz):
+/// kleines Etikett, das unten am Block hängt und über einen Farbstrich mit ihm verbunden ist.
+struct BlockCallout: View {
+    let title: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: TW.Space.xxs) {
+            Capsule().fill(color).frame(width: 3, height: 10)
+            Text(title).font(.twCaption).lineLimit(1).foregroundStyle(Color.twTextPrimary)
+        }
+        .padding(.horizontal, TW.Space.xs).padding(.vertical, 1)
+        .background(Color.twSurface1, in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.5), lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+            // Verbindung zum Block: kurzer Strich vom Blockrand zum Etikett.
+            Rectangle().fill(color).frame(width: 1.5, height: 3).offset(x: TW.Space.xs + 0.75, y: -3)
+        }
+        .padding(.top, 3)
+        .alignmentGuide(.bottom) { $0[.top] }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

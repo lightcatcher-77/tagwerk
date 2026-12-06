@@ -10,6 +10,8 @@ enum SettingKey {
     static let planSidebar = "planSidebar"
     /// Kalender-Ebene: Aufgaben (erfasste Zeit) oder Quests (Timeboxen).
     static let calendarMode = "calendarMode"
+    /// Kalender: Stundenhöhe der Zeitachse (Pinch-Zoom).
+    static let calendarHourHeight = "calendarHourHeight"
 }
 
 enum SettingDefault {
