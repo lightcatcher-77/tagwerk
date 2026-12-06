@@ -15,7 +15,7 @@ enum PlannedTray { case closed, open, dragging }
     /// Geplante Aufgaben des gewählten Tages; leer = keine Ablage. Setzt `CalendarView`.
     var tasks: [TaskItem] = []
     var draggedTaskID: UUID?
-    /// Vorschau auf der Zeitachse (15-Minuten-Raster) und ob dort ein Eintrag möglich ist (nur bis jetzt).
+    /// Vorschau auf der Zeitachse (15-Minuten-Raster) und ob dort abgelegt werden darf (Zukunft = Plan-Block, sonst erfasste Zeit).
     var hoverStart: Date?
     var hoverIsValid = true
     /// Fingerposition relativ zum sichtbaren Ausschnitt der Zeitachse (für das Auto-Scrollen).
@@ -75,7 +75,7 @@ enum PlannedTray { case closed, open, dragging }
         let start = Calendar.current.date(byAdding: .minute, value: max(0, min(minutes, 24 * 60 - 15)),
                                           to: Calendar.current.startOfDay(for: hoverDay)) ?? hoverDay
         hoverStart = start
-        hoverIsValid = start < .now
+        hoverIsValid = true
     }
 
     func exitHover() {

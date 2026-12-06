@@ -144,7 +144,9 @@ struct ManualEntrySheet: View {
     init(timebox: Timebox) {
         entry = nil
         self.timebox = timebox
-        _kind = State(initialValue: .quest)
+        // Plan-Block einer Aufgabe: bleibt eine Aufgabe, nur die Zeit lässt sich ändern.
+        _kind = State(initialValue: timebox.task != nil ? .task : .quest)
+        _task = State(initialValue: timebox.task)
         _quest = State(initialValue: timebox.quest)
         _start = State(initialValue: timebox.start)
         _end = State(initialValue: timebox.end)
@@ -157,7 +159,7 @@ struct ManualEntrySheet: View {
         switch kind {
         case .task:
             // Ein bereits späteres altes Ende darf bleiben, solange es nicht verschoben wurde.
-            let inPast = end <= .now || end == entry?.end
+            let inPast = end <= .now || end == entry?.end || timebox?.task != nil
             return inPast && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
         case .quest:
             return quest != nil
@@ -251,7 +253,7 @@ struct ManualEntrySheet: View {
 
     private func save() {
         switch kind {
-        case .task: saveEntry()
+        case .task: if let timebox, timebox.task != nil { savePlan(timebox) } else { saveEntry() }
         case .quest: saveTimebox()
         }
         dismiss()
@@ -260,9 +262,13 @@ struct ManualEntrySheet: View {
     /// Entfernt Timebox bzw. Zeiteintrag; der Toast stellt ihn wieder her.
     private func remove() {
         if let timebox {
-            let (start, end, quest) = (timebox.start, timebox.end, timebox.quest)
+            let (start, end, quest, plannedTask) = (timebox.start, timebox.end, timebox.quest, timebox.task)
             context.delete(timebox)
-            toasts.show("Timebox entfernt") { context.insert(Timebox(start: start, end: end, quest: quest)) }
+            toasts.show("Timebox entfernt") {
+                let restored = Timebox(start: start, end: end, quest: quest)
+                context.insert(restored)
+                restored.task = plannedTask
+            }
         } else if let entry {
             let (start, end, isPomodoro, task) = (entry.start, entry.end, entry.isPomodoro, entry.task)
             context.delete(entry)
@@ -298,6 +304,14 @@ struct ManualEntrySheet: View {
         // Aus einer Timebox umgewandelt: die Timebox entfällt.
         if let timebox { context.delete(timebox) }
         reportSaved(record)
+    }
+
+    /// Plan-Block einer Aufgabe: nur Zeitraum ändern, die Aufgabe bleibt.
+    private func savePlan(_ plan: Timebox) {
+        plan.start = start
+        plan.end = end
+        plan.task?.day = Calendar.current.startOfDay(for: start)
+        reportSaved(plan)
     }
 
     private func saveTimebox() {

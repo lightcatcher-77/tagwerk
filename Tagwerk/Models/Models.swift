@@ -112,6 +112,10 @@ final class TaskItem {
     @Relationship(deleteRule: .cascade, inverse: \TimeEntry.task)
     var entries: [TimeEntry]? = []
 
+    /// Geplante Zeiträume (Plan-Blöcke) in der Zukunft; beim Löschen der Aufgabe entfallen sie mit.
+    @Relationship(deleteRule: .cascade, inverse: \Timebox.task)
+    var timeboxes: [Timebox]? = []
+
     init(title: String, day: Date?, quest: Quest? = nil, deliverable: Deliverable? = nil,
          estimatedMinutes: Int = 0) {
         self.title = title
@@ -170,21 +174,29 @@ final class TimeEntry {
     var duration: TimeInterval { end.timeIntervalSince(start) }
 }
 
-/// Geplanter Zeitraum, in dem man an einer Quest arbeiten will (Timebox). Anders als ein
-/// Zeiteintrag ist er keine Aufzeichnung und darf deshalb auch in der Zukunft liegen.
+/// Geplanter Zeitraum (Timebox). Ohne `task` ist es Zeit für eine Quest, mit `task` ein Plan-Block für genau
+/// diese Aufgabe. Anders als ein Zeiteintrag ist er keine Aufzeichnung und darf deshalb auch in der Zukunft liegen.
 @Model
 final class Timebox {
     var start: Date = Date.now
     var end: Date = Date.now
     var quest: Quest?
+    var task: TaskItem?
 
-    init(start: Date, end: Date, quest: Quest?) {
+    init(start: Date, end: Date, quest: Quest?, task: TaskItem? = nil) {
         self.start = start
         self.end = end
-        self.quest = quest
+        self.quest = quest ?? task?.quest
+        self.task = task
     }
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
+
+    /// Verpasst: Plan-Block einer Aufgabe, dessen Ende vorbei ist und in dessen Zeitraum nichts erfasst wurde.
+    func isMissed(now: Date) -> Bool {
+        guard let task, end <= now else { return false }
+        return !(task.entries ?? []).contains { $0.start < end && $0.end > start }
+    }
 }
 
 /// Antworten auf die drei Fragen der Wochenreflexion (Design-System 6.6).
