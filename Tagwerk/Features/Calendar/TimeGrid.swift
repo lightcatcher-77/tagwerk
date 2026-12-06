@@ -295,10 +295,10 @@ struct DayTimeline: View {
         }
         .frame(width: eventWidth.map { $0 - 4 }, height: height, alignment: .topLeading)
         .background { DeviceBlockSurface(color: event.color) }
-        .overlay(alignment: .bottomLeading) {
-            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) { eventDetailID = event.id } }
+        .overlay(alignment: .topLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) { eventDetailID = event.id }.offset(y: height) }
         }
-        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        // Das Etikett liegt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
         .padding(.bottom, height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
@@ -523,10 +523,10 @@ struct DayTimeline: View {
         .frame(height: height, alignment: .top)
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
-        .overlay(alignment: .bottomLeading) {
-            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) { mergedID = item.id } }
+        .overlay(alignment: .topLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) { mergedID = item.id }.offset(y: height) }
         }
-        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        // Das Etikett liegt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
         .padding(.bottom, height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .frame(width: place.width)
@@ -928,10 +928,10 @@ struct DayTimeline: View {
             }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
-        .overlay(alignment: .bottomLeading) {
-            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color, onTap: onCalloutTap) }
+        .overlay(alignment: .topLeading) {
+            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color, onTap: onCalloutTap).offset(y: height) }
         }
-        // Das Etikett hängt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
+        // Das Etikett liegt unter dem Block: Platz in den Rahmen aufnehmen, sonst erreicht es kein Tippen.
         .padding(.bottom, !editing && height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
@@ -1157,7 +1157,6 @@ struct BlockCallout: View {
             Rectangle().fill(color).frame(width: 1.5, height: 3).offset(x: TW.Space.xs + 0.75, y: -3)
         }
         .padding(.top, 3)
-        .alignmentGuide(.bottom) { $0[.top] }
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
         .accessibilityHidden(onTap == nil)
