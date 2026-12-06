@@ -167,10 +167,8 @@ struct QuestDetailView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        #if os(iOS)
         // Gepushte Ansicht: Platz für Timer-Pille, Tab-Leiste und Plus-Knopf, wie auf Start.
         .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
-        #endif
         // Auf breiten Mac-Fenstern nicht über die ganze Breite ziehen, damit Ring und Plus beim Inhalt bleiben.
         .frame(maxWidth: TW.Size.listMaxWidth)
         .frame(maxWidth: .infinity)
@@ -180,11 +178,6 @@ struct QuestDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            #if os(macOS)
-            ToolbarItem(placement: .primaryAction) {
-                HabitButton(mode: .quest(quest), compact: true)
-            }
-            #endif
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }

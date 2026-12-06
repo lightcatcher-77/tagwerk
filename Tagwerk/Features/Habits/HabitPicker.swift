@@ -2,40 +2,23 @@ import SwiftUI
 import SwiftData
 
 /// Knopf für Habits (Start, Plan, Quest-Detail): öffnet die Liste der Habits.
-/// iPhone: unten links gegenüber vom Plus (ControlLayer); Mac: im Kopf der Ansicht.
+/// Unten links gegenüber vom Plus (ControlLayer), auf iPhone und Mac.
 struct HabitButton: View {
     var mode: HabitPanel.Mode
-    var compact = false   // Mac: kleines Symbol statt großem Glas-Knopf
     @State private var open = false
 
     var body: some View {
         Button { open = true } label: {
-            if compact {
-                Image(systemName: Icon.habit)
-                    .foregroundStyle(Color.twTextSecondary)
-                    .frame(width: TW.Size.chipLarge, height: TW.Size.chipLarge)
-            } else {
-                Image(systemName: Icon.habit)
-                    .font(.twSection)
-                    .frame(width: TW.Size.addButton, height: TW.Size.addButton)
-            }
+            Image(systemName: Icon.habit)
+                .font(.twSection)
+                .frame(width: TW.Size.addButton, height: TW.Size.addButton)
         }
-        .modifier(HabitButtonStyle(compact: compact))
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
         .accessibilityLabel("Habits")
         .popover(isPresented: $open) {
             HabitPanel(mode: mode) { open = false }
                 .presentationCompactAdaptation(.popover)
-        }
-    }
-}
-
-private struct HabitButtonStyle: ViewModifier {
-    let compact: Bool
-    func body(content: Content) -> some View {
-        if compact {
-            content.buttonStyle(.plain)
-        } else {
-            content.buttonStyle(.glass).buttonBorderShape(.circle)
         }
     }
 }

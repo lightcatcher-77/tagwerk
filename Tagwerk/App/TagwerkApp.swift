@@ -135,19 +135,12 @@ struct ControlLayer: View {
             if app.tray.isShown && app.tray.state == .open && !app.selecting {
                 PlannedTrayPanel(model: app.tray)
             }
-            #if os(macOS)
-            if app.tray.showsChip && !app.selecting {
-                HStack { PlannedTrayChip(model: app.tray); Spacer(minLength: 0) }
-            }
-            #endif
-            #if os(iOS)
-            // Auf dem Mac steht die Schnelleingabe fest unter „Heute“.
-            if app.selecting {
-                // Mehrfachauswahl ersetzt Plus und Schnelleingabe.
+            if app.selecting || app.section == .focus {
+                // Mehrfachauswahl und Fokus-Ansicht (Mac) ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last : nil) { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if showPill {
+            } else {
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille; Habits gegenüber links.
                 HStack {
                     if app.tray.showsChip { PlannedTrayChip(model: app.tray) }
@@ -167,7 +160,6 @@ struct ControlLayer: View {
                     }
                 }
             }
-            #endif
             if let toast = toasts.current {
                 UndoToast(message: toast.message, canUndo: toast.undo != nil) { toasts.undoCurrent() }
             }
