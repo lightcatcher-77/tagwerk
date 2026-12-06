@@ -156,14 +156,15 @@ struct PlanView: View {
                                 RoundedRectangle(cornerRadius: TW.Radius.card).stroke(Color.twAccent, lineWidth: 2)
                             }
                         }
-                        .dropDestination(for: String.self) { items, _ in
-                            let ok = items.first.map { dropFromTray($0, on: day) } ?? false
-                            targetDay = nil
-                            app.tray.finishDrag(reopen: !ok)
-                            return ok
-                        } isTargeted: { targeted in
-                            if targeted { targetDay = day } else if targetDay == day { targetDay = nil }
-                        }
+                        .onDrop(of: [.plainText], delegate: PlanDayDropDelegate(
+                            hover: { targeted in
+                                if targeted { targetDay = day } else if targetDay == day { targetDay = nil }
+                            },
+                            commit: { raw in
+                                let ok = dropFromTray(raw, on: day)
+                                targetDay = nil
+                                app.tray.finishDrag(reopen: !ok)
+                            }))
                 }
             }
             .padding(TW.Space.m)
@@ -294,6 +295,26 @@ struct PlanView: View {
                 withAnimation { proxy.scrollTo(Day.today, anchor: .center) }
             }
         }
+    }
+}
+
+/// Ablegen der Ablage-Karte auf eine Tages-Kachel. Die Karte kommt als NSItemProvider (Text), wie im Kalender.
+private struct PlanDayDropDelegate: DropDelegate {
+    let hover: (Bool) -> Void
+    let commit: (String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropEntered(info: DropInfo) { hover(true) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+    func dropExited(info: DropInfo) { hover(false) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            let raw = object as? String
+            Task { @MainActor in commit(raw ?? "") }
+        }
+        return true
     }
 }
 
