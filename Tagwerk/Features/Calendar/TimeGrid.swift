@@ -540,26 +540,49 @@ struct DayTimeline: View {
     }
 
     private func mergedSummary(_ item: CalendarBlock, segments: [TimeEntry]) -> some View {
-        VStack(alignment: .leading, spacing: TW.Space.s) {
-            Text(item.title).font(.twSection)
-            if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
-            Text("\(TWFormat.hm(item.recorded)) erfasst in \(segments.count) Abschnitten, nicht zusammenhängend")
-                .font(.twCaption).foregroundStyle(Color.twTextSecondary)
-            ForEach(segments) { entry in
-                HStack {
-                    Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end)) · \(TWFormat.hm(TWFormat.span(from: entry.start, to: entry.end)))")
-                        .font(.twMeta).monospacedDigit()
-                    Spacer(minLength: TW.Space.m)
-                    Button { mergedID = nil; detailBlock = makeBlock(entry) } label: { Image(systemName: Icon.edit) }
-                        .accessibilityLabel("Abschnitt bearbeiten")
-                    Button(role: .destructive) { mergedID = nil; deleteSegment(entry, title: item.title) } label: { Image(systemName: Icon.delete) }
-                        .accessibilityLabel("Abschnitt löschen")
+        VStack(alignment: .leading, spacing: TW.Space.m) {
+            HStack(alignment: .top, spacing: TW.Space.s) {
+                Capsule().fill(item.color).frame(width: 4)
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    Text(item.title).font(.twSection).lineLimit(2)
+                    Text("\(TWFormat.hm(item.recorded)) erfasst · \(segments.count) Abschnitte")
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
                 }
-                .buttonStyle(.borderless)
+                Spacer(minLength: 0)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: TW.Space.xs) {
+                ForEach(segments) { entry in
+                    HStack(spacing: TW.Space.s) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(TWFormat.clock(entry.start)) – \(TWFormat.clock(entry.end))")
+                                .font(.twMeta.weight(.semibold)).monospacedDigit()
+                            Text(TWFormat.hm(TWFormat.span(from: entry.start, to: entry.end)))
+                                .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                        }
+                        Spacer(minLength: TW.Space.m)
+                        Button { mergedID = nil; detailBlock = makeBlock(entry) } label: {
+                            Image(systemName: Icon.edit).frame(width: 36, height: 36).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Abschnitt bearbeiten")
+                        Button(role: .destructive) { mergedID = nil; deleteSegment(entry, title: item.title) } label: {
+                            Image(systemName: Icon.delete).frame(width: 36, height: 36).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Abschnitt löschen")
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xxs)
+                    .background(item.color.opacity(TW.Size.entryTint), in: RoundedRectangle.tw(TW.Radius.block))
+                }
             }
         }
         .padding(TW.Space.m)
-        .frame(minWidth: 260, alignment: .leading)
+        .frame(minWidth: 280, idealWidth: 320, maxWidth: 360, alignment: .leading)
+        #if os(iOS)
+        // Auf dem iPhone sonst ein leeres, zu kleines Sheet: als skaliertes Fenster aufpoppen lassen.
+        .presentationCompactAdaptation(.popover)
+        #endif
     }
 
     private func deleteSegment(_ entry: TimeEntry, title: String) {
@@ -1115,7 +1138,7 @@ struct BlockCallout: View {
         }
         .padding(.top, 3)
         .alignmentGuide(.bottom) { $0[.top] }
-        .allowsHitTesting(false)
+        .contentShape(Rectangle())
         .accessibilityHidden(true)
     }
 }
