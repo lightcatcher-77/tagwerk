@@ -847,7 +847,10 @@ struct DayTimeline: View {
                 Text(TWFormat.clock(date))
                     .font(.twCaption.weight(.bold)).monospacedDigit()
                     .foregroundStyle(Color.twOnAccent)
-                    .padding(.horizontal, 6)
+                    // Immer einzeilig: bei großer Schrift lieber verkleinern als umbrechen („11:5“ / „5“).
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 4)
                     .background(Color.twAccent, in: Capsule())
                     .frame(width: TW.Size.hourLabelWidth, alignment: .leading)
                     .padding(.leading, -TW.Size.hourLabelWidth)
