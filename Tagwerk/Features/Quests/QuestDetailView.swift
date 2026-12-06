@@ -70,8 +70,8 @@ struct QuestDetailView: View {
 
     /// Ablegen einer Aufgabe: sie gehört danach zum Deliverable, dessen Kopf darüber steht (auch bei
     /// eingeklapptem Kopf). Die Reihenfolge innerhalb eines Deliverables bleibt automatisch (offen, Datum,
-    /// Plan-Reihenfolge). Einen Kopf zu ziehen bewirkt nichts; Köpfe sind bewusst nicht moveDisabled,
-    /// damit auch leere Deliverables ein Ziel sind.
+    /// Plan-Reihenfolge). Köpfe sind moveDisabled, sonst fängt das Ziehen der Liste ihren Langdruck
+    /// (Inline-Bearbeitung) ab; als Ablageziel bleiben sie trotzdem erhalten.
     private func move(from source: IndexSet, to destination: Int) {
         let all = rows
         guard let index = source.first, case .task(let task) = all[index] else { return }
@@ -121,6 +121,7 @@ struct QuestDetailView: View {
                 switch row {
                 case .deliverable(let d):
                     deliverableHeader(d)
+                        .moveDisabled(true)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .swipeActions(edge: .leading) {
