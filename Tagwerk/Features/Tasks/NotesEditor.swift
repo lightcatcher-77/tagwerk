@@ -145,27 +145,31 @@ struct NotesEditor: View {
     }
 
     #if os(iOS)
-    /// Glasleiste über der Tastatur: Aa-Menü (Zeichenformat), Listen, Einzug, Fertig.
+    /// Glasleiste über der Tastatur: alle Formate einzeln (seitlich wischbar), Fertig fest rechts.
     @ToolbarContentBuilder
     private var keyboardBar: some ToolbarContent {
-        ToolbarItemGroup(placement: .keyboard) {
-            Menu {
-                Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
-                Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
-                Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
-                Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
-            } label: {
-                Text("Aa").font(.twTask)
+        ToolbarItem(placement: .keyboard) {
+            HStack(spacing: TW.Space.xs) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: TW.Space.xs) {
+                        Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
+                        Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
+                        Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
+                        Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
+                        Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
+                        Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
+                        Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
+                        Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
+                        Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                Button("Fertig", systemImage: Icon.done) { editing = false }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.twAccent)
             }
-            Menu {
-                Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
-                Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
-                Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
-            } label: {
-                Image(systemName: Icon.bulletList)
-            }
-            Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
-            Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
+            .frame(maxWidth: .infinity)
         }
     }
     #endif
