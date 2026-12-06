@@ -31,6 +31,16 @@ struct HourLabels: View {
                         .foregroundStyle(Color.twTextSecondary)
                         .opacity(hidesNearNow && abs(minutes - hour * 60) < 10 ? 0 : 1)
                         .frame(width: TW.Size.hourLabelWidth, height: hourHeight, alignment: .topLeading)
+                        .overlay(alignment: .topLeading) {
+                            // Weit hineingezoomt: zusätzlich die halbe Stunde, blasser.
+                            if hourHeight >= TW.Size.halfHourZoom {
+                                Text(String(format: "%02d:30", hour))
+                                    .font(.twCaption).monospacedDigit()
+                                    .foregroundStyle(Color.twTextSecondary.opacity(0.6))
+                                    .opacity(hidesNearNow && abs(minutes - hour * 60 - 30) < 10 ? 0 : 1)
+                                    .offset(y: hourHeight / 2)
+                            }
+                        }
                         .offset(y: -8)
                         .id(hour)
                 }
@@ -280,6 +290,9 @@ struct DayTimeline: View {
         }
         .frame(width: eventWidth.map { $0 - 4 }, height: height, alignment: .topLeading)
         .background { DeviceBlockSurface(color: event.color) }
+        .overlay(alignment: .bottomLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: event.title, color: event.color) }
+        }
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .onTapGesture { eventDetailID = event.id }
@@ -390,6 +403,11 @@ struct DayTimeline: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: hourHeight, maxHeight: hourHeight)
                 .overlay(alignment: .top) { Rectangle().fill(Color.twHairline).frame(height: 1) }
+                .overlay {
+                    if hourHeight >= TW.Size.halfHourZoom {
+                        Rectangle().fill(Color.twHairline.opacity(0.5)).frame(height: 1)
+                    }
+                }
             }
         }
     }
@@ -450,6 +468,9 @@ struct DayTimeline: View {
         .frame(height: height, alignment: .top)
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+        .overlay(alignment: .bottomLeading) {
+            if height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: item.title, color: item.color) }
+        }
         .padding(.horizontal, 2)
         .frame(width: place.width)
         .opacity(isActiveLayer(item) ? 1 : 0.55)
@@ -785,6 +806,11 @@ struct DayTimeline: View {
                         Text(targetDay.formatted(.dateTime.weekday(.abbreviated).day()))
                             .font(.twCaption.weight(.semibold))
                             .foregroundStyle(symbolColor)
+                    } else if !editing && height >= TW.Size.timeBlockTitleMinHeight * 3 {
+                        // Genug Höhe (hineingezoomt): Uhrzeit als dritte Stufe, wie in Apples Kalender.
+                        Text("\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
+                            .font(.twCaption).monospacedDigit()
+                            .foregroundStyle(strong ? onColor.opacity(0.8) : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
@@ -806,6 +832,9 @@ struct DayTimeline: View {
             }
         }
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
+        .overlay(alignment: .bottomLeading) {
+            if !editing && height < TW.Size.timeBlockTitleMinHeight { BlockCallout(title: title, color: color) }
+        }
         .padding(.horizontal, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(planned ? "Timebox " : "")\(title), \(TWFormat.clock(start)) bis \(TWFormat.clock(end))")
@@ -896,6 +925,31 @@ struct MergedGapHatch: View {
                 layer.stroke(lines, with: .color(color.opacity(0.28)), lineWidth: 1)
             }
         }
+    }
+}
+
+/// Beschriftung eines Blocks, der für seinen Titel zu niedrig ist (weit herausgezoomt oder sehr kurz):
+/// kleines Etikett, das unten am Block hängt und über einen Farbstrich mit ihm verbunden ist.
+struct BlockCallout: View {
+    let title: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: TW.Space.xxs) {
+            Capsule().fill(color).frame(width: 3, height: 10)
+            Text(title).font(.twCaption).lineLimit(1).foregroundStyle(Color.twTextPrimary)
+        }
+        .padding(.horizontal, TW.Space.xs).padding(.vertical, 1)
+        .background(Color.twSurface1, in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.5), lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+            // Verbindung zum Block: kurzer Strich vom Blockrand zum Etikett.
+            Rectangle().fill(color).frame(width: 1.5, height: 3).offset(x: TW.Space.xs + 0.75, y: -3)
+        }
+        .padding(.top, 3)
+        .alignmentGuide(.bottom) { $0[.top] }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

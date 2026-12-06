@@ -15,8 +15,9 @@ struct CalendarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
     @State private var scrollPos = ScrollPosition()
-    /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar.
-    @State private var hourHeight = TW.Size.hourHeight
+    /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar und gespeichert.
+    @AppStorage(SettingKey.calendarHourHeight) private var storedHourHeight = Double(TW.Size.hourHeight)
+    private var hourHeight: CGFloat { CGFloat(storedHourHeight) }
     @State private var pinchBase: (height: CGFloat, offset: CGFloat)?
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
@@ -162,7 +163,7 @@ struct CalendarView: View {
                 let new = min(max(base.height * value.magnification, Self.hourHeightRange.lowerBound),
                               Self.hourHeightRange.upperBound)
                 let anchorY = value.startLocation.y
-                hourHeight = new
+                storedHourHeight = Double(new)
                 app.tray.hourHeight = new
                 scrollPos.scrollTo(y: max(0, (base.offset + anchorY) * new / base.height - anchorY))
             }
@@ -213,9 +214,27 @@ struct CalendarView: View {
                 }
             }
         }
+        .overlay(alignment: .topTrailing) { resetZoomButton }
         .padding(.bottom, isCompact ? 0 : TW.Space.m)
         .frame(maxHeight: .infinity)
         .layoutPriority(1)
+        .onAppear { app.tray.hourHeight = hourHeight }
+    }
+
+    /// Erscheint nur, wenn gezoomt wurde: stellt die Standard-Stundenhöhe wieder her.
+    @ViewBuilder private var resetZoomButton: some View {
+        if abs(hourHeight - TW.Size.hourHeight) > 1 {
+            Button {
+                withAnimation(.snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
+                app.tray.hourHeight = TW.Size.hourHeight
+            } label: {
+                Label("Standardgröße", systemImage: Icon.resetZoom).labelStyle(.iconOnly)
+            }
+            .buttonStyle(.glass)
+            .help("Zoom zurücksetzen")
+            .padding(TW.Space.s)
+            .transition(.opacity)
+        }
     }
 
     /// Plus-Knopf: Im Quest-Modus eine Stunde Timebox ab der nächsten Viertelstunde, sonst die letzten 15 Minuten.
