@@ -67,7 +67,7 @@ struct PhoneRootView: View {
         }
         .tint(.twAccent)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .toolbarVisibility(sizeClass == .compact && app.tray.state == .dragging ? .hidden : .visible, for: .tabBar)
+        .toolbarVisibility(.visible, for: .tabBar)
         .safeAreaBar(edge: .leading) {
             if sizeClass == .regular { AblageSidePanel(model: app.tray) }
         }

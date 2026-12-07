@@ -224,8 +224,6 @@ struct TargetDock: View {
             ScrollView(.horizontal) {
                 HStack(spacing: TW.Space.xs) {
                     dayTargets(count: 5)
-                    sectionTarget(.plan)
-                    sectionTarget(.calendar)
                 }
             }
             .scrollIndicators(.hidden)
@@ -253,18 +251,6 @@ struct TargetDock: View {
                     return moved
                 }
         }
-    }
-
-    private func sectionTarget(_ section: AppState.Section) -> some View {
-        let title = section == .plan ? "Plan" : "Kalender"
-        let icon = section == .plan ? Icon.week : Icon.calendar
-        return Label(title, systemImage: icon)
-            .font(.twMeta.weight(.semibold)).lineLimit(1).fixedSize()
-            .padding(.horizontal, TW.Space.s)
-            .frame(minHeight: 40)
-            .background(Color.twSurface1, in: Capsule())
-            .springLoadingBehavior(.enabled)
-            .onTapGesture { app.section = section }
     }
 
     private func dayLabel(_ day: Date) -> String {
