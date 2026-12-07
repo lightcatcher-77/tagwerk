@@ -46,7 +46,7 @@ struct HabitPanel: View {
     @State private var editingHabit: Habit?
     @FocusState private var newFocused: Bool
 
-    private var weekDays: [Date] { (0..<7).map { Day.adding($0) } }
+    private var weekDays: [Date] { (0...7).map { Day.adding($0) } }
 
     /// In der Quest nur Habits anderer Quests bzw. ohne Quest (zum Zuordnen); sonst alle.
     private var listed: [Habit] {
@@ -104,6 +104,7 @@ struct HabitPanel: View {
     }
 
     private var dayChips: some View {
+        ScrollView(.horizontal) {
         HStack(spacing: TW.Space.xxs) {
             ForEach(weekDays, id: \.self) { day in
                 let on = days.contains(day)
@@ -114,7 +115,7 @@ struct HabitPanel: View {
                         Text(day.formatted(.dateTime.weekday(.short))).font(.twCaption)
                         Text(day.formatted(.dateTime.day())).font(.twMeta).monospacedDigit()
                     }
-                    .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget)
+                    .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                     .foregroundStyle(on ? Color.twOnAccent : Color.twTextPrimary)
                     .background(on ? Color.twAccent : Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
                 }
@@ -122,6 +123,8 @@ struct HabitPanel: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        }
+        .scrollIndicators(.hidden)
     }
 
     /// Wie bei der Schnelleingabe: oben oder unten in die Tagesliste.
