@@ -11,56 +11,78 @@ struct MacRootView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @FocusState private var detailFocused: Bool
+    @State private var hoveredSection: AppState.Section?
+    @State private var showAblageSidebar = false
 
     var body: some View {
         @Bindable var app = app
         // Unten Platz für Plus und Habit-Knopf; der Kalender regelt seine Zeitachse selbst.
-        NavigationStack(path: $app.questPath) {
-            detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
-                                  for: .scrollContent)
+        HStack(spacing: 0) {
+            if showAblageSidebar {
+                AblageSidePanel(model: app.tray)
+                    .frame(width: 190)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            NavigationStack(path: $app.questPath) {
+                detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
+                                      for: .scrollContent)
+            }
+                // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
+                .id(app.section)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar(removing: .title)
+                .toolbar {
+                    if app.section == .focus {
+                        ToolbarItem(placement: .navigation) {
+                            Button("Zurück", systemImage: Icon.back) { app.section = .today }
+                                .keyboardShortcut(.cancelAction)
+                        }
+                    } else {
+                        ToolbarItem(placement: .navigation) {
+                            // Erneuter Klick auf „Quests“ führt wie Zurück zur Übersicht.
+                            HStack(spacing: 4) {
+                                Button {
+                                    withAnimation(TW.Motion.standard) { showAblageSidebar.toggle() }
+                                } label: {
+                                    Image(systemName: Icon.sidebar)
+                                        .font(.system(size: 20, weight: .medium))
+                                        .frame(width: 52, height: 52)
+                                        .modifier(MacToolbarSelectionGlass(isSelected: showAblageSidebar))
+                                }
+                                .buttonStyle(.plain)
+                                .help(showAblageSidebar ? "Ablage ausblenden" : "Ablage einblenden")
+                                .accessibilityLabel(showAblageSidebar ? "Ablage ausblenden" : "Ablage einblenden")
+                                sectionButton("Start", .today)
+                                sectionButton("Plan", .plan)
+                                sectionButton("Kalender", .calendar)
+                                sectionButton("Quests", .quests)
+                                sectionButton("Rückblick", .review)
+                            }
+                            .frame(height: 52)
+                            // Tahoe zieht die native Glasgruppe unter die Toolbar-Mitte;
+                            // der Inhalt sitzt sonst sichtbar zu hoch in der Kapsel.
+                            .offset(y: 7)
+                        }
+                        if timer.isActive {
+                            ToolbarItem(placement: .principal) {
+                                TimerPill(compact: true) { app.section = .focus }
+                                    .frame(width: TW.Size.pillMacWidth)
+                            }
+                            .sharedBackgroundVisibility(.hidden)
+                        }
+                    }
+                }
         }
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
-            // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
-            .id(app.section)
             .safeAreaBar(edge: .bottom) { ControlLayer(showPill: false) }
             .focusable()
             .focused($detailFocused)
             .focusEffectDisabled()
             .onKeyPress(phases: .down, action: handleKey)
-            .toolbar(removing: .title)
-            .toolbar {
-                if app.section == .focus {
-                    ToolbarItem(placement: .navigation) {
-                        Button("Zurück", systemImage: Icon.back) { app.section = .today }
-                            .keyboardShortcut(.cancelAction)
-                    }
-                } else {
-                    ToolbarItem(placement: .navigation) {
-                        // Erneuter Klick auf „Quests“ führt wie Zurück zur Übersicht.
-                        Picker("Bereich", selection: Binding { app.section } set: {
-                            app.questPath = []
-                            app.section = $0
-                        }) {
-                            Text("Start").tag(AppState.Section.today)
-                            Text("Plan").tag(AppState.Section.plan)
-                            Text("Kalender").tag(AppState.Section.calendar)
-                            Text("Quests").tag(AppState.Section.quests)
-                            Text("Rückblick").tag(AppState.Section.review)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    if timer.isActive {
-                        ToolbarItem(placement: .principal) {
-                            TimerPill(compact: true) { app.section = .focus }
-                                .frame(width: TW.Size.pillMacWidth)
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                }
+            .onAppear {
+                detailFocused = true
             }
-            .onAppear { detailFocused = true }
             .onChange(of: app.section) {
                 app.questPath = []
                 detailFocused = true
@@ -73,6 +95,31 @@ struct MacRootView: View {
             }
     }
 
+    private func sectionButton(_ title: String, _ section: AppState.Section) -> some View {
+        Button {
+            app.questPath = []
+            app.section = section
+        } label: {
+            Text(title)
+                .font(.twBody.weight(app.section == section ? .semibold : .medium))
+                .foregroundStyle(app.section == section ? Color.twTextPrimary : Color.twTextSecondary)
+                .padding(.horizontal, TW.Space.m).frame(height: 48)
+                .modifier(MacToolbarSelectionGlass(isSelected: app.section == section))
+        }
+        .buttonStyle(.plain)
+        .springLoadingBehavior(.enabled)
+        .onHover { inside in
+            if inside && app.tray.isDragging { hoveredSection = section }
+            else if hoveredSection == section { hoveredSection = nil }
+        }
+        .popover(isPresented: Binding(
+            get: { app.tray.isDragging && hoveredSection == section },
+            set: { if !$0 && hoveredSection == section { hoveredSection = nil } }
+        ), arrowEdge: .bottom) {
+            PlanningQuickDropPopover(showUnscheduled: section == .plan)
+        }
+    }
+
     @ViewBuilder private var detail: some View {
         switch app.section {
         case .today:
@@ -80,7 +127,7 @@ struct MacRootView: View {
         case .plan:
             PlanView()
         case .calendar:
-            CalendarView()
+            CalendarView().padding(.top, TW.Space.xs)
         case .focus:
             FocusView(platform: .mac) { app.section = .today }
         case .quests:
@@ -143,6 +190,51 @@ struct MacRootView: View {
             return .ignored
         }
         return .handled
+    }
+}
+
+private struct MacToolbarSelectionGlass: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let isSelected: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isSelected {
+            content
+                .background {
+                    Group {
+                        if reduceTransparency {
+                            Capsule().fill(Color.twSurface2)
+                        } else {
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .overlay {
+                                    Capsule().fill(Color.twAccent.opacity(0.10))
+                                }
+                                .overlay {
+                                    Capsule().fill(
+                                        LinearGradient(
+                                            colors: [.white.opacity(0.14), .white.opacity(0.015)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                }
+                        }
+                    }
+                    .frame(height: 38)
+                    .padding(.horizontal, 5)
+                }
+                .overlay {
+                    Capsule()
+                        .strokeBorder(Color.twTextPrimary.opacity(0.14), lineWidth: 0.75)
+                        .frame(height: 38)
+                        .padding(.horizontal, 5)
+                        .allowsHitTesting(false)
+                }
+        } else {
+            content
+        }
     }
 }
 #endif

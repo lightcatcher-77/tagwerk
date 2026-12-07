@@ -28,7 +28,7 @@ struct HabitButton: View {
 /// vorhandene der Quest zuordnen.
 struct HabitPanel: View {
     enum Mode {
-        case today, week, quest(Quest)
+        case today, week, quest(Quest), deliverable(Deliverable)
     }
 
     let mode: Mode
@@ -36,11 +36,14 @@ struct HabitPanel: View {
 
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppState.self) private var app
     @Query(sort: \Habit.sortIndex) private var habits: [Habit]
     @State private var selected: Set<PersistentIdentifier> = []
     @State private var days: Set<Date> = [Day.today]
     @State private var atTop = false
     @State private var newName = ""
+    @State private var newMinutes = 30
+    @State private var editingHabit: Habit?
     @FocusState private var newFocused: Bool
 
     private var weekDays: [Date] { (0..<7).map { Day.adding($0) } }
@@ -48,6 +51,7 @@ struct HabitPanel: View {
     /// In der Quest nur Habits anderer Quests bzw. ohne Quest (zum Zuordnen); sonst alle.
     private var listed: [Habit] {
         if case .quest(let quest) = mode { return habits.filter { $0.quest?.persistentModelID != quest.persistentModelID } }
+        if case .deliverable(let deliverable) = mode { return habits.filter { $0.deliverable?.persistentModelID != deliverable.persistentModelID } }
         return habits
     }
     private var targetDays: [Date] {
@@ -56,6 +60,11 @@ struct HabitPanel: View {
     }
     private var presetQuest: Quest? {
         if case .quest(let quest) = mode { return quest }
+        if case .deliverable(let deliverable) = mode { return deliverable.quest }
+        return nil
+    }
+    private var presetDeliverable: Deliverable? {
+        if case .deliverable(let deliverable) = mode { return deliverable }
         return nil
     }
     private var isQuestMode: Bool { presetQuest != nil }
@@ -86,6 +95,7 @@ struct HabitPanel: View {
         }
         .padding(TW.Space.m)
         .frame(width: 300)
+        .sheet(item: $editingHabit) { HabitEditSheet(habit: $0) }
     }
 
     private var addTitle: String {
@@ -138,7 +148,8 @@ struct HabitPanel: View {
         return Button {
             if isQuestMode {
                 habit.quest = presetQuest
-                toasts.show("„\(habit.name)“ zur Quest hinzugefügt")
+                habit.deliverable = presetDeliverable
+                toasts.show("„\(habit.name)“ hinzugefügt")
             } else if on {
                 selected.remove(habit.persistentModelID)
             } else {
@@ -161,10 +172,18 @@ struct HabitPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Habit bearbeiten", systemImage: Icon.edit) { editingHabit = habit }
+        }
+        .onDrag {
+            app.tray.beginDrag(habit)
+            return NSItemProvider(object: AblageTray.habitPayload as NSString)
+        }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var newField: some View {
+        VStack(spacing: TW.Space.xs) {
         HStack(spacing: TW.Space.xs) {
             TextField("Neuer Habit …", text: $newName)
                 .font(.twTask).textFieldStyle(.plain)
@@ -188,12 +207,17 @@ struct HabitPanel: View {
             RoundedRectangle.tw(TW.Radius.s)
                 .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
         }
+        Stepper(value: $newMinutes, in: 5...480, step: 5) {
+            LabeledContent("Kalenderdauer", value: TWFormat.duration(TimeInterval(newMinutes * 60)))
+                .font(.twMeta)
+        }
+        }
     }
 
     private func create() {
         let name = newName.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return }
-        let habit = Habit(name: name, quest: presetQuest)
+        let habit = Habit(name: name, quest: presetQuest, deliverable: presetDeliverable, durationMinutes: newMinutes)
         context.insert(habit)
         if !isQuestMode { selected.insert(habit.persistentModelID) }
         newName = ""
@@ -212,7 +236,7 @@ struct HabitPanel: View {
             for habit in chosen {
                 let exists = (habit.instances ?? []).contains { $0.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true }
                 if exists { continue }
-                let task = TaskItem(title: habit.name, day: day, quest: habit.quest)
+                let task = TaskItem(title: habit.name, day: day, quest: habit.quest, deliverable: habit.deliverable)
                 task.habit = habit
                 context.insert(task)
                 task.sortIndex = atTop ? lowest - chosen.count + created.count : now + created.count
@@ -227,5 +251,43 @@ struct HabitPanel: View {
             }
         }
         onClose()
+    }
+}
+
+struct HabitEditSheet: View {
+    let habit: Habit
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var minutes: Int
+
+    init(habit: Habit) {
+        self.habit = habit
+        _name = State(initialValue: habit.name)
+        _minutes = State(initialValue: habit.durationMinutes)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                Stepper(value: $minutes, in: 5...480, step: 5) {
+                    LabeledContent("Kalenderdauer", value: TWFormat.duration(TimeInterval(minutes * 60)))
+                }
+            }
+            .navigationTitle("Habit bearbeiten")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") {
+                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        habit.name = trimmed
+                        habit.durationMinutes = minutes
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
     }
 }

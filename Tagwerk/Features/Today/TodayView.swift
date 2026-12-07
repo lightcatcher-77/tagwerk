@@ -109,7 +109,7 @@ struct TodayView: View {
                 Text("ÜBERFÄLLIG").font(.twCaption).tracking(1).foregroundStyle(Color.twWarning)
                     .plainRow()
                 ForEach(overdueTasks) { task in
-                    TaskRow(task: task, accessory: AnyView(RescheduleButtons(task: task)))
+                    TaskRow(task: task, accessory: AnyView(RescheduleButtons(task: task)), showsPlannedTimebox: true)
                         .accessibilityAction(named: "Auf heute") {
                             TaskActions.move(task, to: today, toasts: toasts)
                         }
@@ -144,14 +144,14 @@ struct TodayView: View {
             }
 
             Section {
-                ForEach(shownOpen) { TaskRow(task: $0) }
+                ForEach(shownOpen) { TaskRow(task: $0, showsPlannedTimebox: true) }
                     .onMove(perform: move)
             }
 
             if !doneTasks.isEmpty {
                 Section {
                     if showDone {
-                        ForEach(doneTasks) { TaskRow(task: $0) }
+                        ForEach(doneTasks) { TaskRow(task: $0, showsPlannedTimebox: true) }
                     }
                 } header: {
                     Button {

@@ -7,6 +7,7 @@ struct TaskRow: View {
     let task: TaskItem
     var accessory: AnyView? = nil
     var showsDate = false
+    var showsPlannedTimebox = false
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -14,13 +15,44 @@ struct TaskRow: View {
     @State private var editing = false
     @State private var pickingDate = false
 
-    var body: some View {
+    private var taskDayBinding: Binding<Date> {
+        Binding<Date>(
+            get: { task.day ?? Day.today },
+            set: { TaskActions.move(task, to: $0, toasts: toasts) }
+        )
+    }
+
+    /// Nächste noch laufende oder kommende Timebox. Bereits vergangene Blöcke werden nicht angezeigt.
+    private var nextTimeboxLabel: String? {
+        guard showsPlannedTimebox else { return nil }
+        let now = Date.now
+        guard let next = (task.timeboxes ?? [])
+            .filter({ $0.end > now })
+            .min(by: { lhs, rhs in
+                let lhsIsActive = lhs.start <= now
+                let rhsIsActive = rhs.start <= now
+                if lhsIsActive != rhsIsActive { return lhsIsActive }
+                if lhsIsActive { return lhs.end < rhs.end }
+                return lhs.start < rhs.start
+            })
+        else { return nil }
+        let day = Calendar.current.startOfDay(for: next.start)
+        let dayPrefix = task.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
+            ? ""
+            : "\(TWFormat.planDay(day)), "
+        return "\(dayPrefix)\(TWFormat.clock(next.start))–\(TWFormat.clock(next.end)) geplant"
+    }
+
+    private func dismissDatePicker() { pickingDate = false }
+
+    private var card: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
                  onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : TaskActions.startTimer(task, timer: timer, toasts: toasts) },
                  isRunning: timer.isRunning, accessory: accessory,
                  selection: app.selecting ? app.selected.contains(task.uid) : nil,
-                 showsDate: showsDate)
+                 showsDate: showsDate, plannedTimebox: nextTimeboxLabel)
+        .clipShape(RoundedRectangle.tw(TW.Radius.card))
         .onTapGesture {
             if app.selecting {
                 app.toggleSelection(task)
@@ -33,54 +65,52 @@ struct TaskRow: View {
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
+    }
+
+    private var popoverCard: some View {
+        card
         .popover(isPresented: $pickingDate) {
-            TWDatePopover(selection: Binding(
-                get: { task.day ?? Day.today },
-                set: { TaskActions.move(task, to: $0, toasts: toasts) }
-            )) { pickingDate = false }
+            TWDatePopover(selection: taskDayBinding, onPick: dismissDatePicker)
             .presentationCompactAdaptation(.popover)
         }
-        .swipeActions(edge: .leading) {
-            // Erste Aktion = volles Wischen nach rechts. In der Mehrfachauswahl gibt es keine Wisch-Aktionen.
-            if !app.selecting {
-            Button("Löschen", systemImage: Icon.delete, role: .destructive) {
-                TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
-            }
-            .tint(.twDanger)
-            }
-            if !task.isDone && !app.selecting {
-                Button("Datum", systemImage: Icon.week) { pickingDate = true }
-                    .tint(.twAccent)
-            }
-        }
-        .swipeActions(edge: .trailing) {
-            if !app.selecting {
-            Button(task.isDone ? "Nicht erledigt" : "Erledigt", systemImage: Icon.done) {
-                TaskActions.toggleDone(task, timer: timer, toasts: toasts)
-            }
-            .tint(.twSuccess)
-            }
-            if !task.isDone && !app.selecting {
-                Button("Auf morgen", systemImage: Icon.tomorrow) {
-                    TaskActions.move(task, to: Day.adding(1), toasts: toasts)
-                }
-                if task.day != nil {
-                    Button("Irgendwann", systemImage: Icon.backlog) {
-                        TaskActions.move(task, to: nil, toasts: toasts)
-                    }
-                    .tint(.twWarning)
-                }
-            }
-        }
-        .contextMenu { TaskMenu(task: task) }
+        .swipeActions(edge: .leading) { leadingSwipeActions }
+        .swipeActions(edge: .trailing) { trailingSwipeActions }
+    }
+
+    private var accessibleCard: some View {
+        popoverCard
+        .contextMenu { TaskMenu(task: task) { pickingDate = true } }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
         .accessibilityAction(named: "Datum wählen") { pickingDate = true }
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
-        .accessibilityAction(named: "Auf morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
+        .accessibilityAction(named: task.day.map(Calendar.current.isDateInToday) == true ? "Auf morgen" : "Auf heute") {
+            let isToday = task.day.map(Calendar.current.isDateInToday) == true
+            TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
+        }
         .accessibilityAction(named: "Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
+    }
+
+    private var row: some View {
+        accessibleCard
+        .overlay(alignment: .bottom) {
+            if !task.isDone && (app.section == .today || app.section == .plan) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.twTextSecondary)
+                    .frame(width: TW.Size.tapTarget, height: 22)
+                    .contentShape(Rectangle())
+                    .onDrag {
+                        app.tray.beginTaskDrag(task)
+                        return NSItemProvider(object: task.uid.uuidString as NSString)
+                    }
+                    .accessibilityLabel("Aufgabe verschieben")
+                    .offset(y: 8)
+            }
+        }
+        .padding(.bottom, !task.isDone && (app.section == .today || app.section == .plan) ? TW.Space.xs : 0)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
@@ -94,6 +124,61 @@ struct TaskRow: View {
         }
     }
 
+    var body: some View {
+        #if os(macOS)
+        if task.isDone {
+            row
+        } else {
+            row.draggable(task.uid.uuidString)
+                .onDragSessionUpdated { session in
+                    guard session.draggedItemIDs(for: String.self).contains(task.uid.uuidString) else { return }
+                    switch session.phase {
+                    case .active: app.tray.beginTaskDrag(task)
+                    case .ended: app.tray.finishDrag(reopen: false)
+                    default: break
+                    }
+                }
+        }
+        #else
+        row
+        #endif
+    }
+
+    @ViewBuilder private var leadingSwipeActions: some View {
+            // Erste Aktion = volles Wischen nach rechts. In der Mehrfachauswahl gibt es keine Wisch-Aktionen.
+            if !app.selecting {
+            Button("Löschen", systemImage: Icon.delete, role: .destructive) {
+                TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+            }
+            .tint(.twDanger)
+            }
+            if !task.isDone && !app.selecting {
+                Button { pickingDate = true } label: { Label("Datum", systemImage: Icon.week) }
+                    .tint(.twAccent)
+            }
+    }
+
+    @ViewBuilder private var trailingSwipeActions: some View {
+            if !app.selecting {
+            Button(task.isDone ? "Nicht erledigt" : "Erledigt", systemImage: Icon.done) {
+                TaskActions.toggleDone(task, timer: timer, toasts: toasts)
+            }
+            .tint(.twSuccess)
+            }
+            if !task.isDone && !app.selecting {
+                let isToday = task.day.map(Calendar.current.isDateInToday) == true
+                Button(isToday ? "Auf morgen" : "Auf heute", systemImage: isToday ? Icon.tomorrow : Icon.today) {
+                    TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
+                }
+                if task.day != nil {
+                    Button("Irgendwann", systemImage: Icon.backlog) {
+                        TaskActions.move(task, to: nil, toasts: toasts)
+                    }
+                    .tint(.twWarning)
+                }
+            }
+    }
+
     /// Mac: ⌘- oder ⇧-Klick startet die Mehrfachauswahl.
     private var startsSelectionByModifier: Bool {
         #if os(macOS)
@@ -104,9 +189,10 @@ struct TaskRow: View {
     }
 }
 
-/// Kontextmenü einer Aufgabe (5.14), erweitert um Quests Verschieben-Ziele.
+/// Kontextmenü einer Aufgabe mit Datumsauswahl und Quest-Zuordnung.
 struct TaskMenu: View {
     let task: TaskItem
+    let chooseDate: () -> Void
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -118,20 +204,7 @@ struct TaskMenu: View {
         Button("Auswählen", systemImage: Icon.select) { app.beginSelection(with: task) }
         if !task.isDone {
             Button("Timer starten", systemImage: Icon.play) { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
-            Menu {
-                Button("Heute") { TaskActions.move(task, to: Day.today, toasts: toasts) }
-                Button("Morgen") { TaskActions.move(task, to: Day.adding(1), toasts: toasts) }
-                // Die übrigen Tage des Plans (bis +7), damit man auch auf dem iPhone jeden Tag erreicht.
-                ForEach(2...7, id: \.self) { offset in
-                    let day = Day.adding(offset)
-                    Button(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) {
-                        TaskActions.move(task, to: day, toasts: toasts)
-                    }
-                }
-                Button("Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
-            } label: {
-                Label("Verschieben", systemImage: Icon.week)
-            }
+            Button("Datum", systemImage: Icon.week, action: chooseDate)
         }
         Menu {
             Button("Sonstiges") { task.quest = nil; task.deliverable = nil }

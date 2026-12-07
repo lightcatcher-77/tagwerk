@@ -11,6 +11,8 @@ struct QuickInputBar: View {
     /// Tag für neue Aufgaben; nil = „Irgendwann“.
     var day: Date? = Day.today
     var inline = false
+    /// Überschreibt den Platzhalter für kontextuelle Eingaben, etwa in einem Plan-Tag.
+    var placeholderText: String?
     /// Vorgewählte Quest (geöffnete Quest-Detailseite); per Chip abwählbar.
     var presetQuest: Quest?
     var onClose: () -> Void = {}
@@ -52,6 +54,7 @@ struct QuickInputBar: View {
         return base.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private var placeholder: String {
+        if let placeholderText { return placeholderText }
         if inline { return day == nil ? "Irgendwann …" : "Aufgabe hinzufügen …" }
         return day == nil ? "Irgendwann … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)"
     }
@@ -76,8 +79,9 @@ struct QuickInputBar: View {
     }
 
     private var textField: some View {
-        TextField(placeholder, text: $text)
+        TextField(placeholder, text: $text, axis: inline ? .vertical : .horizontal)
             .font(.twTask)
+            .lineLimit(inline ? 1...2 : 1...1)
             .textFieldStyle(.plain)
             .focused($focused)
             .onSubmit(submit)

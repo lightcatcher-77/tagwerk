@@ -129,7 +129,7 @@ struct FocusView: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
 
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                    TimelineView(.periodic(from: tickStart, by: 1)) { context in
                         clock(task, at: context.date)
                     }
 
@@ -176,6 +176,16 @@ struct FocusView: View {
         (timer.usesPomodoro || task.estimatedMinutes > 0) && !typeSize.isAccessibilitySize
     }
 
+    /// Takt knapp nach jeder vollen Sekunde der Uhr, damit sie in derselben Sekunde springt
+    /// wie der Timer in der Liste und in Vorssaints Insel.
+    private var tickStart: Date {
+        if timer.usesPomodoro, let end = timer.phaseEnd { return end.addingTimeInterval(0.01) }
+        if let start = timer.segmentStart, let task = timer.task {
+            return start.addingTimeInterval(0.01 - task.trackedToday)
+        }
+        return .now
+    }
+
     @ViewBuilder
     private func clock(_ task: TaskItem, at date: Date) -> some View {
         let pomodoro = timer.usesPomodoro
@@ -189,7 +199,7 @@ struct FocusView: View {
                 ProgressRingTW(value: progress, color: ringColor, size: ringSize)
             }
             VStack(spacing: TW.Space.xs) {
-                Text(TWFormat.countdown(seconds))
+                Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
                     .twTimerHero(platform, scale: ringSize / ringMax)
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
                     .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))

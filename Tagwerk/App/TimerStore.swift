@@ -241,28 +241,65 @@ final class TimerStore {
     }
 
     #if os(macOS)
-    // MARK: Vorssaint-Insel (braucht Daniels Vorssaint-Build mit vorssaint://timer-Links)
+    // MARK: Vorssaint-Insel (Feature „Focus“ in Vorssaint, vorssaint://focus-Links)
 
-    /// Aufgabe, für die Vorssaints Stoppuhr gerade läuft; nil = gestoppt.
-    private var vorssaintTaskUID: UUID?
+    private enum VorssaintState: Equatable { case stopped, paused(UUID), running(UUID) }
 
-    /// Startet bzw. stoppt die Stoppuhr in Vorssaints Insel, sobald sich etwas ändert.
-    /// Sie läuft ab der heute erfassten Zeit weiter. Pomodoro-Pausen zählen nicht.
-    private func syncVorssaint() {
-        let running = segmentStart != nil ? task?.uid : nil
-        guard running != vorssaintTaskUID else { return }
-        if vorssaintTaskUID != nil { openVorssaint("stop") }
-        if let task, running != nil { openVorssaint(startCommand(for: task)) }
-        vorssaintTaskUID = running
+    /// Zuletzt an Vorssaint gemeldeter Zustand; gesendet wird nur, was sich ändert.
+    private var vorssaintState = VorssaintState.stopped
+
+    /// Antwort auf die Knöpfe in Vorssaints Insel: tagwerk://focus/pause, /resume, /stop
+    /// (Timer beenden, Zeit gebucht) und /done (Aufgabe erledigt).
+    /// Tagwerk bleibt Herr über den Timer und meldet den neuen Zustand über syncVorssaint zurück.
+    func handle(_ url: URL) {
+        guard url.scheme?.lowercased() == "tagwerk", url.host?.lowercased() == "focus" else { return }
+        switch url.path.lowercased() {
+        case "/pause": pause()
+        case "/resume": resume()
+        case "/stop": clear()
+        case "/done": if let task { TaskActions.toggleDone(task, timer: self, toasts: toasts) }
+        default: break
+        }
     }
 
-    /// Stoppuhr ab der heute erfassten Zeit, dazu Aufgabe, Quest-Farbe und Ziel für den Fortschritt.
+    /// Meldet Vorssaint die Fokus-Sitzung, sobald sich etwas ändert: läuft (ab der heute
+    /// erfassten Zeit), pausiert oder beendet. Pomodoro-Pausen zählen als pausiert. Eine
+    /// Aufgabe, die nur ausgewählt und nie gestartet wurde, erscheint nicht in der Insel.
+    private func syncVorssaint() {
+        let state: VorssaintState
+        if let task, segmentStart != nil {
+            state = .running(task.uid)
+        } else if let task, vorssaintState == .running(task.uid) || vorssaintState == .paused(task.uid) {
+            state = .paused(task.uid)
+        } else {
+            state = .stopped
+        }
+        guard state != vorssaintState else { return }
+        switch state {
+        case .running: if let task { openVorssaint(startCommand(for: task)) }
+        case .paused: openVorssaint("pause")
+        case .stopped: openVorssaint("stop")
+        }
+        vorssaintState = state
+    }
+
+    /// Stoppuhr ab der heute erfassten Zeit, dazu Aufgabe, Quest (Name und Farbe) und Ziel für den Fortschritt.
+    /// Die Zeit geht mit Nachkommastellen und dem Sendezeitpunkt (`sent`) raus: So rechnet
+    /// Vorssaint die Laufzeit des Links mit ein, und beide Uhren springen in derselben Sekunde.
     private func startCommand(for task: TaskItem) -> String {
-        let elapsed = elapsedToday()
+        let now = Date.now
+        let elapsed = elapsedToday(at: now)
         let goal = progressGoal(for: task, elapsed: elapsed)
         let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+?#"))
         let title = task.title.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        var command = "start?mode=stopwatch&elapsed=\(Int(elapsed))&goal=\(Int(goal))&title=\(title)"
+        let elapsedText = String(format: "%.3f", elapsed)
+        let sentText = String(format: "%.3f", now.timeIntervalSince1970)
+        var command = "start?elapsed=\(elapsedText)&sent=\(sentText)&goal=\(Int(goal))&title=\(title)"
+            + "&source=Tagwerk&callback=tagwerk"
+        if let bundleID = Bundle.main.bundleIdentifier { command += "&bundle=\(bundleID)" }
+        if let quest = task.quest?.name.addingPercentEncoding(withAllowedCharacters: allowed), !quest.isEmpty {
+            command += "&quest=\(quest)"
+        }
         if let raw = task.quest?.colorRaw, let color = QuestColor(rawValue: raw) {
             command += "&color=\(color.onBlackHex)"
         }
@@ -270,7 +307,7 @@ final class TimerStore {
     }
 
     private func openVorssaint(_ command: String) {
-        guard let url = URL(string: "vorssaint://timer/\(command)") else { return }
+        guard let url = URL(string: "vorssaint://focus/\(command)") else { return }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         NSWorkspace.shared.open(url, configuration: configuration)

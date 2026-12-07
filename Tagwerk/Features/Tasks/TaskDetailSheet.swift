@@ -114,9 +114,15 @@ struct TaskDetailSheet: View {
             }
             Divider()
             HStack {
-                Text("ERFASSTE ZEIT").font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
+                Text("VERPLANT").font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
                 Spacer()
-                Text("\(TWFormat.duration(task.trackedTime(since: .distantPast))) insgesamt")
+                Text(TWFormat.duration(task.plannedTime)).font(.twMeta).monospacedDigit()
+            }
+            Divider()
+            HStack {
+                Text("INVESTIERT").font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
+                Spacer()
+                Text(TWFormat.duration(task.investedTime))
                     .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }
             Divider()

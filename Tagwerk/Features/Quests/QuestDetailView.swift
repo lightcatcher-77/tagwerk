@@ -6,9 +6,9 @@ struct QuestDetailView: View {
     let quest: Quest
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var app
     @Environment(ToastCenter.self) private var toasts
-    @State private var showNewTask = false
-    @State private var newTaskDeliverable: Deliverable?
+    @State private var newTaskRequest: NewTaskRequest?
     @State private var showNewDeliverable = false
     @State private var newDeliverableName = ""
     @State private var confirmDelete = false
@@ -16,10 +16,16 @@ struct QuestDetailView: View {
     @State private var collapsed: Set<PersistentIdentifier> = []
     @State private var looseCollapsed = false
     @State private var editingDeliverable: Deliverable?
+    @State private var editingHabit: Habit?
     @State private var dueDeliverable: Deliverable?
     @State private var inlineEditing: Deliverable?
     @State private var nameDraft = ""
     @FocusState private var nameFocused: Bool
+
+    private struct NewTaskRequest: Identifiable {
+        let id = UUID()
+        let deliverable: Deliverable?
+    }
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -34,7 +40,7 @@ struct QuestDetailView: View {
     }
 
     private var questHabits: [Habit] {
-        (quest.habits ?? []).sorted { $0.sortIndex < $1.sortIndex }
+        (quest.habits ?? []).filter { $0.deliverable == nil }.sorted { $0.sortIndex < $1.sortIndex }
     }
 
     private var looseTasks: [TaskItem] {
@@ -45,12 +51,14 @@ struct QuestDetailView: View {
         case deliverable(Deliverable)
         case loose
         case task(TaskItem)
+        case habit(Habit)
 
         var id: String {
             switch self {
             case .deliverable(let d): "deliverable-\(d.persistentModelID.hashValue)"
             case .loose: "loose"
             case .task(let t): t.uid.uuidString
+            case .habit(let h): "habit-\(h.persistentModelID.hashValue)"
             }
         }
     }
@@ -59,7 +67,10 @@ struct QuestDetailView: View {
         var result: [Row] = []
         for d in quest.sortedDeliverables {
             result.append(.deliverable(d))
-            if !collapsed.contains(d.persistentModelID) { result += sorted(d.tasks ?? []).map(Row.task) }
+            if !collapsed.contains(d.persistentModelID) {
+                result += (d.habits ?? []).sorted { $0.sortIndex < $1.sortIndex }.map(Row.habit)
+                result += sorted(d.tasks ?? []).map(Row.task)
+            }
         }
         if !looseTasks.isEmpty {
             result.append(.loose)
@@ -95,18 +106,7 @@ struct QuestDetailView: View {
             if !questHabits.isEmpty {
                 Section {
                     ForEach(questHabits) { habit in
-                        Label(habit.name, systemImage: Icon.habit)
-                            .font(.twTask)
-                            .swipeActions {
-                                Button("Löschen", systemImage: Icon.delete, role: .destructive) {
-                                    context.delete(habit)
-                                }
-                            }
-                            .contextMenu {
-                                Button("Löschen", systemImage: Icon.delete, role: .destructive) {
-                                    context.delete(habit)
-                                }
-                            }
+                        habitRow(habit)
                     }
                 } header: {
                     SectionHeader(title: "Habits")
@@ -151,6 +151,8 @@ struct QuestDetailView: View {
                     .listRowBackground(Color.clear)
                 case .task(let task):
                     TaskRow(task: task, showsDate: true)
+                case .habit(let habit):
+                    habitRow(habit)
                 }
             }
             .onMove(perform: move)
@@ -185,6 +187,7 @@ struct QuestDetailView: View {
         #endif
         .sheet(isPresented: $showEdit) { NewQuestSheet(quest: quest) }
         .sheet(item: $editingDeliverable) { DeliverableSheet(deliverable: $0) }
+        .sheet(item: $editingHabit) { HabitEditSheet(habit: $0) }
         .sheet(item: $dueDeliverable) { d in
             VStack(spacing: TW.Space.s) {
                 TWDatePopover(selection: Binding(
@@ -201,8 +204,8 @@ struct QuestDetailView: View {
             }
             .presentationDetents([.medium])
         }
-        .sheet(isPresented: $showNewTask) {
-            TaskEditSheet(quest: quest, deliverable: newTaskDeliverable)
+        .sheet(item: $newTaskRequest) { request in
+            TaskEditSheet(quest: quest, deliverable: request.deliverable)
         }
         .alert("Neues Deliverable", isPresented: $showNewDeliverable) {
             TextField("z. B. „Klickbarer Prototyp“", text: $newDeliverableName)
@@ -229,6 +232,7 @@ struct QuestDetailView: View {
     private func delete(_ d: Deliverable) {
         let name = d.name, createdAt = d.createdAt, dueDate = d.dueDate
         let tasks = d.tasks ?? []
+        let habits = d.habits ?? []
         context.delete(d)
         toasts.show("„\(name)“ gelöscht") {
             let restored = Deliverable(name: name, quest: quest)
@@ -236,6 +240,7 @@ struct QuestDetailView: View {
             restored.dueDate = dueDate
             context.insert(restored)
             for task in tasks where !task.isDeleted { task.deliverable = restored }
+            for habit in habits where !habit.isDeleted { habit.deliverable = restored }
         }
     }
 
@@ -251,8 +256,7 @@ struct QuestDetailView: View {
         Menu {
             Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
             Button("Aufgabe hinzufügen", systemImage: Icon.add) {
-                newTaskDeliverable = nil
-                showNewTask = true
+                newTaskRequest = NewTaskRequest(deliverable: nil)
             }
             Button("Deliverable hinzufügen", systemImage: "shippingbox") {
                 newDeliverableName = ""
@@ -297,6 +301,7 @@ struct QuestDetailView: View {
                 .menuIndicator(.hidden)
                 .labelStyle(.iconOnly)
             #endif
+            HabitButton(mode: .quest(quest))
             ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
                 .overlay {
                     Text("\(Int(quest.progress * 100)) %")
@@ -306,6 +311,23 @@ struct QuestDetailView: View {
                 }
         }
         .padding(.vertical, TW.Space.s)
+    }
+
+    private func habitRow(_ habit: Habit) -> some View {
+        Label(habit.name, systemImage: Icon.habit)
+            .font(.twTask)
+            .onTapGesture { editingHabit = habit }
+            .onDrag {
+                app.tray.beginDrag(habit)
+                return NSItemProvider(object: AblageTray.habitPayload as NSString)
+            }
+            .swipeActions {
+                Button("Löschen", systemImage: Icon.delete, role: .destructive) { context.delete(habit) }
+            }
+            .contextMenu {
+                Button("Bearbeiten", systemImage: Icon.edit) { editingHabit = habit }
+                Button("Löschen", systemImage: Icon.delete, role: .destructive) { context.delete(habit) }
+            }
     }
 
     private func deliverableHeader(_ d: Deliverable) -> some View {
@@ -387,9 +409,9 @@ struct QuestDetailView: View {
                         .foregroundStyle(Color.twAccent)
                         .frame(minHeight: TW.Size.tapTarget)
                 } else {
+                HabitButton(mode: .deliverable(d))
                 Button {
-                    newTaskDeliverable = d
-                    showNewTask = true
+                    newTaskRequest = NewTaskRequest(deliverable: d)
                 } label: {
                     Image(systemName: Icon.add)
                         .font(.twSection)

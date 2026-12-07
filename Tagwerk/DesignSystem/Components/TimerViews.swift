@@ -14,7 +14,7 @@ struct TimerText: View {
         } else if let start = timer.segmentStart, let task = timer.task {
             Text(timerInterval: start.addingTimeInterval(-task.trackedToday)...Date.distantFuture, countsDown: false)
         } else {
-            Text(TWFormat.countdown(timer.elapsedToday()))
+            Text(TWFormat.stopwatch(timer.elapsedToday()))
         }
     }
 }

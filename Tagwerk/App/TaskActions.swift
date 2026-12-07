@@ -5,7 +5,8 @@ import SwiftData
 /// Wie bei Quest: sofort ausführen, Rückgängig per Toast statt Rückfrage.
 @MainActor
 enum TaskActions {
-    static func toggleDone(_ task: TaskItem, timer: TimerStore, toasts: ToastCenter, next: TaskItem? = nil) {
+    static func toggleDone(_ task: TaskItem, timer: TimerStore, toasts: ToastCenter, next: TaskItem? = nil,
+                           preserveFuturePlan: Bool = false) {
         if task.isDone {
             task.isDone = false
             task.doneAt = nil
@@ -17,7 +18,7 @@ enum TaskActions {
             task.doneAt = .now
         }
         // Zukünftige Plan-Blöcke einer erledigten Aufgabe entfallen.
-        let future = (task.timeboxes ?? []).filter { $0.end > .now }
+        let future = preserveFuturePlan ? [] : (task.timeboxes ?? []).filter { $0.end > .now }
         let removed = future.map { (start: $0.start, end: $0.end, quest: $0.quest) }
         let context = task.modelContext
         future.forEach { context?.delete($0) }

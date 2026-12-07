@@ -148,28 +148,26 @@ struct NotesEditor: View {
     /// Glasleiste über der Tastatur: alle Formate einzeln (seitlich wischbar), Fertig fest rechts.
     @ToolbarContentBuilder
     private var keyboardBar: some ToolbarContent {
-        ToolbarItem(placement: .keyboard) {
-            HStack(spacing: TW.Space.xs) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: TW.Space.xs) {
-                        Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
-                        Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
-                        Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
-                        Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
-                        Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
-                        Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
-                        Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
-                        Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
-                        Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
-                    }
-                    .labelStyle(.iconOnly)
+        ToolbarItemGroup(placement: .keyboard) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: TW.Space.xs) {
+                    Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
+                    Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
+                    Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
+                    Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
+                    Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
+                    Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
+                    Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
+                    Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
+                    Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                Button("Fertig", systemImage: Icon.done) { editing = false }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color.twAccent)
+                .labelStyle(.iconOnly)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity)
+            Button("Fertig", systemImage: Icon.done) { editing = false }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.twAccent)
         }
     }
     #endif
@@ -331,7 +329,9 @@ struct NotesEditor: View {
         let prefix = Self.prefix(of: lines[lineIndex])
         guard Self.listKind(of: prefix.marker) == .check else { return }
         let box = lineStart + prefix.tabs
-        guard offset == box || offset == box + 1 else { return }
+        // Der Checkbox-Marker ist ein einzelnes Textzeichen. Nimm auch Cursorpositionen
+        // direkt danach an, damit die Trefffläche über das kleine Glyph hinausreicht.
+        guard (box...box + 3).contains(offset) else { return }
         editLines { lines, range in
             Self.setPrefix(&lines[range.lowerBound], tabs: prefix.tabs,
                            marker: prefix.marker == Self.checked ? Self.unchecked : Self.checked)
@@ -359,7 +359,8 @@ struct NotesEditor: View {
                 if marker.marker == bullet {
                     line[range].font = Font.system(.title2, weight: .bold)
                 } else {
-                    line[range].font = Font.system(.title)
+                    line[range].font = Font.system(.largeTitle, weight: .semibold)
+                    line[range].baselineOffset = 2
                     line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
                 }
             }
@@ -463,7 +464,8 @@ struct NotesEditor: View {
 
         var updated = new
         let breakIndex = updated.characters.index(updated.startIndex, offsetBy: changed)
-        if lines[lineIndex].characters.count == previous.tabs + previous.marker.count {
+        if lines[lineIndex].characters.count == previous.tabs + previous.marker.count,
+           previous.marker != Self.unchecked && previous.marker != Self.checked {
             // Leerer Punkt: Zeichen und den neuen Umbruch entfernen.
             let lineLength = lines[lineIndex].characters.count
             let lineStart = updated.characters.index(breakIndex, offsetBy: -lineLength)

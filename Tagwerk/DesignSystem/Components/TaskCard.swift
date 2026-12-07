@@ -14,6 +14,8 @@ struct TaskCard: View {
     var selection: Bool? = nil
     /// Geplanter Tag statt Quest-Chip (Quest-Detail: alle Aufgaben gehören zur selben Quest).
     var showsDate = false
+    /// Nächster noch laufender oder kommender Plan-Block (Heute und Plan).
+    var plannedTimebox: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -29,7 +31,7 @@ struct TaskCard: View {
     private var showsTimerButton: Bool { onToggleTimer != nil && !task.isDone && selection == nil }
 
     var body: some View {
-        // Großer Start/Pause-Knopf, wenn Platz ist; sonst fällt er auf den kleinen zurück.
+        // Der große Start/Pause-Knopf bleibt rechts; Zusatzaktionen rücken bei Bedarf unter die Metadaten.
         ViewThatFits(in: .horizontal) {
             if showsTimerButton { row(largeButton: true) }
             row(largeButton: false)
@@ -73,11 +75,22 @@ struct TaskCard: View {
                     .font(.twTask)
                     .foregroundStyle(task.isDone ? Color.twTextSecondary : Color.twTextPrimary)
                     .strikethrough(task.isDone, color: .twTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 metaRow
+                if let plannedTimebox {
+                    Label(plannedTimebox, systemImage: Icon.week)
+                        .font(.twMeta)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.twTextSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .accessibilityLabel("Timebox \(plannedTimebox)")
+                }
+                if largeButton, let accessory { accessory }
             }
-            .frame(minWidth: 0, idealWidth: largeButton ? 160 : nil, maxWidth: largeButton ? .infinity : nil, alignment: .leading)
+            .frame(minWidth: 0, idealWidth: largeButton ? 160 : nil, maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
-            if let accessory { accessory }
+            if !largeButton, let accessory { accessory }
             if let onToggleTimer, showsTimerButton {
                 let running = isActive && isRunning
                 if largeButton {
@@ -109,28 +122,46 @@ struct TaskCard: View {
     }
 
     @ViewBuilder private var metaRow: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.dot))
-            : AnyLayout(HStackLayout(spacing: TW.Space.xs))
-        if showsDate || task.quest != nil || task.habit != nil || !meta.isEmpty || isActive {
-            layout {
-                if showsDate {
-                    Text(TWFormat.planDay(task.day))
-                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                        .lineLimit(1).fixedSize()
-                } else if let quest = task.quest {
-                    QuestChip(name: quest.name, color: quest.color)
-                }
-                if task.habit != nil {
-                    Image(systemName: Icon.habit)
-                        .font(.twMeta.weight(.bold)).foregroundStyle(checkColor)
-                        .accessibilityLabel("Habit")
-                }
-                if !meta.isEmpty {
-                    Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary).lineLimit(1)
-                }
-                if isActive { LiveTimeCapsule() }
+        if showsDate || plannedTimebox != nil || task.quest != nil || task.habit != nil || !meta.isEmpty || isActive {
+            ViewThatFits(in: .horizontal) {
+                metaItems(horizontal: true)
+                metaItems(horizontal: false)
             }
+        }
+    }
+
+    @ViewBuilder private func metaItems(horizontal: Bool) -> some View {
+        Group {
+            if showsDate {
+                Text(TWFormat.planDay(task.day))
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let quest = task.quest {
+                QuestChip(name: quest.name, color: quest.color)
+            }
+            if task.habit != nil {
+                Image(systemName: Icon.habit)
+                    .font(.twMeta.weight(.bold)).foregroundStyle(checkColor)
+                    .accessibilityLabel("Habit")
+            }
+            if !meta.isEmpty {
+                Text(meta).font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if isActive { LiveTimeCapsule() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(MetaLayout(horizontal: horizontal))
+    }
+}
+
+private struct MetaLayout: ViewModifier {
+    let horizontal: Bool
+    func body(content: Content) -> some View {
+        if horizontal {
+            HStack(alignment: .center, spacing: TW.Space.xs) { content }
+        } else {
+            VStack(alignment: .leading, spacing: TW.Space.dot) { content }
         }
     }
 }

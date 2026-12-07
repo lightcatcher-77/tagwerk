@@ -16,9 +16,11 @@ struct CalendarView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
     @State private var scrollPos = ScrollPosition()
+    @State private var timelineOffset: CGFloat = 0
     /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar und gespeichert.
     @AppStorage(SettingKey.calendarHourHeight) private var storedHourHeight = Double(TW.Size.hourHeight)
-    private var hourHeight: CGFloat { CGFloat(storedHourHeight) }
+    @State private var liveHourHeight: CGFloat?
+    private var hourHeight: CGFloat { liveHourHeight ?? CGFloat(storedHourHeight) }
     @State private var pinchBase: (height: CGFloat, offset: CGFloat)?
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
@@ -30,10 +32,14 @@ struct CalendarView: View {
     @State private var page: Int? = 0
     /// iPhone: Versatz der Wochenleiste während des Wischens.
     @State private var weekDrag: CGFloat = 0
+    /// Richtung der letzten Kalendergeste: +1 vorwärts, -1 rückwärts.
+    @State private var swipeDirection = 1
     @State private var showMonth = false
     @State private var showManual = false
     @State private var showLogbook = false
     @State private var showReview = false
+    @State private var showWeekRingDetails = false
+    @State private var dayBarDetails: Date?
     @ScaledMetric private var dayCircle: CGFloat = 36
 
     private var isCompact: Bool { sizeClass == .compact }
@@ -150,23 +156,49 @@ struct CalendarView: View {
     }
 
     private var plannedForSelectedDay: [TaskItem] {
-        plannedTasks.filter { $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
+        plannedTasks.filter { !$0.isDone && $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
     }
 
     /// Stufenloses Zoomen der Zeitachse (iPhone: Pinch, Mac: Trackpad). Die Uhrzeit unter den Fingern bleibt stehen.
     private var pinchZoom: some Gesture {
         MagnifyGesture()
             .onChanged { value in
-                let base = pinchBase ?? (height: hourHeight, offset: app.tray.scrollOffset)
+                let base = pinchBase ?? (height: hourHeight, offset: timelineOffset)
                 pinchBase = base
                 let new = min(max(base.height * value.magnification, Self.hourHeightRange.lowerBound),
                               Self.hourHeightRange.upperBound)
                 let anchorY = value.startLocation.y
-                storedHourHeight = Double(new)
-                app.tray.hourHeight = new
-                scrollPos.scrollTo(y: max(0, (base.offset + anchorY) * new / base.height - anchorY))
+                let contentY = base.offset + anchorY - PlannedTrayModel.topInset
+                let target = max(0, PlannedTrayModel.topInset + contentY * new / base.height - anchorY)
+                var transaction = Transaction()
+                transaction.animation = nil
+                withTransaction(transaction) {
+                    liveHourHeight = new
+                    timelineOffset = target
+                    scrollPos.scrollTo(y: target)
+                }
             }
-            .onEnded { _ in pinchBase = nil }
+            .onEnded { _ in
+                if let liveHourHeight {
+                    storedHourHeight = Double(liveHourHeight)
+                    app.tray.hourHeight = liveHourHeight
+                    app.tray.scrollOffset = timelineOffset
+                }
+                liveHourHeight = nil
+                pinchBase = nil
+            }
+    }
+
+    /// Auf dem iPhone wechselt ein horizontaler Wisch auf der Zeitachse genau einen Kalendertag.
+    private var daySwipe: some Gesture {
+        DragGesture(minimumDistance: 36)
+            .onEnded { value in
+                guard isCompact, abs(value.translation.width) > 60,
+                      abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
+                let offset = value.translation.width < 0 ? 1 : -1
+                swipeDirection = offset
+                withAnimation(TW.Motion.quick) { jump(to: Day.adding(offset, to: selectedDay)) }
+            }
     }
 
     private var timeline: some View {
@@ -178,6 +210,7 @@ struct CalendarView: View {
                         DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
                                     mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:),
                                     nowLabelInGutter: isCompact, tray: app.tray)
+                            .transition(calendarSwipeTransition)
                             .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
                             .background(Calendar.current.isDateInToday(day)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
@@ -190,12 +223,16 @@ struct CalendarView: View {
             }
             .environment(\.hourHeight, hourHeight)
             .simultaneousGesture(pinchZoom)
+            .simultaneousGesture(daySwipe)
             .scrollPosition($scrollPos)
             .onScrollGeometryChange(for: CGPoint.self) {
                 CGPoint(x: $0.containerSize.height, y: $0.contentOffset.y)
             } action: { _, new in
-                app.tray.viewportHeight = new.x
-                app.tray.scrollOffset = new.y
+                timelineOffset = new.y
+                if app.tray.state == .dragging {
+                    app.tray.viewportHeight = new.x
+                    app.tray.scrollOffset = new.y
+                }
             }
             .task(id: app.tray.state == .dragging) { await autoScroll() }
             .onAppear { scrollToStart(proxy) }
@@ -315,6 +352,12 @@ struct CalendarView: View {
             Text("Kalender").font(.twLargeTitle).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: TW.Space.s)
             HStack(spacing: 0) {
+                if selectedDay != Day.today {
+                    Button { withAnimation(TW.Motion.quick) { jump(to: Day.today) } } label: {
+                        Image(systemName: Icon.today).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Zu heute springen")
+                }
                 Button { withAnimation(TW.Motion.standard) { showMonth.toggle() } } label: {
                     Image(systemName: showMonth ? Icon.calendar : Icon.month)
                         .frame(width: 44, height: 44)
@@ -334,9 +377,6 @@ struct CalendarView: View {
 
     /// Alles, was früher als eigene Knöpfe im Kopf stand: Zeit erfassen bzw. Quest planen, Gerätekalender, Logbuch, Rückblick.
     @ViewBuilder private var moreMenu: some View {
-        if selectedDay != Day.today {
-            Button("Zu heute springen", systemImage: Icon.today) { jump(to: Day.today) }
-        }
         Button(mode == .quests ? "Quest planen" : "Zeit erfassen", systemImage: Icon.add) { showManual = true }
         Menu("Gerätekalender", systemImage: deviceCalendars.isActive ? "calendar.badge.checkmark" : "calendar.badge.plus") {
             if deviceCalendars.isActive {
@@ -396,6 +436,16 @@ struct CalendarView: View {
             WeekRing(done: pensum.done / goal, planned: planned / goal)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(pensum.goalHours) h Quest-Zeit, \(TWFormat.duration(planned)) geplant")
+                .onLongPressGesture { showWeekRingDetails = true }
+                .popover(isPresented: $showWeekRingDetails) {
+                    VStack(alignment: .leading, spacing: TW.Space.xs) {
+                        Text("Quest-Zeit diese Woche").font(.twMeta.weight(.semibold))
+                        Text("\(TWFormat.duration(pensum.done)) erfasst")
+                        Text("\(TWFormat.duration(planned)) geplant")
+                        Text("Ziel: \(pensum.goalHours) h").foregroundStyle(Color.twTextSecondary)
+                    }
+                    .font(.twBody).padding(TW.Space.m).presentationCompactAdaptation(.popover)
+                }
         }
     }
 
@@ -459,10 +509,16 @@ struct CalendarView: View {
                 .onChanged { weekDrag = $0.translation.width / 3 }
                 .onEnded { value in
                     let step = value.translation.width < -50 ? 1 : (value.translation.width > 50 ? -1 : 0)
-                    withAnimation(TW.Motion.quick) { weekDrag = 0 }
-                    guard step != 0 else { return }
-                    page = (page ?? 0) + step
-                    selectedDay = Day.adding(step * 7, to: selectedDay)
+                    guard step != 0 else {
+                        withAnimation(TW.Motion.quick) { weekDrag = 0 }
+                        return
+                    }
+                    swipeDirection = step
+                    withAnimation(TW.Motion.quick) {
+                        page = (page ?? 0) + step
+                        selectedDay = Day.adding(step * 7, to: selectedDay)
+                        weekDrag = 0
+                    }
                 }
         )
         #endif
@@ -493,10 +549,36 @@ struct CalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .transition(calendarSwipeTransition)
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((tracked > 0 ? "\(TWFormat.duration(tracked)) erfasst" : "Keine Zeit erfasst")
                             + (planned > 0 ? ", \(TWFormat.duration(planned)) geplant" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onLongPressGesture { dayBarDetails = day }
+        .popover(isPresented: Binding(get: { dayBarDetails == day }, set: { if !$0 { dayBarDetails = nil } })) {
+            VStack(alignment: .leading, spacing: TW.Space.xs) {
+                Text(TWFormat.dayTitle(day)).font(.twMeta.weight(.semibold))
+                Text("\(TWFormat.duration(tracked)) erfasst")
+                Text("\(TWFormat.duration(planned)) geplant")
+            }
+            .font(.twBody).padding(TW.Space.m).presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var calendarSwipeTransition: AnyTransition {
+        // Auf dem iPhone wird die Zeitachse beim Tageswechsel neu positioniert. Alte
+        // Karten herauszuschieben ließ sie während dieses Scrolls kurz als Geister stehen.
+        // Die neue Seite gleitet weiterhin sichtbar herein, die alte wird direkt ersetzt.
+        if isCompact {
+            return .asymmetric(
+                insertion: .move(edge: swipeDirection > 0 ? .trailing : .leading).combined(with: .opacity),
+                removal: .identity
+            )
+        }
+        return .asymmetric(
+            insertion: .move(edge: swipeDirection > 0 ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: swipeDirection > 0 ? .leading : .trailing).combined(with: .opacity)
+        )
     }
 
     /// Mac: „Woche 2 h 36 / 20 h Quest-Zeit“ als eine Zeile mit schmalem Balken.
@@ -578,6 +660,7 @@ struct CalendarView: View {
         } else {
             hour = 8
         }
+        timelineOffset = max(0, CGFloat(hour) * hourHeight + PlannedTrayModel.topInset)
         proxy.scrollTo(max(0, hour), anchor: .top)
     }
 }

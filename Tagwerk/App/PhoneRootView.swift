@@ -10,6 +10,7 @@ struct PhoneRootView: View {
     enum TabID: Hashable { case today, plan, calendar, quests, review }
 
     @Environment(AppState.self) private var app
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Tabs folgen dem gemeinsamen Bereich, damit z. B. der Rückblick zur Woche springen kann.
     private var tab: Binding<TabID> {
@@ -41,21 +42,35 @@ struct PhoneRootView: View {
             Tab("Start", systemImage: Icon.today, value: TabID.today) {
                 page { TodayView() }
             }
+            .dropDestination(for: String.self) { _ in app.section = .today }
+            .springLoadingBehavior(.enabled)
             Tab("Plan", systemImage: Icon.week, value: TabID.plan) {
                 page { PlanView() }
             }
+            .dropDestination(for: String.self) { _ in app.section = .plan; app.questPath = [] }
+            .springLoadingBehavior(.enabled)
             Tab("Kalender", systemImage: Icon.calendar, value: TabID.calendar) {
                 page { CalendarView() }
             }
+            .dropDestination(for: String.self) { _ in app.section = .calendar; app.questPath = [] }
+            .springLoadingBehavior(.enabled)
             Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
                 page(path: $app.questPath) { QuestsView() }
             }
+            .dropDestination(for: String.self) { _ in app.section = .quests; app.questPath = [] }
+            .springLoadingBehavior(.enabled)
             Tab("Rückblick", systemImage: Icon.review, value: TabID.review) {
                 page { ReviewView() }
             }
+            .dropDestination(for: String.self) { _ in app.section = .review; app.questPath = [] }
+            .springLoadingBehavior(.enabled)
         }
         .tint(.twAccent)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .toolbarVisibility(sizeClass == .compact && app.tray.state == .dragging ? .hidden : .visible, for: .tabBar)
+        .safeAreaBar(edge: .leading) {
+            if sizeClass == .regular { AblageSidePanel(model: app.tray) }
+        }
         .sheet(isPresented: $app.showSettings) { SettingsView() }
         .sheet(isPresented: $app.showFocus) {
             // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.

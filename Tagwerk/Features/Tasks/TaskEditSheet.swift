@@ -14,6 +14,7 @@ struct TaskEditSheet: View {
     @State private var title: String
     @State private var quest: Quest?
     @State private var deliverable: Deliverable?
+    private let defaultDeliverable: Deliverable?
     @State private var minutes: Int
     @State private var day: Date
     @State private var someday: Bool
@@ -23,6 +24,7 @@ struct TaskEditSheet: View {
 
     init(task: TaskItem? = nil, quest: Quest? = nil, deliverable: Deliverable? = nil, day: Date? = .now) {
         self.task = task
+        self.defaultDeliverable = task?.deliverable ?? deliverable
         _title = State(initialValue: task?.title ?? "")
         _quest = State(initialValue: task?.quest ?? quest ?? deliverable?.quest)
         _deliverable = State(initialValue: task?.deliverable ?? deliverable)
@@ -69,6 +71,12 @@ struct TaskEditSheet: View {
                         TWDateField(title: "Datum", date: $day)
                     }
                 }
+                if let task {
+                    Section("Zeit") {
+                        LabeledContent("Verplant", value: TWFormat.duration(task.plannedTime))
+                        LabeledContent("Investiert", value: TWFormat.duration(task.investedTime))
+                    }
+                }
                 Section("Notiz") {
                     NotesEditor(notes: $notes, format: $notesFormat, isExpanded: .constant(true), showsHeader: false)
                         .listRowInsets(EdgeInsets())
@@ -102,7 +110,8 @@ struct TaskEditSheet: View {
             }
             .onChange(of: quest) { _, newQuest in
                 if deliverable?.quest?.persistentModelID != newQuest?.persistentModelID {
-                    deliverable = nil
+                    deliverable = defaultDeliverable?.quest?.persistentModelID == newQuest?.persistentModelID
+                        ? defaultDeliverable : nil
                 }
             }
         }

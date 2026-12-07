@@ -43,6 +43,12 @@ struct MonthView: View {
         return Array(repeating: nil, count: lead) + (0..<count).map { Day.adding($0, to: month) }
     }
 
+    private var weeks: [[Date?]] {
+        var days = cells
+        while days.count % 7 != 0 { days.append(nil) }
+        return stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<($0 + 7)]) }
+    }
+
     private var weekdaySymbols: [String] {
         let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
         let first = Calendar.current.firstWeekday - 1
@@ -78,16 +84,31 @@ struct MonthView: View {
                     .twGlass()
                 }
 
-                LazyVGrid(columns: columns, spacing: TW.Space.xs) {
-                    ForEach(weekdaySymbols.indices, id: \.self) { index in
-                        Text(weekdaySymbols[index])
-                            .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                HStack(spacing: TW.Space.xs) {
+                    Text("KW").frame(width: 24)
+                        .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                    LazyVGrid(columns: columns, spacing: TW.Space.xs) {
+                        ForEach(weekdaySymbols.indices, id: \.self) { index in
+                            Text(weekdaySymbols[index]).font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                        }
                     }
-                    ForEach(cells.indices, id: \.self) { index in
-                        if let day = cells[index] {
-                            dayCell(day, total: totals[day] ?? 0, planned: plannedDays.contains(day))
-                        } else {
-                            Color.clear.frame(height: 1)
+                }
+                VStack(spacing: TW.Space.xs) {
+                    ForEach(weeks.indices, id: \.self) { index in
+                        let week = weeks[index]
+                        HStack(alignment: .top, spacing: TW.Space.xs) {
+                            Text(week.compactMap { $0 }.first.map { String(Calendar.current.component(.weekOfYear, from: $0)) } ?? "")
+                                .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
+                                .frame(width: 24, height: 56)
+                            LazyVGrid(columns: columns, spacing: TW.Space.xs) {
+                                ForEach(week.indices, id: \.self) { dayIndex in
+                                    if let day = week[dayIndex] {
+                                        dayCell(day, total: totals[day] ?? 0, planned: plannedDays.contains(day))
+                                    } else {
+                                        Color.clear.frame(height: 1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

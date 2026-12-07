@@ -10,6 +10,7 @@ struct QuestsView: View {
     @Query(sort: \Quest.sortIndex) private var quests: [Quest]
     @Query private var entries: [TimeEntry]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(AppState.self) private var app
     @State private var filter: Filter = .active
     @State private var showNew = false
 
@@ -57,6 +58,10 @@ struct QuestsView: View {
                                 QuestCard(quest: quest)
                             }
                             .buttonStyle(.plain)
+                            .onDrag {
+                                app.tray.beginDrag(quest)
+                                return NSItemProvider(object: AblageTray.questPayload as NSString)
+                            }
                         }
                         if filter == .active {
                             Button { showNew = true } label: { newQuestCard }

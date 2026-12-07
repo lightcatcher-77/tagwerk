@@ -50,6 +50,11 @@ enum TWFormat {
         let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
         return Duration.seconds(Int(seconds.rounded(.up))).formatted(.time(pattern: pattern))
     }
+    /// Wie `countdown`, aber für hochzählende Zeit abgerundet, wie `Text(timerInterval:)` und Vorssaints Insel.
+    static func stopwatch(_ seconds: TimeInterval) -> String {
+        let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
+        return Duration.seconds(Int(max(0, seconds).rounded(.down))).formatted(.time(pattern: pattern))
+    }
     /// "62 %" mit schmalem Leerzeichen
     static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))\u{202F}%" }
 }

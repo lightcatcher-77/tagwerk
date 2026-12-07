@@ -72,6 +72,8 @@ final class Deliverable {
 
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.deliverable)
     var tasks: [TaskItem]? = []
+    @Relationship(deleteRule: .nullify, inverse: \Habit.deliverable)
+    var habits: [Habit]? = []
 
     init(name: String, quest: Quest?) {
         self.name = name
@@ -131,6 +133,11 @@ final class TaskItem {
         (entries ?? []).filter { $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
     }
 
+    /// Gesamtdauer der für diese Aufgabe angelegten Plan-Blöcke.
+    var plannedTime: TimeInterval { (timeboxes ?? []).reduce(0) { $0 + $1.duration } }
+    /// Gesamtdauer der erfassten Einträge zu dieser Aufgabe.
+    var investedTime: TimeInterval { trackedTime(since: .distantPast) }
+
     var trackedToday: TimeInterval { trackedTime(since: Calendar.current.startOfDay(for: .now)) }
 
     static func doneRatio(_ tasks: [TaskItem]) -> Double {
@@ -143,16 +150,21 @@ final class TaskItem {
 @Model
 final class Habit {
     var name: String = ""
+    /// Standarddauer für einen Kalenderblock; Tagesinstanzen bleiben ohne Schätzung.
+    var durationMinutes: Int = 30
     var createdAt: Date = Date.now
     var sortIndex: Int = 0
     var quest: Quest?
+    var deliverable: Deliverable?
 
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.habit)
     var instances: [TaskItem]? = []
 
-    init(name: String, quest: Quest?) {
+    init(name: String, quest: Quest?, deliverable: Deliverable? = nil, durationMinutes: Int = 30) {
         self.name = name
-        self.quest = quest
+        self.quest = quest ?? deliverable?.quest
+        self.deliverable = deliverable
+        self.durationMinutes = durationMinutes
         self.sortIndex = Int(Date.now.timeIntervalSince1970)
     }
 }
