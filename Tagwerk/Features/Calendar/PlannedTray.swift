@@ -58,9 +58,10 @@ enum AblageTab: String, CaseIterable {
     var draggedTask: TaskItem? { draggedTaskSource ?? tasks.first { $0.uid == draggedTaskID } }
     var isDragging: Bool { draggedTaskID != nil || draggedHabit != nil || draggedQuest != nil }
 
-    static func minutes(_ task: TaskItem) -> Int { task.estimatedMinutes > 0 ? task.estimatedMinutes : 30 }
+    static func minutes(_ task: TaskItem) -> Int {
+        task.estimatedMinutes > 0 ? task.estimatedMinutes : task.habit?.durationMinutes ?? 30
+    }
     /// Vorgabedauern der Matrix: Aufgabe Schätzung oder 30 Min., Habit individuell, Quest 60 Min.
-    static let habitMinutes = 30
     static let questMinutes = 60
 
     /// Titel, Dauer und Farbe der gerade gezogenen Karte für die Vorschau auf der Zeitachse.
