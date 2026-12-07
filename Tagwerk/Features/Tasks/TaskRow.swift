@@ -15,6 +15,10 @@ struct TaskRow: View {
     @State private var editing = false
     @State private var pickingDate = false
 
+    private var showsDragHandle: Bool {
+        !task.isDone && (app.section == .today || app.section == .plan)
+    }
+
     private var taskDayBinding: Binding<Date> {
         Binding<Date>(
             get: { task.day ?? Day.today },
@@ -51,7 +55,8 @@ struct TaskRow: View {
                  onToggleTimer: { timer.isCurrent(task) ? timer.togglePause() : TaskActions.startTimer(task, timer: timer, toasts: toasts) },
                  isRunning: timer.isRunning, accessory: accessory,
                  selection: app.selecting ? app.selected.contains(task.uid) : nil,
-                 showsDate: showsDate, plannedTimebox: nextTimeboxLabel)
+                 showsDate: showsDate, plannedTimebox: nextTimeboxLabel,
+                 showsDragHandle: showsDragHandle)
         .clipShape(RoundedRectangle.tw(TW.Radius.card))
         .onTapGesture {
             if app.selecting {
@@ -96,7 +101,7 @@ struct TaskRow: View {
     private var row: some View {
         accessibleCard
         .overlay(alignment: .bottom) {
-            if !task.isDone && (app.section == .today || app.section == .plan) {
+            if showsDragHandle {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.twTextSecondary)
@@ -105,12 +110,21 @@ struct TaskRow: View {
                     .onDrag {
                         app.tray.beginTaskDrag(task)
                         return NSItemProvider(object: task.uid.uuidString as NSString)
+                    } preview: {
+                        Text(task.title)
+                            .font(.twTask)
+                            .lineLimit(1)
+                            .frame(maxWidth: 240)
+                            .padding(.horizontal, TW.Space.m)
+                            .padding(.vertical, TW.Space.s)
+                            .background(Color.twSurface1, in: Capsule())
+                            .contentShape(.dragPreview, Capsule())
+                            .onDisappear { app.tray.dragSessionEnded() }
                     }
                     .accessibilityLabel("Aufgabe verschieben")
-                    .offset(y: 8)
+                    .offset(y: -TW.Space.m)
             }
         }
-        .padding(.bottom, !task.isDone && (app.section == .today || app.section == .plan) ? TW.Space.xs : 0)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
@@ -134,7 +148,7 @@ struct TaskRow: View {
                     guard session.draggedItemIDs(for: String.self).contains(task.uid.uuidString) else { return }
                     switch session.phase {
                     case .active: app.tray.beginTaskDrag(task)
-                    case .ended: app.tray.finishDrag(reopen: false)
+                    case .ended: app.tray.dragSessionEnded()
                     default: break
                     }
                 }

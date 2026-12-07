@@ -16,6 +16,8 @@ struct TaskCard: View {
     var showsDate = false
     /// Nächster noch laufender oder kommender Plan-Block (Heute und Plan).
     var plannedTimebox: String?
+    /// Platz für den Griff innerhalb der Karte auf Start und Plan.
+    var showsDragHandle = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -38,6 +40,7 @@ struct TaskCard: View {
         }
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)
+        .padding(.bottom, showsDragHandle ? TW.Space.l : 0)
         .background {
             if !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)

@@ -35,6 +35,7 @@ enum AblageTab: String, CaseIterable {
     var viewportHeight: CGFloat = 0
     private var hoverDay = Date()
     private var abortTask: Task<Void, Never>?
+    private var dragSequence = 0
 
     /// Abstand oben im Scrollbereich der Zeitachse (Padding in `CalendarView.timeline`).
     static let topInset = TW.Space.xs
@@ -81,9 +82,31 @@ enum AblageTab: String, CaseIterable {
     func beginTrayDrag(_ quest: Quest) { begin(usesAbort: true) { draggedQuest = quest } }
 
     private func begin(usesAbort: Bool, _ set: () -> Void) {
+        dragSequence += 1
         set()
         withAnimation(TW.Motion.morph) { state = .dragging }
-        if usesAbort { armAbort() } else { abortTask?.cancel() }
+        if usesAbort && tracksHover { armAbort() } else { armStaleDrag() }
+    }
+
+    /// Absicherung für abgebrochene iOS-Drags, bei denen weder Ziel noch Vorschau ein Ende melden.
+    private func armStaleDrag() {
+        abortTask?.cancel()
+        let sequence = dragSequence
+        abortTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
+            self.finishDrag(reopen: false)
+        }
+    }
+
+    /// Der Drop kann seinen NSItemProvider asynchron lesen; danach wird ein nicht beendeter Zug geschlossen.
+    func dragSessionEnded() {
+        let sequence = dragSequence
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
+            self.finishDrag(reopen: false)
+        }
     }
 
     func updateHover(locationY: CGFloat, day: Date) {
@@ -246,6 +269,7 @@ struct AblageTray: View {
                                 AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
                                            color: task.quest?.color.color ?? Color.twTextSecondary,
                                            symbol: nil, tinted: false, isSource: false)
+                                    .onDisappear { model.dragSessionEnded() }
                             }
                             .disabled(task.isDone)
                     }
@@ -258,6 +282,11 @@ struct AblageTray: View {
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(habit) }
                                 return NSItemProvider(object: Self.habitPayload as NSString)
+                            } preview: {
+                                AblageCard(title: habit.name, subtitle: "Ohne Termin",
+                                           color: habit.quest?.color.color ?? Color.twTextSecondary,
+                                           symbol: Icon.habit, tinted: true, isSource: false)
+                                    .onDisappear { model.dragSessionEnded() }
                             }
                     }
                     if habits.isEmpty { empty("Noch keine Habits") }
@@ -268,6 +297,10 @@ struct AblageTray: View {
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(quest) }
                                 return NSItemProvider(object: Self.questPayload as NSString)
+                            } preview: {
+                                AblageCard(title: quest.name, subtitle: "Timebox · 1 h", color: quest.color.color,
+                                           symbol: "flag.fill", tinted: false, isSource: false)
+                                    .onDisappear { model.dragSessionEnded() }
                             }
                     }
                     if quests.isEmpty { empty("Keine offenen Quests") }

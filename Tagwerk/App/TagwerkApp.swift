@@ -182,18 +182,6 @@ struct ControlLayer: View {
                     .allowsHitTesting(!trayOpen)
                     .accessibilityLabel("Neu")
                 }
-                .overlay(alignment: .bottom) {
-                    #if os(iOS)
-                    if app.tray.state == .dragging {
-                        if sizeClass == .compact {
-                            TargetDock(glassSpace: dockGlassSpace).offset(y: -TW.Size.addButton - TW.Space.m)
-                        } else {
-                            PlanningQuickDropPopover(showUnscheduled: app.section == .plan)
-                                .offset(y: -TW.Size.addButton - TW.Space.m)
-                        }
-                    }
-                    #endif
-                }
                 .overlay(alignment: .bottomLeading) {
                     if app.tray.isShown && !usesSideTray {
                         AblageTray(model: app.tray, glassSpace: dockGlassSpace).zIndex(1)
@@ -222,66 +210,58 @@ struct ControlLayer: View {
 }
 
 #if os(iOS)
-/// Ziel-Dock während eines Zugs aus der Ablage. Das reguläre Tab-Menü bleibt per Spring-Loading erreichbar.
-private struct TargetDock: View {
-    let glassSpace: Namespace.ID
+/// Schmale Ziel-Leiste am oberen Rand, solange eine Karte gezogen wird.
+struct TargetDock: View {
     @Environment(AppState.self) private var app
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.modelContext) private var context
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var compact: Bool { sizeClass == .compact && (app.section == .plan || app.section == .calendar) }
-
     var body: some View {
-        Group {
-            if compact {
+        VStack(alignment: .leading, spacing: TW.Space.xs) {
+            Text("Ablegen auf").font(.twCaption.weight(.semibold)).foregroundStyle(Color.twTextSecondary)
+                .padding(.leading, TW.Space.xs)
+            ScrollView(.horizontal) {
                 HStack(spacing: TW.Space.xs) {
-                    dayTargets(count: 4, startingAt: 1)
-                    sectionTarget(app.section == .plan ? .calendar : .plan)
-                }
-            } else {
-                VStack(spacing: TW.Space.xs) {
-                    Text("Ablegen auf").font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                    HStack(spacing: TW.Space.xs) { dayTargets(count: 5, startingAt: 0) }
-                    HStack(spacing: TW.Space.xs) {
-                        sectionTarget(.plan)
-                        sectionTarget(.calendar)
-                    }
+                    dayTargets(count: 5)
+                    sectionTarget(.plan)
+                    sectionTarget(.calendar)
                 }
             }
+            .scrollIndicators(.hidden)
         }
-        .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xs)
-        .twGlass(in: RoundedRectangle.tw(compact ? 24 : 30))
-        .glassEffectID("ablage", in: glassSpace)
+        .padding(TW.Space.s)
+        .twGlass(in: RoundedRectangle.tw(TW.Radius.panel))
         .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
-        .transition(reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
     }
 
-    @ViewBuilder private func dayTargets(count: Int, startingAt start: Int) -> some View {
+    @ViewBuilder private func dayTargets(count: Int) -> some View {
         ForEach(0..<count, id: \.self) { offset in
-                let day = Day.adding(start + offset)
-                Text(dayLabel(day))
-                    .font(.twMeta.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                    .foregroundStyle(Color.twTextPrimary)
-                    .frame(minWidth: compact ? 40 : 48, minHeight: 40)
-                    .background(Color.twSurface1, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.twHairline))
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let raw = items.first else { return false }
-                        let moved = place(raw, on: day)
-                        app.tray.finishDrag(reopen: !moved)
-                        return moved
-                    }
-            }
+            let day = Day.adding(offset)
+            Text(dayLabel(day))
+                .font(.twMeta.weight(.semibold)).lineLimit(1).fixedSize()
+                .foregroundStyle(Color.twTextPrimary)
+                .padding(.horizontal, TW.Space.s)
+                .frame(minHeight: 40)
+                .background(Color.twSurface1, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.twHairline))
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first else { return false }
+                    let moved = place(raw, on: day)
+                    app.tray.finishDrag(reopen: !moved)
+                    return moved
+                }
+        }
     }
 
     private func sectionTarget(_ section: AppState.Section) -> some View {
         let title = section == .plan ? "Plan" : "Kalender"
         let icon = section == .plan ? Icon.week : Icon.calendar
         return Label(title, systemImage: icon)
-            .font(.twMeta.weight(.semibold)).lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .font(.twMeta.weight(.semibold)).lineLimit(1).fixedSize()
+            .padding(.horizontal, TW.Space.s)
+            .frame(minHeight: 40)
             .background(Color.twSurface1, in: Capsule())
             .springLoadingBehavior(.enabled)
             .onTapGesture { app.section = section }

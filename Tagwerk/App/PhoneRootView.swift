@@ -71,6 +71,17 @@ struct PhoneRootView: View {
         .safeAreaBar(edge: .leading) {
             if sizeClass == .regular { AblageSidePanel(model: app.tray) }
         }
+        .overlay(alignment: .top) {
+            if app.tray.state == .dragging {
+                TargetDock()
+                    .padding(.horizontal, TW.Space.m)
+                    .padding(.top, TW.Space.xs)
+            }
+        }
+        .onDrop(of: [.plainText], isTargeted: nil) { _, _ in
+            if app.tray.isDragging { app.tray.finishDrag(reopen: false) }
+            return false
+        }
         .sheet(isPresented: $app.showSettings) { SettingsView() }
         .sheet(isPresented: $app.showFocus) {
             // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.
