@@ -39,15 +39,16 @@ struct DeviceCalendarPicker: View {
                         ForEach(groups.keys.sorted(), id: \.self) { source in
                             Text(source).font(.twCaption).foregroundStyle(Color.twTextSecondary)
                             ForEach(groups[source] ?? [], id: \.calendarIdentifier) { calendar in
+                                let calendarColor = Color(cgColor: calendar.cgColor)
                                 Toggle(isOn: Binding(get: { store.isVisible(calendar) },
                                                      set: { store.setVisible($0, calendar) })) {
                                     Label {
-                                        Text(calendar.title)
+                                        Text(calendar.title).foregroundStyle(calendarColor)
                                     } icon: {
-                                        Image(systemName: "circle.fill").foregroundStyle(Color(cgColor: calendar.cgColor))
+                                        Image(systemName: "circle.fill").foregroundStyle(calendarColor)
                                     }
                                 }
-                                .tint(Color(cgColor: calendar.cgColor))
+                                .tint(calendarColor)
                             }
                         }
                         Button("Gerätekalender ausblenden", systemImage: "eye.slash") { store.isEnabled = false }

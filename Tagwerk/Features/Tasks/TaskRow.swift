@@ -14,6 +14,9 @@ struct TaskRow: View {
     @Environment(\.modelContext) private var context
     @State private var editing = false
     @State private var pickingDate = false
+    #if os(macOS)
+    @State private var cardWidth: CGFloat = 320
+    #endif
 
     private var showsDragHandle: Bool {
         !task.isDone && (app.section == .today || app.section == .plan)
@@ -56,7 +59,9 @@ struct TaskRow: View {
                  isRunning: timer.isRunning, accessory: accessory,
                  selection: app.selecting ? app.selected.contains(task.uid) : nil,
                  showsDate: showsDate, plannedTimebox: nextTimeboxLabel,
-                 showsDragHandle: showsDragHandle)
+                 showsDragHandle: false,
+                 drawsSurface: !showsDragHandle,
+                 contextMenuContent: AnyView(TaskMenu(task: task) { pickingDate = true }))
         .clipShape(RoundedRectangle.tw(TW.Radius.card))
         .onTapGesture {
             if app.selecting {
@@ -70,10 +75,25 @@ struct TaskRow: View {
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
+        #if os(macOS)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+        #endif
+    }
+
+    @ViewBuilder private var cardContent: some View {
+        #if os(iOS)
+        if showsDragHandle {
+            TaskMenuHost(content: card)
+        } else {
+            card
+        }
+        #else
+        card
+        #endif
     }
 
     private var popoverCard: some View {
-        card
+        cardContent
         .popover(isPresented: $pickingDate) {
             TWDatePopover(selection: taskDayBinding, onPick: dismissDatePicker)
             .presentationCompactAdaptation(.popover)
@@ -84,7 +104,6 @@ struct TaskRow: View {
 
     private var accessibleCard: some View {
         popoverCard
-        .contextMenu { TaskMenu(task: task) { pickingDate = true } }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
         .accessibilityAction(named: "Datum wählen") { pickingDate = true }
@@ -99,32 +118,60 @@ struct TaskRow: View {
     }
 
     private var row: some View {
-        accessibleCard
-        .overlay(alignment: .bottom) {
+        VStack(spacing: 0) {
+            accessibleCard
             if showsDragHandle {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.twTextSecondary)
-                    .frame(width: TW.Size.tapTarget, height: 22)
+                    .frame(maxWidth: .infinity)
+                    // Gleicher Platz wie das ursprüngliche Griff-Padding:
+                    // die Kartenhöhe wächst ausschließlich mit ihrem Inhalt.
+                    .frame(height: TW.Space.m)
                     .contentShape(Rectangle())
+                    .background(Color.clear)
+                    #if os(macOS)
                     .onDrag {
-                        app.tray.beginTaskDrag(task)
+                        Task { @MainActor in app.tray.beginTaskDrag(task) }
                         return NSItemProvider(object: task.uid.uuidString as NSString)
                     } preview: {
-                        Text(task.title)
-                            .font(.twTask)
-                            .lineLimit(1)
-                            .frame(maxWidth: 240)
-                            .padding(.horizontal, TW.Space.m)
-                            .padding(.vertical, TW.Space.s)
-                            .background(Color.twSurface1, in: Capsule())
-                            .contentShape(.dragPreview, Capsule())
+                        card
+                            .frame(width: cardWidth)
+                            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+                            .clipShape(RoundedRectangle.tw(TW.Radius.card))
+                            .contentShape(.dragPreview, RoundedRectangle.tw(TW.Radius.card))
                             .onDisappear { app.tray.dragSessionEnded() }
                     }
+                    #endif
                     .accessibilityLabel("Aufgabe verschieben")
-                    .offset(y: -TW.Space.m)
             }
         }
+        .background {
+            if showsDragHandle {
+                RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)
+                if task.habit != nil {
+                    RoundedRectangle.tw(TW.Radius.card)
+                        .fill((task.quest?.color.color ?? Color.twTextSecondary).opacity(0.16))
+                }
+            }
+        }
+        .overlay {
+            if showsDragHandle {
+                if timer.isCurrent(task) || (app.selecting && app.selected.contains(task.uid)) {
+                    RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twAccent, lineWidth: 2)
+                } else if task.habit != nil {
+                    RoundedRectangle.tw(TW.Radius.card)
+                        .strokeBorder((task.quest?.color.color ?? Color.twTextSecondary).opacity(0.6), lineWidth: 1.5)
+                }
+            }
+        }
+        #if os(iOS)
+        .overlay {
+            if showsDragHandle {
+                TaskGripDragSource(task: task, tray: app.tray)
+            }
+        }
+        #endif
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,

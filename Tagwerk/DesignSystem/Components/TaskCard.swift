@@ -18,6 +18,9 @@ struct TaskCard: View {
     var plannedTimebox: String?
     /// Platz für den Griff innerhalb der Karte auf Start und Plan.
     var showsDragHandle = false
+    var drawsSurface = true
+    /// Das Kontextmenü gehört nur zum Inhalt, nicht zur separaten Griffzone darunter.
+    var contextMenuContent: AnyView? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -38,23 +41,29 @@ struct TaskCard: View {
             if showsTimerButton { row(largeButton: true) }
             row(largeButton: false)
         }
+        .contentShape(Rectangle())
+        .contextMenu {
+            if let contextMenuContent { contextMenuContent }
+        }
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)
-        .padding(.bottom, showsDragHandle ? TW.Space.l : 0)
+        .padding(.bottom, showsDragHandle ? TW.Space.m : 0)
         .background {
-            if !task.isDone {
+            if drawsSurface && !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)
                 // Habit: getönte Karte in der Quest-Farbe.
                 if task.habit != nil { RoundedRectangle.tw(TW.Radius.card).fill(checkColor.opacity(0.16)) }
             }
         }
         .overlay {
+            if drawsSurface {
             if isActive || selection == true {
                 RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twAccent, lineWidth: 2)
             } else if task.habit != nil && !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).strokeBorder(checkColor.opacity(0.6), lineWidth: 1.5)
             } else if contrast == .increased && !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).strokeBorder(Color.twHairline, lineWidth: 1)
+            }
             }
         }
         .contentShape(RoundedRectangle.tw(TW.Radius.card))
@@ -101,12 +110,11 @@ struct TaskCard: View {
                         Image(systemName: running ? Icon.pause : Icon.play)
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(isActive ? Color.twTextPrimary : Color.twTextSecondary)
-                            .frame(width: TW.Size.focusControl, height: TW.Size.focusControl)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .twGlass(in: Circle(), tint: isActive ? Color.twAccent.opacity(0.35) : nil, interactive: true)
-                    .frame(maxHeight: .infinity)
                     .accessibilityLabel(running ? "Pausieren" : "Timer starten")
                 } else {
                     Button(action: onToggleTimer) {

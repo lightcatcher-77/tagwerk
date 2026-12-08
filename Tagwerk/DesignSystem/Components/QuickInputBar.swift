@@ -15,9 +15,14 @@ struct QuickInputBar: View {
     var placeholderText: String?
     /// Vorgewählte Quest (geöffnete Quest-Detailseite); per Chip abwählbar.
     var presetQuest: Quest?
+    /// Tagesbezogene Eingabe im Plan nach dem Anlegen wieder schließen.
+    var closeOnSubmit = false
+    /// iPhone-Plan: Eingabe und Aktionen bilden eine feste Leiste unmittelbar über der Tastatur.
+    var dockedAboveKeyboard = false
     var onClose: () -> Void = {}
 
     @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var app
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
     @State private var text = ""
@@ -28,6 +33,7 @@ struct QuickInputBar: View {
     @State private var pickedDay: Date?
     @State private var showDayPicker = false
     @FocusState private var focused: Bool
+    @State private var focusID = UUID()
 
     /// Text nach dem letzten „#“, solange eine Quest gesucht wird.
     private var questQuery: String? {
@@ -48,6 +54,13 @@ struct QuickInputBar: View {
         return quest.sortedDeliverables
     }
     private var targetDay: Date? { inline ? day : (pickedDay ?? day) }
+    private var showsFieldActions: Bool {
+        #if os(iOS)
+        dockedAboveKeyboard || !focused
+        #else
+        true
+        #endif
+    }
     private var showsSuggestions: Bool { showsQuestList || !deliverableOptions.isEmpty }
     private var title: String {
         let base = questQuery != nil ? String(text[..<(text.range(of: "#", options: .backwards)?.lowerBound ?? text.endIndex)]) : text
@@ -76,12 +89,57 @@ struct QuickInputBar: View {
             if quest == nil { quest = presetQuest }
             if !inline { focused = true }
         }
+        .onChange(of: focused) { _, isFocused in
+            if isFocused { app.focusedTaskInput = focusID }
+            else {
+                if app.focusedTaskInput == focusID { app.focusedTaskInput = nil }
+                // Die schwebende Eingabe gehört zum Tastaturmodus. Sobald der
+                // Fokus verloren geht, wird sie geschlossen und die Dock-Buttons
+                // werden wieder eingeblendet.
+                if !inline { onClose() }
+            }
+        }
+        .onDisappear {
+            if app.focusedTaskInput == focusID { app.focusedTaskInput = nil }
+        }
+        #if os(iOS)
+        .toolbar {
+            ToolbarItem(placement: .keyboard) {
+                if focused && !dockedAboveKeyboard {
+                    HStack(spacing: TW.Space.xs) {
+                        Spacer(minLength: 0)
+                        Button(action: cancel) {
+                            Image(systemName: Icon.close)
+                                .font(.twMeta.weight(.semibold))
+                                .foregroundStyle(Color.twTextPrimary)
+                                .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                                .background(Color.twSurface2, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Eingabe verwerfen")
+                        Button(action: submit) {
+                            Image(systemName: inline ? Icon.done : Icon.send)
+                                .font(.twMeta.weight(.semibold))
+                                .foregroundStyle(Color.twOnAccent)
+                                .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                                .background(Color.twAccent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(title.isEmpty)
+                        .opacity(title.isEmpty ? 0.45 : 1)
+                        .accessibilityLabel("Aufgabe speichern")
+                    }
+                    .padding(.bottom, TW.Space.s)
+                }
+            }
+        }
+        #endif
     }
 
     private var textField: some View {
-        TextField(placeholder, text: $text, axis: inline ? .vertical : .horizontal)
+        TextField(placeholder, text: $text)
             .font(.twTask)
-            .lineLimit(inline ? 1...2 : 1...1)
+            .lineLimit(1)
             .textFieldStyle(.plain)
             .focused($focused)
             .onSubmit(submit)
@@ -111,25 +169,30 @@ struct QuickInputBar: View {
         HStack(spacing: TW.Space.xs) {
             questChip
             textField
-            dayButton
-            Button(action: submit) {
-                Image(systemName: Icon.send)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.twOnAccent)
-                    .frame(width: TW.Size.sendButton, height: TW.Size.sendButton)
-                    .background(Color.twAccent, in: Circle())   // solide, kein Glas auf der Glas-Leiste
+            if !dockedAboveKeyboard { dayButton }
+            if showsFieldActions {
+                Button(action: submit) {
+                    Image(systemName: Icon.send)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.twOnAccent)
+                        .frame(width: dockedAboveKeyboard ? TW.Size.tapTarget + TW.Space.s : TW.Size.sendButton,
+                               height: dockedAboveKeyboard ? TW.Size.tapTarget + TW.Space.s : TW.Size.sendButton)
+                        .background(Color.twAccent, in: Circle())   // solide, kein Glas auf der Glas-Leiste
+                }
+                .buttonStyle(.plain)
+                .disabled(title.isEmpty)
+                .accessibilityLabel("Anlegen")
+                Button(action: cancel) {
+                    Image(systemName: Icon.close)
+                        .font(dockedAboveKeyboard ? .twMeta.weight(.semibold) : .footnote.weight(.semibold))
+                        .frame(width: dockedAboveKeyboard ? TW.Size.tapTarget + TW.Space.s : TW.Size.tapTarget,
+                               height: dockedAboveKeyboard ? TW.Size.tapTarget + TW.Space.s : TW.Size.tapTarget)
+                        .background(dockedAboveKeyboard ? Color.twSurface2 : Color.clear, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.twTextSecondary)
+                .accessibilityLabel("Schließen")
             }
-            .buttonStyle(.plain)
-            .disabled(title.isEmpty)
-            .accessibilityLabel("Anlegen")
-            Button(action: onClose) {
-                Image(systemName: Icon.close)
-                    .font(.footnote.weight(.semibold))
-                    .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.twTextSecondary)
-            .accessibilityLabel("Schließen")
         }
         .padding(.leading, TW.Space.m)
         .frame(minHeight: TW.Size.quickInputHeight)
@@ -163,17 +226,19 @@ struct QuickInputBar: View {
                 insertButton(top: false)
             }
             .background(Color.twSurface2.opacity(0.5), in: RoundedRectangle.tw(TW.Radius.xs))
-            Button(action: submit) {   // wie Enter, wichtig fürs iPhone
-                Image(systemName: Icon.add)
-                    .font(.twCaption.weight(.semibold))
-                    .foregroundStyle(Color.twOnAccent)
-                    .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
-                    .background(Color.twAccent, in: Circle())
+            if showsFieldActions {
+                Button(action: submit) {   // wie Enter, wichtig fürs iPhone
+                    Image(systemName: Icon.add)
+                        .font(.twCaption.weight(.semibold))
+                        .foregroundStyle(Color.twOnAccent)
+                        .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
+                        .background(Color.twAccent, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(title.isEmpty)
+                .help("Anlegen")
+                .accessibilityLabel("Anlegen")
             }
-            .buttonStyle(.plain)
-            .disabled(title.isEmpty)
-            .help("Anlegen")
-            .accessibilityLabel("Anlegen")
         }
         .padding(.leading, TW.Space.s)
         .padding(.trailing, TW.Space.xxs)
@@ -221,10 +286,12 @@ struct QuickInputBar: View {
                     }
                     .buttonStyle(.plain)
                 }
-                hint("Enter oder + ohne Auswahl: ohne Deliverable")
+                hint(dockedAboveKeyboard ? "Ohne Auswahl: ohne Deliverable" : "Enter oder + ohne Auswahl: ohne Deliverable")
             } else {
                 questSuggestions
-                if questQuery == nil { hint("Enter oder + ohne Auswahl: Sonstiges") }
+                if questQuery == nil {
+                    hint(dockedAboveKeyboard ? "Ohne Quest-Auswahl: Sonstiges" : "Enter oder + ohne Auswahl: Sonstiges")
+                }
             }
         }
         .padding(TW.Space.dot)
@@ -298,6 +365,20 @@ struct QuickInputBar: View {
         }
         context.insert(item)
         text = ""
-        focused = true
+        if closeOnSubmit {
+            focused = false
+            onClose()
+        } else {
+            focused = true
+        }
+    }
+
+    private func cancel() {
+        text = ""
+        quest = nil
+        deliverable = nil
+        pickedDay = nil
+        focused = false
+        if !inline { onClose() }
     }
 }

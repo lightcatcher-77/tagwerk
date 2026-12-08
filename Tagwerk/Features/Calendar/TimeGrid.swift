@@ -156,6 +156,7 @@ struct DayTimeline: View {
     }
 
     private static let step: TimeInterval = 15 * 60
+    private static let maxMergedGap: TimeInterval = 30 * 60
     private var dayStart: Date { Calendar.current.startOfDay(for: day) }
     private var dayEnd: Date { Day.adding(1, to: day) }
     private var isToday: Bool { Calendar.current.isDateInToday(day) }
@@ -168,15 +169,23 @@ struct DayTimeline: View {
                       done: entry.task?.isDone == true, quest: entry.task?.quest, entry: entry, timebox: nil)
     }
 
-    /// Mehrere Einträge derselben Aufgabe an diesem Tag werden ein Block vom ersten Beginn bis zum letzten Ende.
+    /// Nahe Einträge derselben Aufgabe werden verbunden; nach längeren Pausen beginnt ein neuer Block.
     private var blocks: [CalendarBlock] {
         var singles: [CalendarBlock] = []
         var groups: [[TimeEntry]] = []
+        var groupEnds: [Date] = []
         var indexByTask: [PersistentIdentifier: Int] = [:]
         for entry in entries.sorted(by: { $0.start < $1.start }) {
             if let task = entry.task {
-                if let i = indexByTask[task.persistentModelID] { groups[i].append(entry) }
-                else { indexByTask[task.persistentModelID] = groups.count; groups.append([entry]) }
+                if let i = indexByTask[task.persistentModelID],
+                   entry.start.timeIntervalSince(groupEnds[i]) <= Self.maxMergedGap {
+                    groups[i].append(entry)
+                    groupEnds[i] = max(groupEnds[i], entry.end)
+                } else {
+                    indexByTask[task.persistentModelID] = groups.count
+                    groups.append([entry])
+                    groupEnds.append(entry.end)
+                }
             } else {
                 singles.append(makeBlock(entry))
             }
@@ -590,18 +599,33 @@ struct DayTimeline: View {
                 .offset(y: r.y)
             }
             if height >= TW.Size.timeBlockTitleMinHeight {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title).lineLimit(1)
-                        #if os(iOS)
-                        .font(compact ? .twCaption : .twMeta)
-                        #else
-                        .font(.twCaption)
-                        #endif
-                        .minimumScaleFactor(0.82)
-                        .foregroundStyle(Color.twTextPrimary)
-                    if height >= TW.Size.timeBlockTitleMinHeight * 2 {
-                        Text(meta).font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                            .lineLimit(1).minimumScaleFactor(0.82)
+                HStack(alignment: .top, spacing: TW.Space.xxs) {
+                    if let task = item.task {
+                        Button {
+                            TaskActions.toggleDone(task, timer: timer, toasts: toasts, preserveFuturePlan: true)
+                        } label: {
+                            Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: checkboxSize, weight: .semibold))
+                                .foregroundStyle(task.isDone ? Color.twSuccess : item.color)
+                                .frame(width: 30, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.title).lineLimit(1)
+                            #if os(iOS)
+                            .font(compact ? .twCaption : .twMeta)
+                            #else
+                            .font(.twCaption)
+                            #endif
+                            .minimumScaleFactor(0.82)
+                            .foregroundStyle(Color.twTextPrimary)
+                        if height >= TW.Size.timeBlockTitleMinHeight * 2 {
+                            Text(meta).font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                                .lineLimit(1).minimumScaleFactor(0.82)
+                        }
                     }
                 }
                 .padding(.leading, TW.Size.blockStripe + TW.Space.xxs).padding(.vertical, 2)
@@ -613,7 +637,8 @@ struct DayTimeline: View {
         .overlay { RoundedRectangle.tw(TW.Radius.block).strokeBorder(item.color.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
         .overlay(alignment: .topLeading) {
             if height < TW.Size.timeBlockTitleMinHeight {
-                BlockCallout(title: item.title, color: item.color, maxWidth: place.width.map { $0 - 4 }) { mergedID = item.id }
+                BlockCallout(title: item.title, color: item.color, maxWidth: place.width.map { $0 - 4 },
+                             task: item.task) { mergedID = item.id }
                     .offset(y: height)
             }
         }
@@ -996,14 +1021,14 @@ struct DayTimeline: View {
         let symbolColor = strong ? onColor : color
         return HStack(alignment: height < TW.Size.timeBlockTitleMinHeight ? .center : .top, spacing: TW.Space.xxs) {
             Color.clear.frame(width: TW.Size.blockStripe)
-            if let task {
+            if let task, height >= TW.Size.timeBlockTitleMinHeight {
                 Button {
                     TaskActions.toggleDone(task, timer: timer, toasts: toasts, preserveFuturePlan: true)
                 } label: {
                     Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: checkboxSize, weight: .semibold))
                         .foregroundStyle(task.isDone ? Color.twSuccess : look == .missed ? color.opacity(0.5) : color)
-                        .frame(width: 30, height: 34)
+                        .frame(width: 30, height: height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1053,7 +1078,8 @@ struct DayTimeline: View {
         .clipShape(RoundedRectangle.tw(TW.Radius.block))
         .overlay(alignment: .topLeading) {
             if !editing && height < TW.Size.timeBlockTitleMinHeight {
-                BlockCallout(title: title, color: color, maxWidth: laneWidth.map { $0 - 4 }, onTap: onCalloutTap)
+                BlockCallout(title: title, color: color, maxWidth: laneWidth.map { $0 - 4 },
+                             task: task, onTap: onCalloutTap)
                     .offset(y: height)
             }
         }
@@ -1238,13 +1264,29 @@ struct BlockCallout: View {
     let title: String
     let color: Color
     var maxWidth: CGFloat? = nil
+    var task: TaskItem? = nil
     /// Das Etikett hängt außerhalb des Blocks und gehört nicht zu dessen Tippfläche: eigene Aktion nötig.
     var onTap: (() -> Void)? = nil
+    @Environment(TimerStore.self) private var timer
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         HStack(spacing: TW.Space.xxs) {
             Capsule().fill(color).frame(width: 3, height: 10)
-            Text(title).font(.twCaption).lineLimit(1).minimumScaleFactor(0.82).foregroundStyle(Color.twTextPrimary)
+            if let task {
+                Button {
+                    TaskActions.toggleDone(task, timer: timer, toasts: toasts, preserveFuturePlan: true)
+                } label: {
+                    Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(task.isDone ? Color.twSuccess : color)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
+            }
+            Text(title).font(.twCaption).lineLimit(1).minimumScaleFactor(0.82)
+                .foregroundStyle(Color.twTextPrimary)
+                .onTapGesture { onTap?() }
         }
         .padding(.horizontal, TW.Space.xs).padding(.vertical, 1)
         .background(Color.twSurface1, in: Capsule())
@@ -1256,7 +1298,6 @@ struct BlockCallout: View {
         .frame(maxWidth: maxWidth, alignment: .leading)
         .padding(.top, 3)
         .contentShape(Rectangle())
-        .onTapGesture { onTap?() }
         .accessibilityHidden(onTap == nil)
     }
 }

@@ -22,6 +22,7 @@ struct TodayView: View {
     /// Offene Aufgaben von heute.
     private var openTasks: [TaskItem] {
         allTasks.filter { !$0.isDone && $0.day.map(Calendar.current.isDateInToday) == true }
+            .sorted { $0.sortIndex < $1.sortIndex }
     }
     /// Liegengebliebene Aufgaben der Vortage, älteste zuerst.
     private var overdueTasks: [TaskItem] {
@@ -29,6 +30,10 @@ struct TodayView: View {
             .sorted { ($0.day ?? today) < ($1.day ?? today) }
     }
     private var shownOpen: [TaskItem] { openTasks.filter { app.shows($0) } }
+    private var backlog: [TaskItem] {
+        allTasks.filter { $0.day == nil && !$0.isDone && app.shows($0) }
+            .sorted { $0.sortIndex < $1.sortIndex }
+    }
     private var doneTasks: [TaskItem] {
         allTasks.filter { $0.isDone && Calendar.current.isDateInToday($0.doneAt ?? .distantPast) && app.shows($0) }
             .sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
@@ -78,6 +83,15 @@ struct TodayView: View {
         }
         .background(Color.twBackground)
         .navigationTitle("Start")
+        .onAppear(perform: syncTray)
+        .onChange(of: backlog.map(\.uid)) { syncTray() }
+        .onChange(of: app.section) { if app.section == .today { syncTray() } }
+        .onDisappear { app.tray.release("Start") }
+    }
+
+    private func syncTray() {
+        guard app.section == .today else { return }
+        app.tray.configure(title: "Start", tracksHover: false, tasks: backlog)
     }
 
     /// Rechts oben wie bei Quest: „16 min heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
@@ -144,8 +158,15 @@ struct TodayView: View {
             }
 
             Section {
-                ForEach(shownOpen) { TaskRow(task: $0, showsPlannedTimebox: true) }
+                ForEach(shownOpen) { task in
+                    TaskRow(task: task, showsPlannedTimebox: true)
+                        .onDrop(of: [.plainText], delegate: TodayTaskDropDelegate { raw, y in
+                            dropTask(raw, on: task, after: y >= 44)
+                        })
+                }
+                    #if os(macOS)
                     .onMove(perform: move)
+                    #endif
             }
 
             if !doneTasks.isEmpty {
@@ -199,7 +220,33 @@ struct TodayView: View {
     private func move(from source: IndexSet, to destination: Int) {
         var tasks = shownOpen
         tasks.move(fromOffsets: source, toOffset: destination)
-        for (index, task) in tasks.enumerated() { task.sortIndex = index }
+        let hidden = openTasks.filter { !app.shows($0) }
+        for (index, task) in (tasks + hidden).enumerated() { task.sortIndex = index }
+        app.tray.finishDrag(reopen: false)
+    }
+
+    private func dropTask(_ raw: String, on target: TaskItem, after: Bool) {
+        defer { app.tray.finishDrag(reopen: false) }
+        guard let uid = UUID(uuidString: raw),
+              let moved = openTasks.first(where: { $0.uid == uid }),
+              let targetIndex = openTasks.firstIndex(where: { $0.uid == target.uid }) else { return }
+        TaskActions.place([moved], on: today, in: openTasks, at: targetIndex + (after ? 1 : 0))
+    }
+}
+
+private struct TodayTaskDropDelegate: DropDelegate {
+    let commit: (String, CGFloat) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        let y = info.location.y
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            Task { @MainActor in commit(object as? String ?? "", y) }
+        }
+        return true
     }
 }
 

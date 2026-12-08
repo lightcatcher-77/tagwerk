@@ -17,6 +17,10 @@ struct NotesEditor: View {
     @Binding var isExpanded: Bool
     /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
     var showsHeader = true
+    /// Meldet Fokuswechsel, damit ein umgebendes Sheet Platz für die Tastatur machen kann.
+    var onEditingChange: ((Bool) -> Void)? = nil
+    /// Meldet eine andere Cursor-Zeile an die umgebende, scrollbare Ansicht.
+    var onCaretChange: (() -> Void)? = nil
     @State private var text = AttributedString()
     @State private var selection = AttributedTextSelection()
     /// Text bei der letzten Cursor-Bewegung: Nur wenn er gleich blieb, war es ein Tippen ins Kästchen.
@@ -85,7 +89,9 @@ struct NotesEditor: View {
             TextEditor(text: $text, selection: $selection)
                 .focused($editing)
                 #if os(iOS)
-                .toolbar { keyboardBar }
+                .toolbar {
+                    if editing { keyboardBar }
+                }
                 #endif
                 .font(.twBody)
                 .scrollContentBackground(.hidden)
@@ -109,9 +115,15 @@ struct NotesEditor: View {
                         .allowsHitTesting(false)
                 }
                 .background(alignment: .topLeading) { mirror }
-                .onChange(of: caretBottom) { scrollToCaret(proxy, after: 0) }
+                .onChange(of: caretBottom) {
+                    scrollToCaret(proxy, after: 0)
+                    if editing { onCaretChange?() }
+                }
                 .onChange(of: contentHeight) { scrollToCaret(proxy, after: 0) }
-                .onChange(of: editing) { scrollToCaret(proxy, after: 0.35) }
+                .onChange(of: editing) { _, isEditing in
+                    onEditingChange?(isEditing)
+                    scrollToCaret(proxy, after: 0.35)
+                }
         }
     }
 
@@ -329,9 +341,9 @@ struct NotesEditor: View {
         let prefix = Self.prefix(of: lines[lineIndex])
         guard Self.listKind(of: prefix.marker) == .check else { return }
         let box = lineStart + prefix.tabs
-        // Der Checkbox-Marker ist ein einzelnes Textzeichen. Nimm auch Cursorpositionen
-        // direkt danach an, damit die Trefffläche über das kleine Glyph hinausreicht.
-        guard (box...box + 3).contains(offset) else { return }
+        // Nur das Kästchen selbst zählt. Hinter dem Leerzeichen steht der Cursor nach Enter;
+        // diese Position darf die neue, leere Checkbox nicht sofort wieder abhaken.
+        guard (box...box + 1).contains(offset) else { return }
         editLines { lines, range in
             Self.setPrefix(&lines[range.lowerBound], tabs: prefix.tabs,
                            marker: prefix.marker == Self.checked ? Self.unchecked : Self.checked)
@@ -347,8 +359,8 @@ struct NotesEditor: View {
         }
     }
 
-    /// Große Listenzeichen wie in Apple Notizen: Punkt und Kästchen in größerer Schrift (nur das
-    /// Zeichen, nicht das Leerzeichen dahinter, damit der getippte Text normal bleibt).
+    /// Listenzeichen separat färben; Kästchen bleiben in der Textgröße, damit Zeilenhöhe,
+    /// Grundlinie und Cursor zu ihrem Text passen.
     private static func restyled(_ text: AttributedString) -> AttributedString {
         var result = AttributedString()
         for (index, var line) in lines(of: text).enumerated() {
@@ -359,9 +371,9 @@ struct NotesEditor: View {
                 if marker.marker == bullet {
                     line[range].font = Font.system(.title2, weight: .bold)
                 } else {
-                    line[range].font = Font.system(.largeTitle, weight: .semibold)
-                    line[range].baselineOffset = 2
-                    line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
+                    line[range].font = Font.system(.body, weight: .regular)
+                    line[range].baselineOffset = 0
+                    line[range].foregroundColor = Color.twAccent
                 }
             }
             if index > 0 { result.append(AttributedString("\n")) }

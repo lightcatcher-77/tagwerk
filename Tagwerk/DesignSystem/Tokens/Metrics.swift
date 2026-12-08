@@ -12,7 +12,7 @@ enum TW {
         /// Abstand Punkt ↔ Text in Chips und Kapseln
         static let dot: CGFloat = 6
         /// vertikaler Innenabstand der Aufgabenkarte
-        static let cardVertical: CGFloat = 14
+        static let cardVertical: CGFloat = 10
         /// Abstand zwischen Karten in Listen (halb, pro Zeile oben/unten)
         static let rowGap: CGFloat = 5
         /// Abstand zwischen Elementen im Fokus

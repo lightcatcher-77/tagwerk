@@ -17,7 +17,9 @@ struct PlanView: View {
     @State private var activeNoteDayID: String?
     @State private var dropTarget: PlanDropTarget?
     @State private var dropFeedbackStep = 0
-    @State private var lastHapticDayID: String?
+    @State private var listScrollPosition = ScrollPosition()
+    @State private var listScrollOffset: CGFloat = 0
+    @State private var autoScrollTask: Task<Void, Never>?
     /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
     @State private var jumpToToday = 0
 
@@ -29,7 +31,10 @@ struct PlanView: View {
         #endif
     }
 
-    private var backlog: [TaskItem] { allTasks.filter { $0.day == nil && !$0.isDone && app.shows($0) } }
+    private var backlog: [TaskItem] {
+        allTasks.filter { $0.day == nil && !$0.isDone && app.shows($0) }
+            .sorted { $0.sortIndex < $1.sortIndex }
+    }
 
     /// Wie bei Quest: offene Aufgaben stehen an ihrem Tag, Erledigtes an dem Tag, an dem es
     /// erledigt wurde. Vergangene Tage zeigen nur Erledigtes (Offenes rutscht auf Start nach heute).
@@ -40,7 +45,8 @@ struct PlanView: View {
             !task.isDone && task.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
         }
         let done = shown.filter { $0.isDone && Calendar.current.isDate($0.doneAt ?? .distantPast, inSameDayAs: day) }
-        return open + done
+        return open.sorted { $0.sortIndex < $1.sortIndex }
+            + done.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
     }
 
     var body: some View {
@@ -65,10 +71,36 @@ struct PlanView: View {
         }
         .background(Color.twBackground)
         .navigationTitle("Woche planen")
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !usesBoard, activeNoteDayID != nil {
+                QuickInputBar(day: inputDay, placeholderText: "Aufgabe hinzufügen …",
+                              closeOnSubmit: true, dockedAboveKeyboard: true) {
+                    closeInput()
+                }
+                .id(activeNoteDayID)
+                .padding(.horizontal, TW.Space.m)
+                .padding(.bottom, TW.Space.xs)
+                .background(Color.twBackground)
+            }
+        }
+        #endif
         .onAppear(perform: syncTray)
         .onChange(of: backlog.map(\.uid)) { syncTray() }
         .onChange(of: usesBoard) { syncTray() }
-        .onDisappear { app.tray.release("Irgendwann") }
+        .onDisappear {
+            closeInput()
+            app.tray.release("Irgendwann")
+        }
+    }
+
+    private var inputDay: Date? {
+        Day.planDays.first { PlanRow.header($0).id == activeNoteDayID }
+    }
+
+    private func closeInput() {
+        activeNoteDayID = nil
+        app.planInputActive = false
     }
 
     /// iPhone: „Irgendwann“-Ablage wie die Geplant-Ablage im Kalender. Mac und iPad haben die Spalte „Irgendwann“.
@@ -149,15 +181,6 @@ struct PlanView: View {
                 .onChange(of: jumpToToday) {
                     withAnimation { proxy.scrollTo(PlanRow.header(Day.today).id, anchor: .top) }
                 }
-                .onChange(of: activeNoteDayID) { _, id in
-                    guard let id else { return }
-                    // Give SwiftUI a frame to insert the inline composer before scrolling to it.
-                    DispatchQueue.main.async {
-                        withAnimation(TW.Motion.standard) {
-                            proxy.scrollTo("note-\(id)", anchor: .bottom)
-                        }
-                    }
-                }
         }
     }
 
@@ -170,54 +193,53 @@ struct PlanView: View {
                         VStack(spacing: TW.Space.xs) {
                             header(day)
                                 .padding(.horizontal, TW.Space.l)
+                                .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget + TW.Space.s,
+                                       alignment: .leading)
                                 .contentShape(Rectangle())
-                                .onTapGesture { toggleNoteField(for: day) }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityAction { toggleNoteField(for: day) }
                                 .onDrop(of: [.plainText], delegate: PlanListDropDelegate(
-                                    hover: { updateDropTarget($0, day: day, before: nil) },
-                                    commit: { raw in
+                                    hover: { hovering, _ in
+                                        updateDropTarget(hovering, day: day,
+                                                         before: firstTask(on: day)?.uid, lineAfter: nil)
+                                    },
+                                    commit: { raw, _ in
                                         _ = dropOnList(raw, on: day, before: firstTask(on: day))
                                         withAnimation(TW.Motion.standard) { dropTarget = nil }
-                                        lastHapticDayID = nil
                                     }))
-                            if isDropTarget(day: day, before: nil) {
+                            if isDropTarget(day: day, lineAfter: nil) {
                                 dropPlaceholder
                                     .transition(.move(edge: .top).combined(with: .opacity))
                             }
-                            if activeNoteDayID == row.id {
-                                QuickInputBar(day: day, placeholderText: "Notiz hinzufügen …") {
-                                    withAnimation(TW.Motion.standard) { activeNoteDayID = nil }
-                                }
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                                .id("note-\(row.id)")
-                            }
                         }
-                        .animation(TW.Motion.standard, value: activeNoteDayID)
                         .id(row.id)
                     case .task(let task, let day):
                         let isPast = day.map { $0 < Day.today } ?? false
                         let taskRow = TaskRow(task: task, showsPlannedTimebox: true)
                             .padding(.horizontal, TW.Space.m)
                             .padding(.vertical, TW.Space.rowGap)
-                            .opacity(isPast ? TW.Size.pastDayOpacity : 1)
+                            .opacity(app.tray.draggedTaskID == task.uid ? 0 :
+                                     isPast ? TW.Size.pastDayOpacity : 1)
                         if task.isDone {
                             taskRow.id(row.id)
                         } else {
                             VStack(spacing: TW.Space.xs) {
                                 taskRow
-                                if isDropTarget(day: day, before: task.uid) {
+                                if isDropTarget(day: day, lineAfter: task.uid) {
                                     dropPlaceholder
                                         .transition(.move(edge: .top).combined(with: .opacity))
                                 }
                             }
                             .contentShape(Rectangle())
                             .onDrop(of: [.plainText], delegate: PlanListDropDelegate(
-                                hover: { updateDropTarget($0, day: day, before: task.uid) },
-                                commit: { raw in
-                                    _ = dropOnList(raw, on: day, before: taskAfter(task, on: day))
+                                hover: { hovering, y in
+                                    let above = y < 48
+                                    updateDropTarget(hovering, day: day,
+                                                     before: above ? task.uid : taskAfter(task, on: day)?.uid,
+                                                     lineAfter: above ? taskBefore(task, on: day)?.uid : task.uid)
+                                },
+                                commit: { raw, y in
+                                    _ = dropOnList(raw, on: day,
+                                                   before: y < 48 ? task : taskAfter(task, on: day))
                                     withAnimation(TW.Motion.standard) { dropTarget = nil }
-                                    lastHapticDayID = nil
                                 }))
                             .id(row.id)
                         }
@@ -225,30 +247,46 @@ struct PlanView: View {
                 }
             }
         }
+        .scrollPosition($listScrollPosition)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+            listScrollOffset = offset
+        }
+        .overlay(alignment: .bottom) {
+            if app.tray.isDragging {
+                Color.clear.frame(height: 48)
+                    .contentShape(Rectangle())
+                    .onDrop(of: [.plainText], delegate: PlanScrollEdgeDelegate { scrolling in
+                        if scrolling { startAutoScroll() } else { stopAutoScroll() }
+                    })
+            }
+        }
+        .onDisappear { stopAutoScroll() }
         .scrollIndicators(.hidden)
         .animation(TW.Motion.standard, value: dropTarget)
         .sensoryFeedback(.selection, trigger: dropFeedbackStep)
     }
 
     private var dropPlaceholder: some View {
-        HStack(spacing: TW.Space.s) {
-            Image(systemName: "circle.dotted")
-                .font(.title2)
-                .foregroundStyle(Color.twAccent)
-            Text("Hier ablegen")
-                .font(.twMeta)
-                .foregroundStyle(Color.twAccent)
-            Spacer()
-        }
-        .padding(.horizontal, TW.Space.m)
-        .frame(maxWidth: .infinity, minHeight: 68)
-        .background(Color.twAccent.opacity(0.08), in: RoundedRectangle.tw(TW.Radius.card))
-        .overlay {
-            RoundedRectangle.tw(TW.Radius.card)
-                .strokeBorder(Color.twAccent.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-        }
+        Capsule().fill(Color.twAccent)
+        .frame(height: 3)
         .padding(.horizontal, TW.Space.m)
         .allowsHitTesting(false)
+    }
+
+    private func startAutoScroll() {
+        guard autoScrollTask == nil else { return }
+        autoScrollTask = Task { @MainActor in
+            while !Task.isCancelled && app.tray.isDragging {
+                listScrollPosition.scrollTo(y: listScrollOffset + 18)
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+            autoScrollTask = nil
+        }
+    }
+
+    private func stopAutoScroll() {
+        autoScrollTask?.cancel()
+        autoScrollTask = nil
     }
 
     private func firstTask(on day: Date?) -> TaskItem? {
@@ -262,33 +300,34 @@ struct PlanView: View {
         return nextIndex < dayTasks.endIndex ? dayTasks[nextIndex] : nil
     }
 
-    private func isDropTarget(day: Date?, before uid: UUID?) -> Bool {
-        dropTarget == PlanDropTarget(day: day, before: uid)
+    private func taskBefore(_ task: TaskItem, on day: Date?) -> TaskItem? {
+        let dayTasks = day.map { tasks(on: $0) } ?? backlog
+        guard let index = dayTasks.firstIndex(where: { $0.uid == task.uid }), index > 0 else { return nil }
+        return dayTasks[index - 1]
     }
 
-    private func updateDropTarget(_ hovering: Bool, day: Date?, before uid: UUID?) {
-        let next = PlanDropTarget(day: day, before: uid)
+    private func isDropTarget(day: Date?, lineAfter uid: UUID?) -> Bool {
+        guard let dropTarget else { return false }
+        return dropTarget.day == day && dropTarget.lineAfter == uid
+    }
+
+    private func updateDropTarget(_ hovering: Bool, day: Date?, before uid: UUID?, lineAfter: UUID?) {
+        let next = PlanDropTarget(day: day, before: uid, lineAfter: lineAfter)
         if hovering {
-            let dayID = PlanRow.header(day).id
-            if lastHapticDayID != dayID {
+            if dropTarget != next {
                 dropFeedbackStep += 1
-                lastHapticDayID = dayID
+                withAnimation(TW.Motion.standard) { dropTarget = next }
             }
-            withAnimation(TW.Motion.standard) { dropTarget = next }
         } else if dropTarget == next {
             withAnimation(TW.Motion.standard) { dropTarget = nil }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                if dropTarget == nil { lastHapticDayID = nil }
-            }
         }
     }
 
     private func toggleNoteField(for day: Date?) {
         guard day.map({ $0 >= Day.today }) ?? true else { return }
         let id = PlanRow.header(day).id
-        withAnimation(TW.Motion.standard) {
-            activeNoteDayID = activeNoteDayID == id ? nil : id
-        }
+        activeNoteDayID = activeNoteDayID == id ? nil : id
+        app.planInputActive = activeNoteDayID != nil
     }
 
     /// Nimmt Aufgaben direkt auf Karten oder Tagesköpfen an, ohne zusätzliche unsichtbare Listenzeilen.
@@ -304,7 +343,14 @@ struct PlanView: View {
         let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid && !$0.isDone })
         guard let task = try? context.fetch(descriptor).first else { return false }
 
-        let destination = day.map { tasks(on: $0) } ?? backlog
+        let destination = allTasks.filter { item in
+            guard !item.isDone else { return false }
+            switch (item.day, day) {
+            case (nil, nil): return true
+            case (let itemDay?, let day?): return Calendar.current.isDate(itemDay, inSameDayAs: day)
+            default: return false
+            }
+        }.sorted { $0.sortIndex < $1.sortIndex }
         let index = target.flatMap { target in destination.firstIndex { $0.uid == target.uid } } ?? destination.count
         var previous: [(TaskItem, Date?, Int)] = []
         for item in destination + [task] where !previous.contains(where: { $0.0.uid == item.uid }) {
@@ -341,14 +387,15 @@ struct PlanView: View {
         return HStack(alignment: .firstTextBaseline) {
             SectionHeader(title: title)
             if !isPast {
-                Image(systemName: Icon.add)
-                    .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                    .foregroundStyle(Color.twAccent)
+                Button { toggleNoteField(for: day) } label: {
+                    Image(systemName: Icon.add)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .foregroundStyle(Color.twAccent)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Aufgabe zu \(title) hinzufügen")
             }
         }
-        .accessibilityLabel("Notiz zu \(title) hinzufügen")
-        .accessibilityAddTraits(isPast ? [] : .isButton)
-        .disabled(isPast)
         .foregroundStyle(day.map { Calendar.current.isDateInToday($0) } == true ? Color.twAccent : Color.twTextPrimary)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
@@ -397,29 +444,47 @@ struct PlanView: View {
 private struct PlanDropTarget: Equatable {
     let day: Date?
     let before: UUID?
+    let lineAfter: UUID?
 }
 
 /// SwiftUI `onDrag`/`onDrop` shares the provider type used by the Plan board and calendar.
 private struct PlanListDropDelegate: DropDelegate {
-    let hover: (Bool) -> Void
-    let commit: (String) -> Void
+    let hover: (Bool, CGFloat) -> Void
+    let commit: (String, CGFloat) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.plainText])
     }
 
-    func dropEntered(info: DropInfo) { hover(true) }
-    func dropExited(info: DropInfo) { hover(false) }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropEntered(info: DropInfo) { hover(true, info.location.y) }
+    func dropExited(info: DropInfo) { hover(false, info.location.y) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover(true, info.location.y)
+        return DropProposal(operation: .move)
+    }
 
     func performDrop(info: DropInfo) -> Bool {
         guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        let y = info.location.y
         provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let raw = object as? String else { return }
-            Task { @MainActor in commit(raw) }
+            Task { @MainActor in commit(raw, y) }
         }
         return true
     }
+}
+
+private struct PlanScrollEdgeDelegate: DropDelegate {
+    let hover: (Bool) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropEntered(info: DropInfo) { hover(true) }
+    func dropExited(info: DropInfo) { hover(false) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover(true)
+        return DropProposal(operation: .move)
+    }
+    func performDrop(info: DropInfo) -> Bool { hover(false); return false }
 }
 
 /// Ablegen der Ablage-Karte auf eine Tages-Kachel. Die Karte kommt als NSItemProvider (Text), wie im Kalender.
@@ -429,7 +494,10 @@ private struct PlanDayDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
     func dropEntered(info: DropInfo) { hover?(true) }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover?(true)
+        return DropProposal(operation: .move)
+    }
     func dropExited(info: DropInfo) { hover?(false) }
 
     func performDrop(info: DropInfo) -> Bool {
@@ -490,6 +558,8 @@ struct DayColumn: View {
                 targetedIndex = nil
             }
         }
+        .sensoryFeedback(.selection, trigger: isTargeted) { _, targeted in targeted }
+        .sensoryFeedback(.selection, trigger: targetedIndex) { _, index in index != nil }
     }
 
     private var column: some View {

@@ -346,11 +346,12 @@ struct CalendarView: View {
         .padding(.bottom, TW.Space.s)
     }
 
-    /// „Kalender“ ganz oben, rechts eine Glas-Kapsel mit Monatsansicht und Menü „…“.
+    /// „Kalender“ ganz oben, rechts Gerätekalender sowie eine Glas-Kapsel mit Monatsansicht und Menü „…“.
     private var titleRow: some View {
         HStack(alignment: .center, spacing: TW.Space.xs) {
             Text("Kalender").font(.twLargeTitle).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: TW.Space.s)
+            DeviceCalendarMenu(store: deviceCalendars)
             HStack(spacing: 0) {
                 if selectedDay != Day.today {
                     Button { withAnimation(TW.Motion.quick) { jump(to: Day.today) } } label: {
@@ -375,25 +376,9 @@ struct CalendarView: View {
         }
     }
 
-    /// Alles, was früher als eigene Knöpfe im Kopf stand: Zeit erfassen bzw. Quest planen, Gerätekalender, Logbuch, Rückblick.
+    /// Weitere Aktionen: Zeit erfassen bzw. Quest planen, Logbuch und Rückblick.
     @ViewBuilder private var moreMenu: some View {
         Button(mode == .quests ? "Quest planen" : "Zeit erfassen", systemImage: Icon.add) { showManual = true }
-        Menu("Gerätekalender", systemImage: deviceCalendars.isActive ? "calendar.badge.checkmark" : "calendar.badge.plus") {
-            if deviceCalendars.isActive {
-                ForEach(deviceCalendars.calendars, id: \.calendarIdentifier) { calendar in
-                    Toggle(calendar.title, isOn: Binding(get: { deviceCalendars.isVisible(calendar) },
-                                                         set: { deviceCalendars.setVisible($0, calendar) }))
-                }
-                Divider()
-                Button("Gerätekalender ausblenden", systemImage: "eye.slash") { deviceCalendars.isEnabled = false }
-            } else if deviceCalendars.denied {
-                Text("Zugriff in den Einstellungen erlauben")
-            } else {
-                Button("Gerätekalender einblenden", systemImage: "calendar.badge.plus") {
-                    Task { await deviceCalendars.enable() }
-                }
-            }
-        }
         Button("Logbuch", systemImage: Icon.logbook) { showLogbook = true }
         Button("Rückblick", systemImage: Icon.review) { showReview = true }
     }

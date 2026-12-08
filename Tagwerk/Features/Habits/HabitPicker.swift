@@ -222,6 +222,7 @@ struct HabitPanel: View {
         guard !name.isEmpty else { return }
         let habit = Habit(name: name, quest: presetQuest, deliverable: presetDeliverable, durationMinutes: newMinutes)
         context.insert(habit)
+        try? context.save()
         if !isQuestMode { selected.insert(habit.persistentModelID) }
         newName = ""
         newFocused = true

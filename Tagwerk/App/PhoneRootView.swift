@@ -72,7 +72,7 @@ struct PhoneRootView: View {
             if sizeClass == .regular { AblageSidePanel(model: app.tray) }
         }
         .overlay(alignment: .top) {
-            if app.tray.state == .dragging {
+            if app.section == .today && app.tray.state == .dragging {
                 TargetDock()
                     .padding(.horizontal, TW.Space.m)
                     .padding(.top, TW.Space.xs)

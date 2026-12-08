@@ -12,18 +12,22 @@ enum AblageTab: String, CaseIterable {
 
 @MainActor @Observable final class PlannedTrayModel {
     var state: PlannedTray = .closed
-    /// Wer die Ablage gerade nutzt: Kalender („Geplant“, Ziel Uhrzeit) oder Plan auf dem iPhone („Irgendwann“, Ziel Tag).
+    /// Wer die Ablage gerade nutzt: Kalender („Geplant“, Ziel Uhrzeit), Plan („Irgendwann“) oder Start (Ziel Tag).
     var title = "Geplant"
     /// Nur der Kalender meldet die Position beim Ziehen; im Plan gibt es keinen Abbruch-Weg 1, ein Tipp auf den Chip öffnet wieder.
     var tracksHover = true
-    /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Plan: Irgendwann). Setzt die jeweilige Ansicht.
+    /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Start/Plan: Irgendwann).
     var tasks: [TaskItem] = []
-    /// Ablage vorhanden (Kalender-Aufgabenebene, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
+    /// Ablage vorhanden (Kalender-Aufgabenebene, Start, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
     private(set) var enabled = false
     var draggedTaskID: UUID?
     var draggedTaskSource: TaskItem?
     var draggedHabit: Habit?
     var draggedQuest: Quest?
+    private(set) var dragStartedInTray = false
+    /// Verhindert, dass die Wischgeste der Ablage den gerade abgeschlossenen
+    /// Drag direkt wieder öffnet.
+    var suppressTraySwipe = false
     /// Vorschau auf der Zeitachse (15-Minuten-Raster) und ob dort abgelegt werden darf (Zukunft = Plan-Block, sonst erfasste Zeit).
     var hoverStart: Date?
     var hoverIsValid = true
@@ -74,6 +78,12 @@ enum AblageTab: String, CaseIterable {
     }
 
     func beginTaskDrag(_ task: TaskItem) { begin(usesAbort: false) { draggedTaskID = task.uid; draggedTaskSource = task } }
+    /// UIKit meldet auch Abbruch und Loslassen außerhalb eines Ziels.
+    func beginGripDrag(_ task: TaskItem) {
+        beginTaskDrag(task)
+        abortTask?.cancel()
+    }
+
     func beginDrag(_ habit: Habit) { begin(usesAbort: false) { draggedHabit = habit } }
     func beginDrag(_ quest: Quest) { begin(usesAbort: false) { draggedQuest = quest } }
 
@@ -83,6 +93,11 @@ enum AblageTab: String, CaseIterable {
 
     private func begin(usesAbort: Bool, _ set: () -> Void) {
         dragSequence += 1
+        draggedTaskID = nil
+        draggedTaskSource = nil
+        draggedHabit = nil
+        draggedQuest = nil
+        dragStartedInTray = usesAbort
         set()
         withAnimation(TW.Motion.morph) { state = .dragging }
         if usesAbort && tracksHover { armAbort() } else { armStaleDrag() }
@@ -103,7 +118,11 @@ enum AblageTab: String, CaseIterable {
     func dragSessionEnded() {
         let sequence = dragSequence
         Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
+            // NSItemProvider liefert den Drop asynchron. Ein halber Sekunden-
+            // Timeout konnte den Drag beenden, bevor der Zielbereich den
+            // Payload verarbeitet hatte; die Ablage wurde danach wieder
+            // geöffnet. Dem Drop bleibt bewusst etwas mehr Zeit.
+            try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
             self.finishDrag(reopen: false)
         }
@@ -155,6 +174,14 @@ enum AblageTab: String, CaseIterable {
         draggedTaskSource = nil
         draggedHabit = nil
         draggedQuest = nil
+        dragStartedInTray = false
+        suppressTraySwipe = true
+        let sequence = dragSequence
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self, self.dragSequence == sequence else { return }
+            self.suppressTraySwipe = false
+        }
         withAnimation(TW.Motion.morph) { state = reopen ? .open : .closed }
     }
 }
@@ -168,6 +195,7 @@ struct AblageTray: View {
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex) private var quests: [Quest]
     @AppStorage("ablageTab") private var tab = AblageTab.tasks
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDropTargeted = false
 
     static let chipSize = CGSize(width: 124, height: 44)
     private static let openWidth: CGFloat = 361
@@ -175,7 +203,7 @@ struct AblageTray: View {
     // Die native Drag-Session hängt an der Karten-View. Sie aus der Hierarchie zu nehmen,
     // sobald `beginTrayDrag` den Zustand auf `.dragging` setzt, bricht den Drop auf iOS ab.
     // Während des Ziehens bleibt die offene Ablage daher gerendert, bis das Ziel committed hat.
-    private var isOpen: Bool { model.state == .open || model.state == .dragging }
+    private var isOpen: Bool { model.state == .open || (model.state == .dragging && model.dragStartedInTray) }
     private var animation: Animation { TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion) }
 
     var body: some View {
@@ -207,15 +235,44 @@ struct AblageTray: View {
             .frame(width: isOpen ? Self.openWidth : Self.chipSize.width, alignment: .leading)
             .twGlass(in: RoundedRectangle.tw(isOpen ? 26 : 22), interactive: !isOpen)
             .glassEffectID("ablage", in: glassSpace)
+            }
+        .background(isDropTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear,
+                    in: RoundedRectangle.tw(TW.Radius.panel))
+        .overlay {
+            if isDropTargeted {
+                RoundedRectangle.tw(TW.Radius.panel)
+                    .strokeBorder(Color.twAccent, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
         }
-        .opacity(model.state == .dragging ? 0.55 : 1)
+        .contentShape(Rectangle())
+        .opacity(model.state == .dragging && model.dragStartedInTray && !isDropTargeted ? 0.55 : 1)
         .animation(animation, value: model.state)
         .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if model.suppressTraySwipe {
+                model.suppressTraySwipe = false
+                return
+            }
             guard model.state != .dragging else { return }
             if value.translation.height < -40 || value.predictedEndTranslation.height < -120 { setOpen(true) }
             else if value.translation.height > 40 || value.predictedEndTranslation.height > 120 { setOpen(false) }
         })
+        .onDrop(of: [.plainText], delegate: TrayDropDelegate(
+            canAccept: model.isDragging && model.dragStartedInTray,
+            hover: { isDropTargeted = $0 },
+            commit: acceptDrop))
+        .onChange(of: model.isDragging) { _, dragging in
+            if !dragging { isDropTargeted = false }
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
+        .sensoryFeedback(.selection, trigger: isDropTargeted) { _, targeted in targeted }
+    }
+
+    private func acceptDrop() -> Bool {
+        guard model.isDragging && model.dragStartedInTray else { return false }
+        isDropTargeted = false
+        model.finishDrag(reopen: true)
+        return true
     }
 
     private func setOpen(_ open: Bool) {
@@ -319,6 +376,24 @@ struct AblageTray: View {
     /// Text beim Ziehen eines Habits bzw. einer Quest; die Karte selbst steht in `PlannedTrayModel.draggedHabit/draggedQuest`.
     static let habitPayload = "tagwerk-habit"
     static let questPayload = "tagwerk-quest"
+}
+
+private struct TrayDropDelegate: DropDelegate {
+    let canAccept: Bool
+    let hover: (Bool) -> Void
+    let commit: () -> Bool
+
+    func validateDrop(info: DropInfo) -> Bool {
+        canAccept && info.hasItemsConforming(to: [.plainText])
+    }
+
+    func dropEntered(info: DropInfo) { if canAccept { hover(true) } }
+    func dropExited(info: DropInfo) { hover(false) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        if canAccept { hover(true) }
+        return DropProposal(operation: .move)
+    }
+    func performDrop(info: DropInfo) -> Bool { commit() }
 }
 
 /// Linke Quellenleiste für iPad und Mac. Kalender und Plan liefern ihre Ziele weiterhin über die bestehende Zeitachse.

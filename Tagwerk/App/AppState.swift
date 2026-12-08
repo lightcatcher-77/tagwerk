@@ -13,6 +13,10 @@ final class AppState {
     /// Geöffnete Quest-Detailseite; leer = Quests-Übersicht. Erneutes Wählen des Tabs „Quests“ leert ihn.
     var questPath: [Quest] = []
     var showQuickInput = false
+    /// Aufgabeneingabe mit aktiver Tastatur (iPhone: schwebende Knöpfe ausblenden).
+    var focusedTaskInput: UUID?
+    /// Die Tages-Eingabe im iPhone-Plan ersetzt die schwebenden Knöpfe schon beim Öffnen.
+    var planInputActive = false
     /// Geplant-Ablage des Kalenders (Chip und Ablage liegen in `ControlLayer`).
     let tray = PlannedTrayModel()
     /// Eingeklappte Quest-Gruppen in Ablage und „Irgendwann“-Spalte (je Bereich getrennt, nur für diese Sitzung).

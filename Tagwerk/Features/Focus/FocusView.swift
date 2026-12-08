@@ -31,6 +31,7 @@ struct FocusView: View {
     @State private var chromeHeight: CGFloat = 0
     /// iPhone: Notizen eingeklappt, damit der Ring groß sein kann. Mac: ausgeklappt.
     @State private var notesExpanded: Bool
+    @State private var noteEditing = false
 
     init(platform: TimerHeroFont.Platform = .phone, onClose: (() -> Void)? = nil) {
         self.platform = platform
@@ -117,6 +118,7 @@ struct FocusView: View {
     }
 
     private func content(_ task: TaskItem) -> some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
                 VStack(spacing: TW.Space.focusStack) {
@@ -150,7 +152,23 @@ struct FocusView: View {
                 }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
-                NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat, isExpanded: $notesExpanded)
+                NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat,
+                            isExpanded: $notesExpanded,
+                            onEditingChange: { isEditing in
+                                noteEditing = isEditing
+                                if isEditing {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                        proxy.scrollTo("notesCaret", anchor: .bottom)
+                                    }
+                                }
+                            },
+                            onCaretChange: {
+                                if noteEditing {
+                                    DispatchQueue.main.async {
+                                        proxy.scrollTo("notesCaret", anchor: .bottom)
+                                    }
+                                }
+                            })
                     .id(task.persistentModelID)
                     .frame(maxWidth: TW.Size.focusRingMac)
 
@@ -168,6 +186,7 @@ struct FocusView: View {
             Color.clear
                 .ignoresSafeArea(.keyboard)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+        }
         }
     }
 

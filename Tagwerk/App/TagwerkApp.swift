@@ -150,7 +150,8 @@ struct ControlLayer: View {
 
     var body: some View {
         VStack(spacing: TW.Space.xs) {
-            if app.selecting || app.section == .focus {
+            if app.selecting || app.section == .focus || app.planInputActive ||
+                (sizeClass == .compact && app.focusedTaskInput != nil && !app.showQuickInput) {
                 // Mehrfachauswahl und Fokus-Ansicht (Mac) ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last : nil) { app.showQuickInput = false }
@@ -161,7 +162,8 @@ struct ControlLayer: View {
                     // Reserviert die offene Ablagehöhe, damit ihre nach oben wachsenden Karten Touches abfangen.
                     if app.tray.isShown && !usesSideTray {
                         Color.clear.frame(width: AblageTray.chipSize.width,
-                                          height: app.tray.state == .open || app.tray.state == .dragging
+                                          height: app.tray.state == .open ||
+                                            (app.tray.state == .dragging && app.tray.dragStartedInTray)
                                             ? AblageTray.openHeight : AblageTray.chipSize.height)
                     }
                     if app.section == .today { HabitButton(mode: .today) }
@@ -216,40 +218,45 @@ struct TargetDock: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var targetedDay: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
             Text("Ablegen auf").font(.twCaption.weight(.semibold)).foregroundStyle(Color.twTextSecondary)
                 .padding(.leading, TW.Space.xs)
-            ScrollView(.horizontal) {
-                HStack(spacing: TW.Space.xs) {
-                    dayTargets(count: 5)
-                }
+            HStack(spacing: TW.Space.xxs) {
+                dayTargets(count: 5)
             }
-            .scrollIndicators(.hidden)
         }
         .padding(TW.Space.s)
         .twGlass(in: RoundedRectangle.tw(TW.Radius.panel))
         .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        .sensoryFeedback(.selection, trigger: targetedDay) { _, day in day != nil }
     }
 
     @ViewBuilder private func dayTargets(count: Int) -> some View {
         ForEach(0..<count, id: \.self) { offset in
             let day = Day.adding(offset)
             Text(dayLabel(day))
-                .font(.twMeta.weight(.semibold)).lineLimit(1).fixedSize()
-                .foregroundStyle(Color.twTextPrimary)
-                .padding(.horizontal, TW.Space.s)
-                .frame(minHeight: 40)
-                .background(Color.twSurface1, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.twHairline))
-                .dropDestination(for: String.self) { items, _ in
-                    guard let raw = items.first else { return false }
-                    let moved = place(raw, on: day)
-                    app.tray.finishDrag(reopen: !moved)
-                    return moved
-                }
+                .font(.twCaption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(targetedDay == offset ? Color.white : Color.twTextPrimary)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .background(targetedDay == offset ? Color.twAccent : Color.twSurface1, in: Capsule())
+                .overlay(Capsule().strokeBorder(targetedDay == offset ? Color.twAccent : Color.twHairline))
+                .contentShape(Capsule())
+                .onDrop(of: [.plainText], delegate: TargetDayDropDelegate(
+                    hover: { targeted in
+                        if targeted { targetedDay = offset }
+                        else if targetedDay == offset { targetedDay = nil }
+                    },
+                    commit: { raw in
+                        let moved = place(raw, on: day)
+                        targetedDay = nil
+                        app.tray.finishDrag(reopen: !moved)
+                    }))
         }
     }
 
@@ -290,6 +297,28 @@ struct TargetDock: View {
     private func task(uid raw: String) -> TaskItem? {
         guard let uid = UUID(uuidString: raw) else { return nil }
         return try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
+    }
+}
+
+private struct TargetDayDropDelegate: DropDelegate {
+    let hover: (Bool) -> Void
+    let commit: (String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropEntered(info: DropInfo) { hover(true) }
+    func dropExited(info: DropInfo) { hover(false) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover(true)
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let raw = object as? String else { return }
+            Task { @MainActor in commit(raw) }
+        }
+        return true
     }
 }
 #endif
