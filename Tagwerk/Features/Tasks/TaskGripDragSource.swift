@@ -55,6 +55,23 @@ struct TaskGripDragSource: UIViewRepresentable {
                 point.y >= bounds.maxY - 34
         }
 
+        /// Die Systemvorschau schrumpft über Ablageflächen und zeichnet einen Schatten.
+        /// Darum bleibt sie unsichtbar; eine eigene Kartenkopie folgt dem Finger in voller Größe.
+        private var floating: UIImageView?
+        private var link: CADisplayLink?
+        private var grabOffset = CGSize.zero
+        private weak var activeSession: UIDragSession?
+
+        private func clearPreview() -> UIDragPreview {
+            let blank = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            blank.backgroundColor = .clear
+            let parameters = UIDragPreviewParameters()
+            parameters.backgroundColor = .clear
+            parameters.shadowPath = UIBezierPath()
+            parameters.visiblePath = UIBezierPath()
+            return UIDragPreview(view: blank, parameters: parameters)
+        }
+
         func dragInteraction(_ interaction: UIDragInteraction,
                              itemsForBeginning session: UIDragSession) -> [UIDragItem] {
             guard let task, let window, !bounds.isEmpty else { return [] }
@@ -65,21 +82,51 @@ struct TaskGripDragSource: UIViewRepresentable {
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
             }
             item.localObject = task.uid
-            item.previewProvider = {
-                let parameters = UIDragPreviewParameters()
-                parameters.visiblePath = UIBezierPath(roundedRect: CGRect(origin: .zero, size: image.size),
-                                                      cornerRadius: TW.Radius.card)
-                return UIDragPreview(view: UIImageView(image: image), parameters: parameters)
-            }
+            item.previewProvider = { [weak self] in self?.clearPreview() }
+            let view = UIImageView(image: image)
+            view.frame = rect
+            view.layer.cornerRadius = TW.Radius.card
+            view.layer.masksToBounds = true
+            view.isUserInteractionEnabled = false
+            floating = view
+            let touch = session.location(in: window)
+            grabOffset = CGSize(width: touch.x - rect.midX, height: touch.y - rect.midY)
             return [item]
         }
 
         func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem,
                              session: UIDragSession) -> UITargetedDragPreview? {
-            guard let preview = item.previewProvider?(), let window else { return nil }
+            guard let window else { return nil }
+            let preview = clearPreview()
             let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: window)
             let target = UIDragPreviewTarget(container: window, center: center)
             return UITargetedDragPreview(view: preview.view, parameters: preview.parameters, target: target)
+        }
+
+        private func startFloating(_ session: UIDragSession) {
+            guard let window, let floating else { return }
+            window.addSubview(floating)
+            activeSession = session
+            let link = CADisplayLink(target: self, selector: #selector(follow))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        @objc private func follow() {
+            guard let window, let floating, let session = activeSession else { return }
+            let point = session.location(in: window)
+            floating.center = CGPoint(x: point.x - grabOffset.width, y: point.y - grabOffset.height)
+        }
+
+        private func stopFloating() {
+            link?.invalidate()
+            link = nil
+            activeSession = nil
+            guard let view = floating else { return }
+            floating = nil
+            UIView.animate(withDuration: 0.15, animations: { view.alpha = 0 }, completion: { _ in
+                view.removeFromSuperview()
+            })
         }
 
         func dragInteraction(_ interaction: UIDragInteraction,
@@ -87,11 +134,13 @@ struct TaskGripDragSource: UIViewRepresentable {
 
         func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: UIDragSession) {
             guard let task else { return }
+            startFloating(session)
             tray?.beginGripDrag(task)
         }
 
         func dragInteraction(_ interaction: UIDragInteraction, session: UIDragSession,
                              willEndWith operation: UIDropOperation) {
+            stopFloating()
             guard let id = session.items.first?.localObject as? UUID, tray?.draggedTaskID == id else { return }
             tray?.finishDrag(reopen: false)
         }
