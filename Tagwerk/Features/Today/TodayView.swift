@@ -16,6 +16,14 @@ struct TodayView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showDone = false
     @State private var isWideWindow = true
+    #if os(iOS)
+    /// Lage der offenen Aufgaben in der Liste, für die Einfügelinie beim Ziehen.
+    @State private var rowFrames: [UUID: CGRect] = [:]
+    /// Oberkante der Liste im Fenster; Zeilenrahmen und Ablageposition werden darauf umgerechnet.
+    @State private var listTop: CGFloat = 0
+    /// Einfügeposition in `shownOpen` während des Ziehens.
+    @State private var dropIndex: Int?
+    #endif
 
     private var today: Date { Day.today }
 
@@ -159,10 +167,23 @@ struct TodayView: View {
 
             Section {
                 ForEach(shownOpen) { task in
+                    #if os(iOS)
+                    TaskRow(task: task, showsPlannedTimebox: true)
+                        .opacity(app.tray.draggedTaskID == task.uid ? 0 : 1)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            rowFrames[task.uid] = $0
+                        }
+                        // Die Zeilen-Einstellungen aus TaskRow erneut, sonst greifen sie hinter den Messern nicht.
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
+                                                  bottom: TW.Space.rowGap, trailing: TW.Space.m))
+                    #else
                     TaskRow(task: task, showsPlannedTimebox: true)
                         .onDrop(of: [.plainText], delegate: TodayTaskDropDelegate { raw, y in
                             dropTask(raw, on: task, after: y >= 44)
                         })
+                    #endif
                 }
                     #if os(macOS)
                     .onMove(perform: move)
@@ -195,7 +216,81 @@ struct TodayView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity)
+        #if os(iOS)
+        // iPhone/iPad: Die List nimmt selbst keine Ablage an (weder an Zeilen noch als Ganzes).
+        // Darum liegt nur während des Ziehens eine durchsichtige Ablagefläche über der Liste;
+        // die Position ergibt sich aus den Zeilenrahmen.
+        // Zeilen in einer List melden ihre Lage nur zuverlässig im Fensterraum.
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { listTop = $0 }
+        .overlay(alignment: .topLeading) { dropLine }
+        .overlay {
+            if app.tray.isDragging {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onDrop(of: [.plainText], delegate: TodayListDropDelegate(
+                        hover: { y in updateDropIndex(y) },
+                        commit: { raw, y in
+                            let index = insertionIndex(at: y)
+                            withAnimation(TW.Motion.standard) { dropIndex = nil }
+                            if let index { dropTask(raw, at: index) } else { app.tray.finishDrag(reopen: false) }
+                        }))
+            }
+        }
+        .animation(TW.Motion.standard, value: dropIndex)
+        .sensoryFeedback(.selection, trigger: dropIndex) { _, index in index != nil }
+        .onChange(of: app.tray.isDragging) { _, dragging in if !dragging { dropIndex = nil } }
+        #endif
     }
+
+    #if os(iOS)
+    /// Blaue Linie zwischen zwei Karten wie im Plan.
+    @ViewBuilder private var dropLine: some View {
+        if let dropIndex, let y = lineY(for: dropIndex) {
+            Capsule().fill(Color.twAccent)
+                .frame(height: 3)
+                .padding(.horizontal, TW.Space.m)
+                .offset(y: y - 1.5)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
+    /// Zeilenrahmen relativ zur Liste.
+    private var openFrames: [CGRect] {
+        shownOpen.compactMap { rowFrames[$0.uid]?.offsetBy(dx: 0, dy: -listTop) }
+    }
+
+    private func lineY(for index: Int) -> CGFloat? {
+        let frames = openFrames
+        guard frames.count == shownOpen.count, !frames.isEmpty else { return nil }
+        if index == 0 { return frames[0].minY - TW.Space.rowGap }
+        return frames[index - 1].maxY + TW.Space.rowGap
+    }
+
+    /// Einfügeposition aus der Fingerhöhe; außerhalb der offenen Aufgaben keine.
+    private func insertionIndex(at y: CGFloat) -> Int? {
+        let frames = openFrames
+        guard frames.count == shownOpen.count, let first = frames.first, let last = frames.last,
+              y >= first.minY - TW.Size.tapTarget, y <= last.maxY + TW.Size.tapTarget else { return nil }
+        return frames.filter { $0.midY < y }.count
+    }
+
+    private func updateDropIndex(_ y: CGFloat?) {
+        let next = y.flatMap(insertionIndex(at:))
+        if next != dropIndex { dropIndex = next }
+    }
+
+    /// Legt die gezogene Aufgabe (auch überfällig oder aus der Ablage) an diese Stelle von heute.
+    private func dropTask(_ raw: String, at index: Int) {
+        defer { app.tray.finishDrag(reopen: false) }
+        guard let uid = UUID(uuidString: raw),
+              let moved = allTasks.first(where: { $0.uid == uid && !$0.isDone }) else { return }
+        let target = index < shownOpen.count
+            ? openTasks.firstIndex(of: shownOpen[index]) ?? openTasks.count
+            : openTasks.count
+        TaskActions.place([moved], on: today, in: openTasks, at: target)
+    }
+    #endif
 
     /// Tages-Zeitleiste wie bei Quest, scrollt beim Öffnen zur aktuellen Uhrzeit.
     private var timeline: some View {
@@ -233,6 +328,30 @@ struct TodayView: View {
         TaskActions.place([moved], on: today, in: openTasks, at: targetIndex + (after ? 1 : 0))
     }
 }
+
+#if os(iOS)
+private struct TodayListDropDelegate: DropDelegate {
+    let hover: (CGFloat?) -> Void
+    let commit: (String, CGFloat) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
+    func dropEntered(info: DropInfo) { hover(info.location.y) }
+    func dropExited(info: DropInfo) { hover(nil) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hover(info.location.y)
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        let y = info.location.y
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            Task { @MainActor in commit(object as? String ?? "", y) }
+        }
+        return true
+    }
+}
+#endif
 
 private struct TodayTaskDropDelegate: DropDelegate {
     let commit: (String, CGFloat) -> Void
