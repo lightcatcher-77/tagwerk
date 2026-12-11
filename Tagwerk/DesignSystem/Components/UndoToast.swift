@@ -17,7 +17,7 @@ struct UndoToast: View {
                     .padding(.horizontal, TW.Space.m)
                     .frame(height: TW.Size.toastButton)
                     .background(Color.twAccent.opacity(TW.Size.toastActionTint), in: Capsule())
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
             }
         }
         .padding(.leading, TW.Space.m).padding(.trailing, TW.Space.xs)

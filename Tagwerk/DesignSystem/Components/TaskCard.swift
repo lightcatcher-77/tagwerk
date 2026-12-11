@@ -41,13 +41,11 @@ struct TaskCard: View {
             if showsTimerButton { row(largeButton: true) }
             row(largeButton: false)
         }
-        .contentShape(Rectangle())
-        .contextMenu {
-            if let contextMenuContent { contextMenuContent }
-        }
         .padding(.vertical, TW.Space.cardVertical)
         .padding(.horizontal, TW.Space.m)
         .padding(.bottom, showsDragHandle ? TW.Space.m : 0)
+        .contentShape(Rectangle())
+        .modifier(TaskContextMenu(content: contextMenuContent))
         .background {
             if drawsSurface && !task.isDone {
                 RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)
@@ -113,7 +111,7 @@ struct TaskCard: View {
                             .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .twGlass(in: Circle(), tint: isActive ? Color.twAccent.opacity(0.35) : nil, interactive: true)
                     .accessibilityLabel(running ? "Pausieren" : "Timer starten")
                 } else {
@@ -124,7 +122,7 @@ struct TaskCard: View {
                             .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .padding(.vertical, -(TW.Size.tapTarget - TW.Size.chipLarge) / 2)
                     .accessibilityLabel(running ? "Pausieren" : "Timer starten")
                 }
@@ -174,5 +172,12 @@ private struct MetaLayout: ViewModifier {
         } else {
             VStack(alignment: .leading, spacing: TW.Space.dot) { content }
         }
+    }
+}
+
+private struct TaskContextMenu: ViewModifier {
+    let content: AnyView?
+    @ViewBuilder func body(content view: Content) -> some View {
+        if let content { view.contextMenu { content } } else { view }
     }
 }

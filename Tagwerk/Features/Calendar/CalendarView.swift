@@ -9,9 +9,10 @@ import EventKit
 /// Logbuch und Rückblick öffnen sich dort über das Menü „…“ (am Mac ist der Rückblick ein eigener Tab).
 /// Die Monatsansicht zeigt die erfasste Zeit je Tag.
 struct CalendarView: View {
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     @Query private var timeboxes: [Timebox]
     @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var plannedTasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.day == nil }, sort: \TaskItem.sortIndex) private var unscheduledTasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
@@ -25,6 +26,7 @@ struct CalendarView: View {
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
     private let deviceCalendars = DeviceCalendarStore.shared
+    private let reminders = DeviceReminderStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
@@ -37,7 +39,6 @@ struct CalendarView: View {
     @State private var showMonth = false
     @State private var showManual = false
     @State private var showLogbook = false
-    @State private var showReview = false
     @State private var showWeekRingDetails = false
     @State private var dayBarDetails: Date?
     @ScaledMetric private var dayCircle: CGFloat = 36
@@ -94,18 +95,15 @@ struct CalendarView: View {
         .background(Color.twBackground)
         .navigationTitle("Kalender")
         .onAppear(perform: syncTray)
-        .onChange(of: plannedForSelectedDay.map(\.uid)) { syncTray() }
+        .onChange(of: unscheduledTasks.filter { !$0.isDone }.map(\.uid)) { syncTray() }
         .onChange(of: mode) { syncTray() }
-        .onChange(of: selectedDay) { app.tray.state = .closed }
+        .onChange(of: selectedDay) { syncTray() }
+        .onChange(of: reminders.reminders.map { "\($0.id):\($0.due.timeIntervalSince1970)" }) { syncTray() }
         .onDisappear { app.tray.release("Geplant") }
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
             LogbookView().navigationBarTitleDisplayMode(.inline)
-                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
-        }
-        .navigationDestination(isPresented: $showReview) {
-            ReviewView().navigationBarTitleDisplayMode(.inline)
                 .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         }
         #endif
@@ -131,10 +129,12 @@ struct CalendarView: View {
             #endif
         }
         #if os(iOS)
-        // iPad: immer zwei feste Zeilen (Titel + rechte Knöpfe, darunter links). Kein ViewThatFits/ScrollView, damit die Kopfhöhe
-        // deterministisch bleibt und die Zeitleiste den Rest bekommt.
+        // Neben der iPad-Ablage können Titel und Aktionen eine eigene Zeile benötigen.
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            HStack(alignment: .center, spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+                VStack(alignment: .leading, spacing: TW.Space.xs) { title; right }
+            }
             left
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -144,19 +144,21 @@ struct CalendarView: View {
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: TW.Space.m) { title; left; Spacer(minLength: TW.Space.s); right }
             VStack(alignment: .leading, spacing: TW.Space.s) {
-                title
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: TW.Space.m) { left; right } }
-                    // Sonst teilt sich die waagerechte ScrollView den Platz mit der Zeitleiste und bläht sich auf (Lücke unter der Toolbar).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+                    VStack(alignment: .leading, spacing: TW.Space.s) {
+                        title
+                        ScrollView(.horizontal, showsIndicators: true) { right }
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                ScrollView(.horizontal, showsIndicators: true) { left }
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.top, TW.Space.l)
         .padding(.bottom, TW.Space.m)
         #endif
-    }
-
-    private var plannedForSelectedDay: [TaskItem] {
-        plannedTasks.filter { !$0.isDone && $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
     }
 
     /// Stufenloses Zoomen der Zeitachse (iPhone: Pinch, Mac: Trackpad). Die Uhrzeit unter den Fingern bleibt stehen.
@@ -278,9 +280,10 @@ struct CalendarView: View {
         if mode == .quests {
             let quarter: TimeInterval = 15 * 60
             let start = Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / quarter).rounded(.up) * quarter)
-            ManualEntrySheet(start: start, end: start.addingTimeInterval(3600), kind: .quest)
+            ManualEntrySheet(start: start, end: start.addingTimeInterval(3600), kind: .quest,
+                             limitsTasksToStartDay: true)
         } else {
-            ManualEntrySheet()
+            ManualEntrySheet(limitsTasksToStartDay: true)
         }
     }
 
@@ -308,16 +311,29 @@ struct CalendarView: View {
     /// Mac: ‹ Heute › blättert um sieben Tage.
     private var pageSwitcher: some View {
         HStack(spacing: TW.Space.xs) {
-            Button { page = (page ?? 0) - 1 } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Vorige sieben Tage")
-            Button("Heute") { jump(to: Day.today) }
-                .disabled(page == 0)
-                .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xxs)
-                .background(Color.twSurface2, in: Capsule())
-            Button { page = (page ?? 0) + 1 } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Nächste sieben Tage")
+            Button { page = (page ?? 0) - 1 } label: {
+                Image(systemName: "chevron.left")
+                    .frame(width: TW.Size.chipLarge, height: TW.Size.chipLarge)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Vorige sieben Tage")
+            Button { jump(to: Day.today) } label: {
+                Text("Heute")
+                    .foregroundStyle(page == 0 ? Color.twTextSecondary : Color.twAccent)
+                    .padding(.horizontal, TW.Space.s)
+                    .frame(height: TW.Size.chipLarge)
+                    .background(Color.twSurface2, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .disabled(page == 0)
+            Button { page = (page ?? 0) + 1 } label: {
+                Image(systemName: "chevron.right")
+                    .frame(width: TW.Size.chipLarge, height: TW.Size.chipLarge)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Nächste sieben Tage")
         }
-        .buttonStyle(.borderless)
+        .twPlainButtonStyle()
         .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xxs)
         .twGlass()
     }
@@ -326,7 +342,7 @@ struct CalendarView: View {
     /// Logbuch und Rückblick (iPhone/iPad), am Mac stattdessen eigener Tab bzw. nicht vorhanden.
     @ViewBuilder private var pageLinks: some View {
         HeaderIconButton(title: "Logbuch", systemImage: Icon.logbook) { showLogbook = true }
-        HeaderIconButton(title: "Rückblick", systemImage: Icon.review) { showReview = true }
+        HeaderIconButton(title: "Rückblick", systemImage: Icon.review) { app.section = .review }
     }
     #endif
 
@@ -370,7 +386,7 @@ struct CalendarView: View {
                 .menuIndicator(.hidden)
                 .accessibilityLabel("Mehr")
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .foregroundStyle(Color.twTextPrimary)
             .twGlass(interactive: true)
         }
@@ -378,9 +394,9 @@ struct CalendarView: View {
 
     /// Weitere Aktionen: Zeit erfassen bzw. Quest planen, Logbuch und Rückblick.
     @ViewBuilder private var moreMenu: some View {
-        Button(mode == .quests ? "Quest planen" : "Zeit erfassen", systemImage: Icon.add) { showManual = true }
+        Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
         Button("Logbuch", systemImage: Icon.logbook) { showLogbook = true }
-        Button("Rückblick", systemImage: Icon.review) { showReview = true }
+        Button("Rückblick", systemImage: Icon.review) { app.section = .review }
     }
 
     /// „So 06.12“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
@@ -404,10 +420,15 @@ struct CalendarView: View {
     /// Ganztägige Gerätetermine des gewählten Tages als Kapseln, nur wenn es welche gibt.
     @ViewBuilder private var compactAllDay: some View {
         let allDay = deviceCalendars.events(on: selectedDay).filter(\.isAllDay)
-        if !allDay.isEmpty {
+        let due = reminders.onDay(selectedDay).filter { !$0.hasTime }
+        if !allDay.isEmpty || !due.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: TW.Space.xs) { ForEach(allDay) { DeviceEventLabel(event: $0) } }
+                HStack(spacing: TW.Space.xs) {
+                    ForEach(allDay) { DeviceEventLabel(event: $0) }
+                    ForEach(due) { DeviceReminderRow(reminder: $0).fixedSize() }
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, TW.Space.xxs)
         }
     }
@@ -533,7 +554,7 @@ struct CalendarView: View {
             .frame(maxWidth: .infinity, minHeight: TW.Size.weekStripHeight - 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .transition(calendarSwipeTransition)
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((tracked > 0 ? "\(TWFormat.duration(tracked)) erfasst" : "Keine Zeit erfasst")
@@ -577,6 +598,16 @@ struct CalendarView: View {
         if shown.contains(where: { deviceCalendars.events(on: $0).contains(where: \.isAllDay) }) {
             AllDayRow(days: shown, events: { deviceCalendars.events(on: $0) })
         }
+        if shown.contains(where: { reminders.onDay($0).contains { !$0.hasTime } }) {
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: TW.Size.hourLabelWidth, height: 1)
+                ForEach(shown, id: \.self) { day in
+                    VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                        ForEach(reminders.onDay(day).filter { !$0.hasTime }) { DeviceReminderRow(reminder: $0) }
+                    }.frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
     }
 
     private var dayHeaders: some View {
@@ -607,7 +638,8 @@ struct CalendarView: View {
     /// Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene; Habits und Quests liefert sie selbst).
     private func syncTray() {
         if mode == .tasks {
-            app.tray.configure(title: "Geplant", tracksHover: true, tasks: plannedForSelectedDay)
+            app.tray.configure(title: "Geplant", tracksHover: true, tasks: unscheduledTasks)
+            app.tray.reminders = reminders.reminders
         } else {
             app.tray.release("Geplant")
         }

@@ -22,6 +22,8 @@ final class DeviceCalendarStore {
 
     private static let enabledKey = "deviceCalendarEnabled"
     private static let hiddenKey = "deviceCalendarHidden"
+    private static let lastRefreshKey = "deviceCalendarLastRefresh"
+    private static let refreshInterval: TimeInterval = 15 * 60
 
     private let store = EKEventStore()
     /// Erhöht sich bei jeder Änderung im Kalender, damit Ansichten neu lesen.
@@ -45,6 +47,24 @@ final class DeviceCalendarStore {
     /// Termine werden angezeigt, wenn eingeschaltet und erlaubt.
     var isActive: Bool { isEnabled && hasAccess }
 
+    var secondsUntilRefresh: TimeInterval {
+        guard isActive else { return Self.refreshInterval }
+        let lastRefresh = UserDefaults.standard.object(forKey: Self.lastRefreshKey) as? Date ?? .distantPast
+        return max(0, Self.refreshInterval - Date.now.timeIntervalSince(lastRefresh))
+    }
+
+    func refreshIfNeeded() {
+        if isActive && secondsUntilRefresh == 0 { refresh() }
+    }
+
+    /// Fordert neue Daten der Kalenderquellen an und liest die sichtbaren Termine erneut.
+    func refresh() {
+        guard isActive else { return }
+        store.refreshSourcesIfNecessary()
+        UserDefaults.standard.set(Date.now, forKey: Self.lastRefreshKey)
+        revision += 1
+    }
+
     /// Schaltet die Anzeige ein und fragt dabei einmalig nach Zugriff.
     func enable() async {
         if !hasAccess && !denied {
@@ -54,6 +74,7 @@ final class DeviceCalendarStore {
         hasAccess = status == .fullAccess
         denied = [.denied, .restricted].contains(status)
         isEnabled = hasAccess
+        if hasAccess { refresh() }
     }
 
     /// Alle Kalender des Geräts, nach Konto (Quelle) und Name sortiert.

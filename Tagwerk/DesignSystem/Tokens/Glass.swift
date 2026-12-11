@@ -37,3 +37,43 @@ extension View {
         modifier(TWGlass(shape: shape, tint: tint, interactive: interactive, clear: clear))
     }
 }
+
+
+/// Zurückhaltende Rückmeldung für eigene, rahmenlose Mac-Buttons.
+/// System-Buttons behalten ihre nativen Hover-Zustände.
+#if os(macOS)
+private struct TWPlainHoverStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        TWPlainHoverBody(configuration: configuration)
+    }
+}
+
+private struct TWPlainHoverBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    var body: some View {
+        configuration.label
+            .overlay {
+                RoundedRectangle.tw(TW.Radius.s)
+                    .fill(Color.twTextPrimary.opacity(isEnabled && (hovered || configuration.isPressed) ? 0.10 : 0))
+                    .allowsHitTesting(false)
+            }
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .onHover { hovered = $0 }
+            .animation(reduceMotion ? nil : TW.Motion.quick, value: hovered)
+    }
+}
+#endif
+
+extension View {
+    @ViewBuilder func twPlainButtonStyle() -> some View {
+        #if os(macOS)
+        self.buttonStyle(TWPlainHoverStyle())
+        #else
+        self.buttonStyle(.plain)
+        #endif
+    }
+}

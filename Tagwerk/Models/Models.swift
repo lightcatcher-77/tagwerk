@@ -3,7 +3,7 @@ import SwiftData
 
 // Datenmodell (Design-System 1, Aufbau wie Quest): Quest → Deliverable → Aufgabe → Zeiteintrag.
 // Alle Felder haben Standardwerte und alle Beziehungen sind optional,
-// damit später iCloud-Sync (CloudKit) ohne Umbau eingeschaltet werden kann.
+// damit SwiftData sie über die private CloudKit-Datenbank synchronisieren kann.
 
 @Model
 final class Quest {
@@ -130,7 +130,7 @@ final class TaskItem {
     }
 
     func trackedTime(since start: Date, until end: Date = .distantFuture) -> TimeInterval {
-        (entries ?? []).filter { $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
+        (entries ?? []).filter { !$0.isTimerPending && $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
     }
 
     /// Gesamtdauer der für diese Aufgabe angelegten Plan-Blöcke.
@@ -175,6 +175,9 @@ final class TimeEntry {
     var end: Date = Date.now
     /// true = per Timer erfasst, false = nachgetragen.
     var isPomodoro: Bool = true
+    var isTimerPending: Bool = false
+    var timerCommand: TimerCommand?
+    var timerLimit: Date?
     var task: TaskItem?
 
     init(start: Date, end: Date, isPomodoro: Bool = true) {
@@ -207,7 +210,7 @@ final class Timebox {
     /// Verpasst: Plan-Block einer Aufgabe, dessen Ende vorbei ist und in dessen Zeitraum nichts erfasst wurde.
     func isMissed(now: Date) -> Bool {
         guard let task, end <= now else { return false }
-        return !(task.entries ?? []).contains { $0.start < end && $0.end > start }
+        return !(task.entries ?? []).contains { !$0.isTimerPending && $0.start < end && $0.end > start }
     }
 }
 

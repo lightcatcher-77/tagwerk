@@ -42,11 +42,11 @@ extension Color {
     static let twSurface2      = Color(light: 0xE5E5EA, dark: 0x2C2C2E)
     static let twTextPrimary   = Color(light: 0x000000, dark: 0xFFFFFF)
     static let twTextSecondary = Color(light: 0x636366, dark: 0xAEAEB2)
-    static let twAccent        = Color(light: 0x0066D6, dark: 0x0A84FF)
-    static let twOnAccent      = Color.white
+    static let twAccent        = Color(light: 0x005BBF, dark: 0x409CFF)
+    static let twOnAccent      = Color(light: 0xFFFFFF, dark: 0x000000)
     static let twSuccess       = Color(light: 0x1F7A37, dark: 0x30D158)
     static let twWarning       = Color(light: 0x985600, dark: 0xFFD60A)
-    static let twDanger        = Color(light: 0xD70015, dark: 0xFF453A)
+    static let twDanger        = Color(light: 0xC90014, dark: 0xFF6961)
     static let twHairline      = Color(light: 0xD1D1D6, dark: 0x38383A)
 }
 

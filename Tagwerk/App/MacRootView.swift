@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import SwiftData
+import AppKit
 
 /// Mac: Tabs oben (Start · Plan · Kalender · Quests · Rückblick),
 /// Timer-Pille in der Toolbar und Einzeltasten-Kürzel wie bei Quest.
@@ -13,6 +14,8 @@ struct MacRootView: View {
     @FocusState private var detailFocused: Bool
     @State private var hoveredSection: AppState.Section?
     @State private var showAblageSidebar = false
+    @State private var toolbarWidth: CGFloat = 1000
+    private var compactToolbar: Bool { toolbarWidth < 850 }
 
     var body: some View {
         @Bindable var app = app
@@ -20,7 +23,6 @@ struct MacRootView: View {
         HStack(spacing: 0) {
             if showAblageSidebar {
                 AblageSidePanel(model: app.tray)
-                    .frame(width: 190)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             NavigationStack(path: $app.questPath) {
@@ -35,7 +37,6 @@ struct MacRootView: View {
                     if app.section == .focus {
                         ToolbarItem(placement: .navigation) {
                             Button("Zurück", systemImage: Icon.back) { app.section = .today }
-                                .keyboardShortcut(.cancelAction)
                         }
                     } else {
                         ToolbarItem(placement: .navigation) {
@@ -46,35 +47,39 @@ struct MacRootView: View {
                                 } label: {
                                     Image(systemName: Icon.sidebar)
                                         .font(.system(size: 20, weight: .medium))
-                                        .frame(width: 52, height: 52)
+                                        .frame(width: TW.Size.pillMac, height: TW.Size.pillMac)
                                         .modifier(MacToolbarSelectionGlass(isSelected: showAblageSidebar))
                                 }
                                 .buttonStyle(.plain)
                                 .help(showAblageSidebar ? "Ablage ausblenden" : "Ablage einblenden")
                                 .accessibilityLabel(showAblageSidebar ? "Ablage ausblenden" : "Ablage einblenden")
-                                sectionButton("Start", .today)
-                                sectionButton("Plan", .plan)
-                                sectionButton("Kalender", .calendar)
-                                sectionButton("Quests", .quests)
-                                sectionButton("Rückblick", .review)
+                                if compactToolbar {
+                                    sectionMenu
+                                } else {
+                                    sectionButton("Start", .today)
+                                    sectionButton("Plan", .plan)
+                                    sectionButton("Kalender", .calendar)
+                                    sectionButton("Quests", .quests)
+                                    sectionButton("Rückblick", .review)
+                                }
                             }
-                            .frame(height: 52)
-                            // Tahoe zieht die native Glasgruppe unter die Toolbar-Mitte;
-                            // der Inhalt sitzt sonst sichtbar zu hoch in der Kapsel.
-                            .offset(y: 7)
+                            .frame(height: TW.Size.pillMac)
                         }
+                        .sharedBackgroundVisibility(.hidden)
                         if timer.isActive {
                             ToolbarItem(placement: .principal) {
                                 TimerPill(compact: true) { app.section = .focus }
-                                    .frame(width: TW.Size.pillMacWidth)
+                                    .frame(width: toolbarWidth < 600 ? 160 : (toolbarWidth < 1000 ? 240 : TW.Size.pillMacWidth))
                             }
                             .sharedBackgroundVisibility(.hidden)
                         }
                     }
                 }
         }
+            .background(Color.twBackground)
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolbarWidth = $0 }
             .safeAreaBar(edge: .bottom) { ControlLayer(showPill: false) }
             .focusable()
             .focused($detailFocused)
@@ -95,18 +100,59 @@ struct MacRootView: View {
             }
     }
 
+    private var sectionMenu: some View {
+        Menu {
+            sectionMenuItem("Start", .today)
+            sectionMenuItem("Plan", .plan)
+            sectionMenuItem("Kalender", .calendar)
+            sectionMenuItem("Quests", .quests)
+            sectionMenuItem("Rückblick", .review)
+        } label: {
+            Text(sectionTitle)
+                .font(.twBody.weight(.semibold))
+                .lineLimit(1)
+        }
+        .help("Bereich wechseln")
+        .accessibilityLabel("Bereich wechseln, aktuell: \(sectionTitle)")
+    }
+
+    private var sectionTitle: String {
+        switch app.section {
+        case .today: "Start"
+        case .plan: "Plan"
+        case .calendar: "Kalender"
+        case .quests: "Quests"
+        case .review: "Rückblick"
+        case .focus: "Fokus"
+        }
+    }
+
+    private func sectionMenuItem(_ title: String, _ section: AppState.Section) -> some View {
+        Button {
+            app.questPath = []
+            app.section = section
+        } label: {
+            if app.section == section { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
+    }
+
     private func sectionButton(_ title: String, _ section: AppState.Section) -> some View {
         Button {
             app.questPath = []
             app.section = section
         } label: {
             Text(title)
+                .lineLimit(1)
+                .fixedSize()
                 .font(.twBody.weight(app.section == section ? .semibold : .medium))
                 .foregroundStyle(app.section == section ? Color.twTextPrimary : Color.twTextSecondary)
-                .padding(.horizontal, TW.Space.m).frame(height: 48)
+                .padding(.horizontal, TW.Space.s).frame(height: TW.Size.pillMac)
                 .modifier(MacToolbarSelectionGlass(isSelected: app.section == section))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(app.section == section ? .isSelected : [])
         .springLoadingBehavior(.enabled)
         .onHover { inside in
             if inside && app.tray.isDragging { hoveredSection = section }
@@ -142,6 +188,9 @@ struct MacRootView: View {
     /// V Sonstiges ein/aus. Unter dem Mauszeiger: Leertaste Timer, X erledigt, T heute, D morgen,
     /// W nächste Woche, ⌘⌫ löschen. Im Fokus: Leertaste startet/pausiert.
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        // SwiftUI reicht unbehandelte Tasten aus Textfeldern an die umgebende Ansicht weiter.
+        // Auch der AppKit-Feldeditor (NSTextView) muss deshalb vor allen App-Aktionen Vorrang haben.
+        guard !MacTextInput.isEditing else { return .ignored }
         let hovered = app.hoveredTask.flatMap { $0.isDeleted ? nil : $0 }
         if press.modifiers == .command, press.key == .delete, let task = hovered {
             TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
@@ -153,6 +202,10 @@ struct MacRootView: View {
         }
         if press.key == .escape, app.selecting {
             app.endSelection()
+            return .handled
+        }
+        if press.key == .escape, app.section == .focus {
+            app.section = .today
             return .handled
         }
         guard press.modifiers.isEmpty else { return .ignored }
@@ -193,9 +246,89 @@ struct MacRootView: View {
     }
 }
 
+struct KeyboardShortcutsCommands: Commands {
+    let newTask: () -> Void
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Neue Aufgabe") {
+                guard !MacTextInput.isEditing else { return }
+                newTask()
+            }
+            .keyboardShortcut("n", modifiers: .command)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Tastaturkurzbefehle …") { openWindow(id: "keyboard-shortcuts") }
+        }
+    }
+}
+
+/// TextEditor und die Feldeditoren von TextField / Suchfeldern verwenden AppKit-Textansichten.
+enum MacTextInput {
+    static var isEditing: Bool {
+        let responder = NSApp.keyWindow?.firstResponder
+        if let text = responder as? NSTextView { return text.isEditable }
+        if let field = responder as? NSTextField { return field.isEditable }
+        return false
+    }
+}
+
+struct KeyboardShortcutsView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: TW.Space.l) {
+                Text("Tastaturkurzbefehle").font(.twSection)
+                Text("App-Kurzbefehle pausieren während der Texteingabe. Die üblichen Text- und Formatierbefehle bleiben verfügbar.")
+                    .font(.twBody).foregroundStyle(Color.twTextSecondary)
+                group("Navigation", shortcuts: [
+                    ("H", "Start"), ("P", "Plan"), ("C", "Kalender"),
+                    ("F", "Fokus"), ("Q", "Quests"), ("R", "Rückblick")
+                ])
+                group("Allgemein", shortcuts: [
+                    ("N / ⌘N", "Neue Aufgabe"), ("V", "Sonstiges ein- oder ausblenden"),
+                    ("Esc", "Auswahl beenden / Fokus verlassen")
+                ])
+                group("Aufgabe unter dem Mauszeiger", shortcuts: [
+                    ("Leertaste", "Timer starten oder pausieren"), ("X", "Erledigt / offen"),
+                    ("T", "Auf heute verschieben"), ("D", "Auf morgen verschieben"),
+                    ("W", "Auf nächste Woche verschieben"), ("⌘⌫", "Aufgabe löschen")
+                ])
+                group("Fokus", shortcuts: [
+                    ("Leertaste", "Timer starten oder pausieren"), ("⌘↩", "Aufgabe abschließen")
+                ])
+                group("Notizen bearbeiten", shortcuts: [
+                    ("⌘B", "Fett"), ("⌘I", "Kursiv"), ("⌘U", "Unterstrichen"),
+                    ("Tab / ⌘]", "Einrücken"), ("⇧Tab / ⌘[", "Ausrücken")
+                ])
+            }
+            .padding(TW.Space.l)
+        }
+        .background(Color.twBackground)
+        .foregroundStyle(Color.twTextPrimary)
+        .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
+    }
+
+    private func group(_ title: String, shortcuts: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            Text(title).font(.twTask)
+            Grid(alignment: .leading, horizontalSpacing: TW.Space.l, verticalSpacing: TW.Space.xs) {
+                ForEach(shortcuts, id: \.0) { key, action in
+                    GridRow {
+                        Text(key).font(.twMeta.weight(.semibold)).fixedSize()
+                        Text(action).font(.twBody).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
 private struct MacToolbarSelectionGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let isSelected: Bool
+    @State private var isHovered = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -222,18 +355,26 @@ private struct MacToolbarSelectionGlass: ViewModifier {
                                 }
                         }
                     }
-                    .frame(height: 38)
+                    .frame(height: TW.Size.pillMac)
                     .padding(.horizontal, 5)
                 }
                 .overlay {
                     Capsule()
                         .strokeBorder(Color.twTextPrimary.opacity(0.14), lineWidth: 0.75)
-                        .frame(height: 38)
+                        .frame(height: TW.Size.pillMac)
                         .padding(.horizontal, 5)
                         .allowsHitTesting(false)
                 }
         } else {
             content
+                .background {
+                    Capsule()
+                        .fill(Color.twTextPrimary.opacity(isHovered ? 0.10 : 0))
+                        .frame(height: TW.Size.pillMac)
+                        .padding(.horizontal, 5)
+                }
+                .onHover { isHovered = $0 }
+                .animation(TW.Motion.quick, value: isHovered)
         }
     }
 }

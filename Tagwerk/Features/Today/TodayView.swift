@@ -3,27 +3,31 @@ import SwiftData
 
 /// Start (6.1), aufgebaut wie Quests Start: Datum als Überschrift, rechts oben Zeit heute und
 /// Wochenbalken, links die Aufgaben mit Eingabefeld oben (Oben/Unten, # für Quest),
-/// Filter und Auge, Erledigtes als Stapel; rechts die Tages-Zeitleiste mit erfasster Zeit.
+/// Filter und Auge, Erledigtes als Stapel; rechts die Tages-Zeitleiste mit erfasster und geplanter Zeit und Terminen.
 /// Abweichung von Quest: eine gemeinsame, frei sortierbare Liste statt „Quest-Aufgaben“ und „Sonstiges“,
 /// darüber liegengebliebene Aufgaben der Vortage mit „Heute“ bzw. Wahl eines anderen Tages.
 struct TodayView: View {
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
+    @Query private var timeboxes: [Timebox]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(AppState.self) private var app
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showDone = false
     @State private var isWideWindow = true
-    #if os(iOS)
+    private let deviceCalendars = DeviceCalendarStore.shared
+    private let reminders = DeviceReminderStore.shared
     /// Lage der offenen Aufgaben in der Liste, für die Einfügelinie beim Ziehen.
     @State private var rowFrames: [UUID: CGRect] = [:]
+    @State private var reminderFrames: [String: CGRect] = [:]
     /// Oberkante der Liste im Fenster; Zeilenrahmen und Ablageposition werden darauf umgerechnet.
     @State private var listTop: CGFloat = 0
+    @State private var listHeight: CGFloat = 0
     /// Einfügeposition in `shownOpen` während des Ziehens.
     @State private var dropIndex: Int?
-    #endif
 
     private var today: Date { Day.today }
 
@@ -38,6 +42,47 @@ struct TodayView: View {
             .sorted { ($0.day ?? today) < ($1.day ?? today) }
     }
     private var shownOpen: [TaskItem] { openTasks.filter { app.shows($0) } }
+    private var draggedOpenTask: TaskItem? {
+        shownOpen.first { $0.uid == app.tray.draggedTaskID }
+    }
+    /// Die Lücke folgt dem Ziehen; die gespeicherte Reihenfolge bleibt bis zum Ablegen erhalten.
+    private var previewOpen: [TaskItem] {
+        guard let dragged = draggedOpenTask, let dropIndex else { return shownOpen }
+        var tasks = shownOpen.filter { $0.uid != dragged.uid }
+        tasks.insert(dragged, at: min(dropIndex, tasks.count))
+        return tasks
+    }
+    private enum TodayItem: Identifiable {
+        case task(TaskItem)
+        case reminder(DeviceReminder)
+        var id: String {
+            switch self {
+            case .task(let task): "task:" + task.uid.uuidString
+            case .reminder(let reminder): "reminder:" + reminder.id
+            }
+        }
+    }
+
+    private var todayItems: [TodayItem] {
+        let values = reminders.onDay(today).map { TodayItem.reminder($0) } + shownOpen.map { TodayItem.task($0) }
+        let indexed = Dictionary(uniqueKeysWithValues: values.map { ($0.id, $0) })
+        let saved = reminders.todayOrder.compactMap { indexed[$0] }
+        let savedIDs = Set(saved.map(\.id))
+        let positions = saved + values.filter { !savedIDs.contains($0.id) }
+        var tasks = previewOpen.makeIterator()
+        return positions.map { item in
+            if case .task = item, let task = tasks.next() { return .task(task) }
+            return item
+        }
+    }
+
+    private func frame(for item: TodayItem) -> CGRect? {
+        switch item {
+        case .task(let task): rowFrames[task.uid]
+        case .reminder(let reminder): reminderFrames[reminder.id]
+        }
+    }
+
     private var backlog: [TaskItem] {
         allTasks.filter { $0.day == nil && !$0.isDone && app.shows($0) }
             .sorted { $0.sortIndex < $1.sortIndex }
@@ -47,6 +92,9 @@ struct TodayView: View {
             .sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
     }
     private var todayEntries: [TimeEntry] { entries.filter { $0.start >= today } }
+    private var todayTimeboxes: [Timebox] {
+        timeboxes.filter { $0.start < Day.adding(1, to: today) && $0.end > today }
+    }
     private var trackedToday: TimeInterval { todayEntries.reduce(0) { $0 + $1.duration } }
     /// Nur mit mindestens einer aktiven Quest mit Wochenpensum.
     private var pensum: (done: TimeInterval, goalHours: Int)? {
@@ -93,6 +141,7 @@ struct TodayView: View {
         .navigationTitle("Start")
         .onAppear(perform: syncTray)
         .onChange(of: backlog.map(\.uid)) { syncTray() }
+        .onChange(of: reminders.reminders.map { "\($0.id):\($0.due.timeIntervalSince1970)" }) { syncTray() }
         .onChange(of: app.section) { if app.section == .today { syncTray() } }
         .onDisappear { app.tray.release("Start") }
     }
@@ -100,6 +149,9 @@ struct TodayView: View {
     private func syncTray() {
         guard app.section == .today else { return }
         app.tray.configure(title: "Start", tracksHover: false, tasks: backlog)
+        app.tray.reminders = reminders.reminders.filter { $0.due >= today && !Calendar.current.isDateInToday($0.due) }
+        // Start verwendet das feste Stundenraster, unabhängig vom Zoom im Kalender-Tab.
+        app.tray.hourHeight = TW.Size.hourHeight
     }
 
     /// Rechts oben wie bei Quest: „16 min heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
@@ -127,9 +179,12 @@ struct TodayView: View {
 
     private var list: some View {
         List {
-            if !overdueTasks.isEmpty {
+            if !overdueTasks.isEmpty || reminders.reminders.contains(where: { $0.due < today }) {
                 Text("ÜBERFÄLLIG").font(.twCaption).tracking(1).foregroundStyle(Color.twWarning)
                     .plainRow()
+                ForEach(reminders.sorted(reminders.reminders.filter { $0.due < today })) { reminder in
+                    DeviceReminderRow(reminder: reminder).plainRow()
+                }
                 ForEach(overdueTasks) { task in
                     TaskRow(task: task, accessory: AnyView(RescheduleButtons(task: task)), showsPlannedTimebox: true)
                         .accessibilityAction(named: "Auf heute") {
@@ -145,10 +200,11 @@ struct TodayView: View {
             }
             .plainRow()
 
-            QuickInputBar(day: today, inline: true)
+            QuickInputBar(day: today, inline: true,
+                          presetQuest: quests.first { $0.persistentModelID == app.effectiveQuestFilter })
                 .plainRow()
 
-            if openTasks.isEmpty && doneTasks.isEmpty {
+            if openTasks.isEmpty && doneTasks.isEmpty && reminders.completedToday.isEmpty && reminders.onDay(today).isEmpty {
                 EmptyStateView(symbol: Icon.today,
                                title: "Noch nichts für heute",
                                message: "Tippe oben eine Aufgabe ein oder hol dir welche aus dem Plan.")
@@ -158,7 +214,7 @@ struct TodayView: View {
                     .font(.twMeta)
                     .foregroundStyle(Color.twTextSecondary)
                     .plainRow()
-            } else if openTasks.isEmpty {
+            } else if openTasks.isEmpty && reminders.onDay(today).isEmpty {
                 Text("Alles erledigt.")
                     .font(.twMeta)
                     .foregroundStyle(Color.twTextSecondary)
@@ -166,10 +222,23 @@ struct TodayView: View {
             }
 
             Section {
-                ForEach(shownOpen) { task in
-                    #if os(iOS)
+                ForEach(todayItems) { item in
+                    switch item {
+                    case .reminder(let reminder):
+                        DeviceReminderRow(reminder: reminder, allowsReordering: false)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                reminderFrames[reminder.id] = $0
+                            }
+                            .plainRow()
+                    case .task(let task):
                     TaskRow(task: task, showsPlannedTimebox: true)
+                        #if os(iOS)
                         .opacity(app.tray.draggedTaskID == task.uid ? 0 : 1)
+                        #else
+                        // Eine vollständig transparente Quellansicht verliert in AppKit
+                        // während der laufenden Drag-Sitzung ihr Hit-Testing.
+                        .opacity(app.tray.draggedTaskID == task.uid ? 0.25 : 1)
+                        #endif
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             rowFrames[task.uid] = $0
                         }
@@ -178,29 +247,22 @@ struct TodayView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
                                                   bottom: TW.Space.rowGap, trailing: TW.Space.m))
-                    #else
-                    TaskRow(task: task, showsPlannedTimebox: true)
-                        .onDrop(of: [.plainText], delegate: TodayTaskDropDelegate { raw, y in
-                            dropTask(raw, on: task, after: y >= 44)
-                        })
-                    #endif
+                    }
                 }
-                    #if os(macOS)
-                    .onMove(perform: move)
-                    #endif
             }
 
-            if !doneTasks.isEmpty {
+            if !doneTasks.isEmpty || !reminders.completedToday.isEmpty {
                 Section {
                     if showDone {
                         ForEach(doneTasks) { TaskRow(task: $0, showsPlannedTimebox: true) }
+                        ForEach(reminders.completedToday) { DeviceReminderRow(reminder: $0).plainRow() }
                     }
                 } header: {
                     Button {
                         withAnimation(TW.Motion.standard) { showDone.toggle() }
                     } label: {
                         HStack {
-                            Text("\(doneTasks.count) erledigt")
+                            Text("\(doneTasks.count + reminders.completedToday.count) erledigt")
                             Spacer()
                             Text(showDone ? "Einklappen" : "Alle anzeigen")
                         }
@@ -208,41 +270,60 @@ struct TodayView: View {
                         .foregroundStyle(Color.twTextSecondary)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .textCase(nil)
                 }
             }
         }
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: TW.Size.addButton + TW.Space.l) }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity)
-        #if os(iOS)
-        // iPhone/iPad: Die List nimmt selbst keine Ablage an (weder an Zeilen noch als Ganzes).
-        // Darum liegt nur während des Ziehens eine durchsichtige Ablagefläche über der Liste;
-        // die Position ergibt sich aus den Zeilenrahmen.
-        // Zeilen in einer List melden ihre Lage nur zuverlässig im Fensterraum.
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { listTop = $0 }
+        // Eine feste Ablagefläche verwendet dieselben Koordinaten wie die Einfügelinie.
+        // Zeilen in einer List melden ihre Lage zuverlässig im Fensterraum.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            listTop = $0.minY
+            listHeight = $0.height
+        }
         .overlay(alignment: .topLeading) { dropLine }
+        #if os(macOS)
+        .overlay {
+            TodayListDropSurface(tray: app.tray,
+                hover: { updateDropIndex($0) },
+                rowFramesForDrag: { rowFrames[$0] },
+                commit: { raw, y in
+                    let index = draggedOpenTask == nil ? insertionIndex(at: y) : dropIndex
+                    if let index {
+                        if app.tray.draggedReminder != nil { dropReminder(at: index) }
+                        else { dropTask(raw, at: index) }
+                    }
+                    dropIndex = nil
+                    return index != nil
+                })
+        }
+        #else
         .overlay {
             if app.tray.isDragging {
                 Color.clear
                     .contentShape(Rectangle())
                     .onDrop(of: [.plainText], delegate: TodayListDropDelegate(
+                        tray: app.tray,
                         hover: { y in updateDropIndex(y) },
                         commit: { raw, y in
-                            let index = insertionIndex(at: y)
+                            let index = draggedOpenTask == nil ? insertionIndex(at: y) : dropIndex
+                            if let index {
+                                if app.tray.draggedReminder != nil { dropReminder(at: index) }
+                                else { dropTask(raw, at: index) }
+                            } else { app.tray.finishDrag(reopen: true) }
                             withAnimation(TW.Motion.standard) { dropIndex = nil }
-                            if let index { dropTask(raw, at: index) } else { app.tray.finishDrag(reopen: false) }
                         }))
             }
         }
-        .animation(TW.Motion.standard, value: dropIndex)
+        #endif
         .sensoryFeedback(.selection, trigger: dropIndex) { _, index in index != nil }
         .onChange(of: app.tray.isDragging) { _, dragging in if !dragging { dropIndex = nil } }
-        #endif
     }
 
-    #if os(iOS)
     /// Blaue Linie zwischen zwei Karten wie im Plan.
     @ViewBuilder private var dropLine: some View {
         if let dropIndex, let y = lineY(for: dropIndex) {
@@ -261,6 +342,14 @@ struct TodayView: View {
     }
 
     private func lineY(for index: Int) -> CGFloat? {
+        if let dragged = app.tray.draggedReminder {
+            let rows = visibleReminderDropRows(excluding: dragged.id)
+            if rows.isEmpty { return reminderFrames[dragged.id].map { $0.minY - listTop - TW.Space.rowGap } }
+            return TodayDropPosition.line(at: index, rows: rows, gap: TW.Space.rowGap)
+        }
+        if let dragged = draggedOpenTask, let frame = rowFrames[dragged.uid] {
+            return frame.minY - listTop - TW.Space.rowGap
+        }
         let frames = openFrames
         guard frames.count == shownOpen.count, !frames.isEmpty else { return nil }
         if index == 0 { return frames[0].minY - TW.Space.rowGap }
@@ -269,68 +358,211 @@ struct TodayView: View {
 
     /// Einfügeposition aus der Fingerhöhe; außerhalb der offenen Aufgaben keine.
     private func insertionIndex(at y: CGFloat) -> Int? {
+        if let dragged = app.tray.draggedReminder {
+            let items = todayItems.filter { $0.id != "reminder:" + dragged.id }
+            if items.isEmpty { return 0 }
+            return TodayDropPosition.insertion(at: y, rows: visibleReminderDropRows(excluding: dragged.id),
+                                               margin: TW.Size.tapTarget)
+        }
+        if openTasks.isEmpty { return 0 }
         let frames = openFrames
-        guard frames.count == shownOpen.count, let first = frames.first, let last = frames.last,
-              y >= first.minY - TW.Size.tapTarget, y <= last.maxY + TW.Size.tapTarget else { return nil }
-        return frames.filter { $0.midY < y }.count
+        guard frames.count == shownOpen.count, let top = frames.map(\.minY).min(),
+              let bottom = frames.map(\.maxY).max(),
+              y >= top - TW.Size.tapTarget, y <= bottom + TW.Size.tapTarget else { return nil }
+        return shownOpen.filter { $0.uid != draggedOpenTask?.uid }
+            .compactMap { rowFrames[$0.uid]?.offsetBy(dx: 0, dy: -listTop) }
+            .filter { $0.midY < y }.count
+    }
+
+    private func visibleReminderDropRows(excluding id: String) -> [TodayDropPosition.Row] {
+        todayItems.filter { $0.id != "reminder:" + id }.enumerated().compactMap { index, item in
+            guard let frame = frame(for: item)?.offsetBy(dx: 0, dy: -listTop),
+                  frame.maxY >= 0, frame.minY <= listHeight else { return nil }
+            return TodayDropPosition.Row(index: index, frame: frame)
+        }
     }
 
     private func updateDropIndex(_ y: CGFloat?) {
         let next = y.flatMap(insertionIndex(at:))
-        if next != dropIndex { dropIndex = next }
+        if next != dropIndex {
+            withAnimation(TW.Motion.standard) { dropIndex = next }
+        }
+    }
+
+    private func dropReminder(at index: Int) {
+        guard let reminder = app.tray.draggedReminder else { return }
+        if !Calendar.current.isDateInToday(reminder.due) {
+            guard reminders.moveToDay(reminder, day: today) else {
+                toasts.show(reminders.error ?? "Erinnerung konnte nicht verschoben werden")
+                app.tray.finishDrag(reopen: true)
+                return
+            }
+        }
+        var ids = todayItems.map(\.id).filter { $0 != "reminder:" + reminder.id }
+        ids.insert("reminder:" + reminder.id, at: min(index, ids.count))
+        reminders.setTodayOrder(ids)
+        app.tray.finishDrag(reopen: false)
     }
 
     /// Legt die gezogene Aufgabe (auch überfällig oder aus der Ablage) an diese Stelle von heute.
     private func dropTask(_ raw: String, at index: Int) {
-        defer { app.tray.finishDrag(reopen: false) }
-        guard let uid = UUID(uuidString: raw),
-              let moved = allTasks.first(where: { $0.uid == uid && !$0.isDone }) else { return }
-        let target = index < shownOpen.count
-            ? openTasks.firstIndex(of: shownOpen[index]) ?? openTasks.count
+        let candidates = shownOpen.filter { $0.uid != draggedOpenTask?.uid }
+        let target = index < candidates.count
+            ? openTasks.firstIndex(of: candidates[index]) ?? openTasks.count
             : openTasks.count
-        TaskActions.place([moved], on: today, in: openTasks, at: target)
+        placeInToday(raw, at: target)
     }
-    #endif
 
     /// Tages-Zeitleiste wie bei Quest, scrollt beim Öffnen zur aktuellen Uhrzeit.
     private var timeline: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                HStack(alignment: .top, spacing: 0) {
-                    HourLabels()
-                    DayTimeline(day: today, entries: todayEntries)
-                }
-                .padding(TW.Space.s)
+        let events = deviceCalendars.events(on: today)
+        return VStack(alignment: .leading, spacing: TW.Space.xs) {
+            HStack {
+                Text("Kalender").font(.twSection)
+                Spacer()
+                DeviceCalendarMenu(store: deviceCalendars)
             }
-            .onAppear {
-                let hour = Calendar.current.component(.hour, from: .now)
-                proxy.scrollTo(max(0, hour - 4), anchor: .top)
+            .padding(.horizontal, TW.Space.s)
+            .padding(.top, TW.Space.s)
+            if events.contains(where: \.isAllDay) {
+                AllDayRow(days: [today], events: { _ in events })
+                    .padding(.horizontal, TW.Space.s)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    HStack(alignment: .top, spacing: 0) {
+                        HourLabels()
+                        DayTimeline(day: today, entries: todayEntries, timeboxes: todayTimeboxes,
+                                    deviceEvents: events, tray: app.tray)
+                    }
+                    .padding(TW.Space.s)
+                }
+                .onAppear {
+                    let hour = Calendar.current.component(.hour, from: .now)
+                    proxy.scrollTo(max(0, hour - 4), anchor: .top)
+                }
             }
         }
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
         .padding(.bottom, TW.Space.m)
     }
 
-    /// Verschiebt innerhalb der sichtbaren Aufgaben; ausgefilterte behalten ihren Platz dahinter.
-    private func move(from source: IndexSet, to destination: Int) {
-        var tasks = shownOpen
-        tasks.move(fromOffsets: source, toOffset: destination)
-        let hidden = openTasks.filter { !app.shows($0) }
-        for (index, task) in (tasks + hidden).enumerated() { task.sortIndex = index }
+    /// Habits werden beim Ablegen zu Tagesaufgaben und teilen die Einfügeposition mit normalen Aufgaben.
+    private func placeInToday(_ raw: String, at index: Int) {
+        let destination = openTasks
+        let moved: TaskItem
+        let isNewHabit = raw == AblageTray.habitPayload
+        if isNewHabit {
+            guard let habit = app.tray.draggedHabit else {
+                app.tray.finishDrag(reopen: true)
+                return
+            }
+            guard !(habit.instances ?? []).contains(where: { $0.day.map(Calendar.current.isDateInToday) == true }) else {
+                toasts.show("„\(habit.name)“ ist heute schon dran")
+                app.tray.finishDrag(reopen: true)
+                return
+            }
+            moved = TaskItem(title: habit.name, day: today, quest: habit.quest, deliverable: habit.deliverable)
+            context.insert(moved)
+            moved.habit = habit
+        } else {
+            guard let uid = UUID(uuidString: raw),
+                  let task = allTasks.first(where: { $0.uid == uid && !$0.isDone }) else {
+                app.tray.finishDrag(reopen: true)
+                return
+            }
+            moved = task
+        }
+        let previous = (destination + (isNewHabit || destination.contains(moved) ? [] : [moved]))
+            .map { ($0, $0.day, $0.sortIndex) }
+        TaskActions.place([moved], on: today, in: destination, at: index)
+        toasts.show(isNewHabit ? "Habit „\(moved.title)“ hinzugefügt" : "Auf heute gelegt") {
+            if isNewHabit { context.delete(moved) }
+            for (task, day, sortIndex) in previous {
+                task.day = day
+                task.sortIndex = sortIndex
+            }
+        }
         app.tray.finishDrag(reopen: false)
-    }
-
-    private func dropTask(_ raw: String, on target: TaskItem, after: Bool) {
-        defer { app.tray.finishDrag(reopen: false) }
-        guard let uid = UUID(uuidString: raw),
-              let moved = openTasks.first(where: { $0.uid == uid }),
-              let targetIndex = openTasks.firstIndex(where: { $0.uid == target.uid }) else { return }
-        TaskActions.place([moved], on: today, in: openTasks, at: targetIndex + (after ? 1 : 0))
     }
 }
 
-#if os(iOS)
+#if os(macOS)
+/// Bleibt über die gesamte Sitzung dieselbe NSView, auch wenn SwiftUI Zeilen aktualisiert.
+struct TodayListDropSurface: NSViewRepresentable {
+    let tray: PlannedTrayModel
+    let hover: (CGFloat?) -> Void
+    let rowFramesForDrag: (UUID) -> CGRect?
+    let commit: (String, CGFloat) -> Bool
+
+    func makeNSView(context: Context) -> DropView { DropView() }
+
+    func updateNSView(_ view: DropView, context: Context) {
+        view.tray = tray
+        view.hover = hover
+        view.rowFramesForDrag = rowFramesForDrag
+        view.commit = commit
+    }
+
+    final class DropView: NSView {
+        weak var tray: PlannedTrayModel?
+        var hover: ((CGFloat?) -> Void)?
+        var rowFramesForDrag: ((UUID) -> CGRect?)?
+        var commit: ((String, CGFloat) -> Bool)?
+
+        override var isFlipped: Bool { true }
+
+        init() {
+            super.init(frame: .zero)
+            registerForDraggedTypes([.string])
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard tray?.isDragging == true,
+                  bounds.contains(convert(point, from: superview)) else { return nil }
+            return self
+        }
+
+        private func update(_ sender: any NSDraggingInfo) -> NSDragOperation {
+            guard tray?.isDragging == true,
+                  sender.draggingPasteboard.string(forType: .string) != nil else { return [] }
+            sender.animatesToDestination = false
+            if let id = tray?.draggedTaskID, let frame = rowFramesForDrag?(id) {
+                sender.enumerateDraggingItems(options: [], for: self, classes: [NSString.self], searchOptions: [:]) { item, _, _ in
+                    let old = item.draggingFrame
+                    item.draggingFrame = CGRect(x: old.midX - frame.width / 2,
+                                                y: old.midY - frame.height / 2,
+                                                width: frame.width, height: frame.height)
+                }
+            }
+            hover?(convert(sender.draggingLocation, from: nil).y)
+            return .move
+        }
+
+        override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { update(sender) }
+        override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { update(sender) }
+        override func draggingExited(_ sender: (any NSDraggingInfo)?) { hover?(nil) }
+        override func draggingEnded(_ sender: any NSDraggingInfo) { hover?(nil) }
+
+        override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+            tray?.isDragging == true && sender.draggingPasteboard.string(forType: .string) != nil
+        }
+
+        override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+            guard let raw = sender.draggingPasteboard.string(forType: .string) else { return false }
+            let y = convert(sender.draggingLocation, from: nil).y
+            let accepted = commit?(raw, y) ?? false
+            hover?(nil)
+            return accepted
+        }
+    }
+}
+#endif
+
 private struct TodayListDropDelegate: DropDelegate {
+    let tray: PlannedTrayModel
     let hover: (CGFloat?) -> Void
     let commit: (String, CGFloat) -> Void
 
@@ -343,23 +575,13 @@ private struct TodayListDropDelegate: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
-        let y = info.location.y
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-            Task { @MainActor in commit(object as? String ?? "", y) }
+        // Lokale Drags direkt verarbeiten, bevor die Ablage ihre Habit-Referenz freigibt.
+        let raw = tray.draggedReminder.map { ReminderDrag.prefix + $0.id }
+            ?? (tray.draggedHabit != nil ? AblageTray.habitPayload : tray.draggedTaskID?.uuidString)
+        if let raw {
+            commit(raw, info.location.y)
+            return true
         }
-        return true
-    }
-}
-#endif
-
-private struct TodayTaskDropDelegate: DropDelegate {
-    let commit: (String, CGFloat) -> Void
-
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
         guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
         let y = info.location.y
         provider.loadObject(ofClass: NSString.self) { object, _ in

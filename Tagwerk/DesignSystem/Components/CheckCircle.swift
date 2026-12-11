@@ -21,7 +21,7 @@ struct CheckCircle: View {
             .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .animation(TW.Motion.quick, value: isDone)
         .sensoryFeedback(.success, trigger: isDone) { _, new in new }
         .accessibilityLabel(isDone ? "Erledigt" : "Nicht erledigt")

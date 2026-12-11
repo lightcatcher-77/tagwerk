@@ -42,7 +42,7 @@ enum Icon {
     static let insertTop = "arrow.up.to.line"
     static let insertBottom = "arrow.down.to.line"
     static let edit = "pencil"
-    static let heading = "textformat.size"
+    static let heading = "h"
     static let bold = "bold"
     static let italic = "italic"
     static let underline = "underline"

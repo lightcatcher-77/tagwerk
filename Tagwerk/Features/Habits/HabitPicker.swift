@@ -119,7 +119,7 @@ struct HabitPanel: View {
                     .foregroundStyle(on ? Color.twOnAccent : Color.twTextPrimary)
                     .background(on ? Color.twAccent : Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -139,7 +139,7 @@ struct HabitPanel: View {
                         .background(on ? Color.twSurface2 : Color.clear, in: RoundedRectangle.tw(TW.Radius.xs))
                         .foregroundStyle(on ? Color.twTextPrimary : Color.twTextSecondary)
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -174,7 +174,7 @@ struct HabitPanel: View {
             .frame(minHeight: TW.Size.tapTarget)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .contextMenu {
             Button("Habit bearbeiten", systemImage: Icon.edit) { editingHabit = habit }
         }
@@ -199,7 +199,7 @@ struct HabitPanel: View {
                     .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
                     .background(Color.twAccent, in: Circle())
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             .accessibilityLabel("Habit anlegen")
         }

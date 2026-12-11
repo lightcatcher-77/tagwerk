@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 /// Aufgabenkarte mit Gesten, Kontextmenü und Detail-Sheet (5.3, 5.14).
 /// Als Listenzeile (Start, Quest-Detail) und als Karte im Wochen-Board.
@@ -12,6 +15,10 @@ struct TaskRow: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
+    #if os(iOS)
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var menuQuests: [Quest]
+    #endif
     @State private var editing = false
     @State private var pickingDate = false
     #if os(macOS)
@@ -52,6 +59,40 @@ struct TaskRow: View {
 
     private func dismissDatePicker() { pickingDate = false }
 
+    private var cardMenuContent: AnyView? {
+        #if os(iOS)
+        if showsDragHandle { return nil }
+        #endif
+        return AnyView(TaskMenu(task: task) { pickingDate = true })
+    }
+
+    #if os(iOS)
+    private func nativeMenu() -> UIMenu {
+        var items: [UIMenuElement] = [UIAction(title: "Auswählen", image: UIImage(systemName: Icon.select)) { _ in
+            app.beginSelection(with: task)
+        }]
+        if !task.isDone {
+            items.append(UIAction(title: "Timer starten", image: UIImage(systemName: Icon.play)) { _ in
+                TaskActions.startTimer(task, timer: timer, toasts: toasts)
+            })
+            items.append(UIAction(title: "Datum", image: UIImage(systemName: Icon.week)) { _ in pickingDate = true })
+        }
+        let choices: [UIMenuElement] = [UIAction(title: "Sonstiges") { _ in
+            task.quest = nil; task.deliverable = nil
+        }] + menuQuests.map { quest in
+            UIAction(title: quest.name, image: UIImage(systemName: "circle.fill")) { _ in
+                task.quest = quest; task.deliverable = nil
+            }
+        }
+        items.append(UIMenu(title: "Quest ändern", image: UIImage(systemName: Icon.changeQuest), children: choices))
+        let delete = UIAction(title: "Löschen", image: UIImage(systemName: Icon.delete), attributes: .destructive) { _ in
+            TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+        }
+        items.append(UIMenu(options: .displayInline, children: [delete]))
+        return UIMenu(children: items)
+    }
+    #endif
+
     private var card: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
                  onToggleDone: { TaskActions.toggleDone(task, timer: timer, toasts: toasts) },
@@ -61,7 +102,7 @@ struct TaskRow: View {
                  showsDate: showsDate, plannedTimebox: nextTimeboxLabel,
                  showsDragHandle: false,
                  drawsSurface: !showsDragHandle,
-                 contextMenuContent: AnyView(TaskMenu(task: task) { pickingDate = true }))
+                 contextMenuContent: cardMenuContent)
         .clipShape(RoundedRectangle.tw(TW.Radius.card))
         .onTapGesture {
             if app.selecting {
@@ -83,7 +124,7 @@ struct TaskRow: View {
     @ViewBuilder private var cardContent: some View {
         #if os(iOS)
         if showsDragHandle {
-            TaskMenuHost(content: card)
+            TaskMenuHost(content: card, menu: nativeMenu)
         } else {
             card
         }
@@ -130,19 +171,6 @@ struct TaskRow: View {
                     .frame(height: TW.Space.m)
                     .contentShape(Rectangle())
                     .background(Color.clear)
-                    #if os(macOS)
-                    .onDrag {
-                        Task { @MainActor in app.tray.beginTaskDrag(task) }
-                        return NSItemProvider(object: task.uid.uuidString as NSString)
-                    } preview: {
-                        card
-                            .frame(width: cardWidth)
-                            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
-                            .clipShape(RoundedRectangle.tw(TW.Radius.card))
-                            .contentShape(.dragPreview, RoundedRectangle.tw(TW.Radius.card))
-                            .onDisappear { app.tray.dragSessionEnded() }
-                    }
-                    #endif
                     .accessibilityLabel("Aufgabe verschieben")
             }
         }
@@ -165,13 +193,15 @@ struct TaskRow: View {
                 }
             }
         }
-        #if os(iOS)
         .overlay {
             if showsDragHandle {
+                #if os(macOS)
+                TaskGripDragSource(task: task, tray: app.tray, preview: gripPreview)
+                #else
                 TaskGripDragSource(task: task, tray: app.tray)
+                #endif
             }
         }
-        #endif
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
@@ -185,20 +215,44 @@ struct TaskRow: View {
         }
     }
 
+    #if os(macOS)
+    /// Reine SwiftUI-Karte ohne native Overlays für eine verlässliche Drag-Vorschau.
+    private var gripPreview: some View {
+        VStack(spacing: 0) {
+            TaskCard(task: task, isActive: timer.isCurrent(task),
+                     onToggleTimer: {}, isRunning: timer.isRunning, accessory: accessory,
+                     selection: app.selecting ? app.selected.contains(task.uid) : nil,
+                     showsDate: showsDate, plannedTimebox: nextTimeboxLabel, drawsSurface: false)
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.twTextSecondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: TW.Space.m)
+        }
+        .background(task.habit != nil
+                    ? (task.quest?.color.color ?? Color.twTextSecondary).opacity(0.16)
+                    : Color.clear)
+        .background(Color.twSurface1)
+        .clipShape(RoundedRectangle.tw(TW.Radius.card))
+    }
+    #endif
+
     var body: some View {
         #if os(macOS)
-        if task.isDone {
+        if task.isDone || showsDragHandle {
             row
         } else {
-            row.draggable(task.uid.uuidString)
-                .onDragSessionUpdated { session in
-                    guard session.draggedItemIDs(for: String.self).contains(task.uid.uuidString) else { return }
-                    switch session.phase {
-                    case .active: app.tray.beginTaskDrag(task)
-                    case .ended: app.tray.dragSessionEnded()
-                    default: break
-                    }
-                }
+            row.onDrag {
+                app.tray.beginTaskDrag(task)
+                return NSItemProvider(object: task.uid.uuidString as NSString)
+            } preview: {
+                card
+                    .frame(width: cardWidth)
+                    .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+                    .clipShape(RoundedRectangle.tw(TW.Radius.card))
+                    .contentShape(.dragPreview, RoundedRectangle.tw(TW.Radius.card))
+                    .onDisappear { app.tray.dragSessionEnded() }
+            }
         }
         #else
         row

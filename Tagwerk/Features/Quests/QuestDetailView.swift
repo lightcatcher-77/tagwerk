@@ -146,11 +146,21 @@ struct QuestDetailView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 case .task(let task):
+                    #if os(iOS)
+                    if task.deliverable == nil {
+                        TaskRow(task: task, showsDate: true)
+                            .moveDisabled(true)
+                            .onDrag { NSItemProvider(object: task.uid.uuidString as NSString) }
+                    } else {
+                        TaskRow(task: task, showsDate: true)
+                    }
+                    #else
                     TaskRow(task: task, showsDate: true)
+                    #endif
                 case .habit(let habit):
                     habitRow(habit)
                 }
@@ -163,7 +173,7 @@ struct QuestDetailView: View {
             } label: {
                 newDeliverableRow
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .padding(.vertical, TW.Space.s)
@@ -215,6 +225,7 @@ struct QuestDetailView: View {
                 guard !name.isEmpty else { return }
                 context.insert(Deliverable(name: name, quest: quest))
             }
+            .disabled(newDeliverableName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
             Text("Ein Deliverable ist ein konkretes Ergebnis innerhalb der Quest.")
         }
@@ -401,11 +412,11 @@ struct QuestDetailView: View {
                             .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .accessibilityLabel("Frist für \(d.name)")
                     Button("Fertig", action: commitInlineEdit)
                         .font(.twMeta)
-                        .buttonStyle(.plain)
+                        .twPlainButtonStyle()
                         .foregroundStyle(Color.twAccent)
                         .frame(minHeight: TW.Size.tapTarget)
                 } else {
@@ -420,7 +431,7 @@ struct QuestDetailView: View {
                         .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityLabel("Aufgabe zu \(d.name) hinzufügen")
                 }
             }
@@ -429,6 +440,19 @@ struct QuestDetailView: View {
         .textCase(nil)
         .padding(.top, TW.Space.m)
         .padding(.bottom, TW.Space.xs)
+        .onDrop(of: [.plainText], isTargeted: nil) { providers in
+            guard let provider = providers.first else { return false }
+            provider.loadObject(ofClass: NSString.self) { object, _ in
+                let raw = object as? String
+                Task { @MainActor in
+                    guard let raw, let uid = UUID(uuidString: raw),
+                          let task = looseTasks.first(where: { $0.uid == uid }) else { return }
+                    task.deliverable = d
+                    toasts.show("Zu „\(d.name)“ zugeordnet") { task.deliverable = nil }
+                }
+            }
+            return true
+        }
     }
 
     private func isInlineEditing(_ d: Deliverable) -> Bool {

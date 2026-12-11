@@ -64,10 +64,7 @@ enum TaskActions {
     }
 
     static func delete(_ task: TaskItem, context: ModelContext, timer: TimerStore, toasts: ToastCenter) {
-        if timer.isCurrent(task) { timer.clear() }
-        let title = task.title
-        context.delete(task)
-        toasts.show("„\(title)“ gelöscht")
+        deleteAll([task], context: context, timer: timer, toasts: toasts)
     }
 
     /// Mehrere Aufgaben auf einen Tag oder nach „Irgendwann“ (nil), mit einem gemeinsamen Undo.
@@ -93,19 +90,22 @@ enum TaskActions {
             let isDone: Bool, doneAt: Date?, notes: String, notesFormat: Data?, createdAt: Date
             let quest: Quest?, deliverable: Deliverable?, habit: Habit?
             let entries: [(start: Date, end: Date, isPomodoro: Bool)]
+            let plans: [(start: Date, end: Date, quest: Quest?)]
         }
+        if tasks.contains(where: { timer.isCurrent($0) }) { timer.clear() }
         let snapshots = tasks.map { t in
             Snapshot(uid: t.uid, title: t.title, day: t.day, sortIndex: t.sortIndex,
                      estimatedMinutes: t.estimatedMinutes, isDone: t.isDone, doneAt: t.doneAt,
                      notes: t.notes, notesFormat: t.notesFormat, createdAt: t.createdAt,
                      quest: t.quest, deliverable: t.deliverable, habit: t.habit,
-                     entries: (t.entries ?? []).map { ($0.start, $0.end, $0.isPomodoro) })
+                     entries: (t.entries ?? []).filter { !$0.isTimerPending }.map { ($0.start, $0.end, $0.isPomodoro) },
+                     plans: (t.timeboxes ?? []).map { ($0.start, $0.end, $0.quest) })
         }
         for task in tasks {
-            if timer.isCurrent(task) { timer.clear() }
             context.delete(task)
         }
-        toasts.show("\(snapshots.count) Aufgaben gelöscht") {
+        let message = snapshots.count == 1 ? "„\(snapshots[0].title)“ gelöscht" : "\(snapshots.count) Aufgaben gelöscht"
+        toasts.show(message) {
             for s in snapshots {
                 let task = TaskItem(title: s.title, day: s.day, estimatedMinutes: s.estimatedMinutes)
                 context.insert(task)
@@ -124,7 +124,28 @@ enum TaskActions {
                     context.insert(entry)
                     entry.task = task
                 }
+                for plan in s.plans {
+                    context.insert(Timebox(start: plan.start, end: plan.end, quest: plan.quest, task: task))
+                }
             }
+        }
+    }
+
+    static func deleteEntry(_ entry: TimeEntry, context: ModelContext, toasts: ToastCenter) {
+        let (start, end, isPomodoro, task) = (entry.start, entry.end, entry.isPomodoro, entry.task)
+        context.delete(entry)
+        toasts.show("Zeiteintrag entfernt") {
+            let restored = TimeEntry(start: start, end: end, isPomodoro: isPomodoro)
+            context.insert(restored)
+            restored.task = task
+        }
+    }
+
+    static func deleteTimebox(_ box: Timebox, context: ModelContext, toasts: ToastCenter) {
+        let (start, end, quest, task) = (box.start, box.end, box.quest, box.task)
+        context.delete(box)
+        toasts.show("Timebox entfernt") {
+            context.insert(Timebox(start: start, end: end, quest: quest, task: task))
         }
     }
 

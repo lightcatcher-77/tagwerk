@@ -30,6 +30,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Erinnerungen") {
+                    DeviceReminderSelection()
+                }
                 Section("Fokus") {
                     Toggle("Pomodoro", isOn: $pomodoro)
                     if pomodoro {
