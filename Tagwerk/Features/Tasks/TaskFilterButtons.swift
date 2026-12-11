@@ -1,10 +1,12 @@
 import SwiftUI
 import SwiftData
 
-/// Trichter (Quest-Filter) und Auge-Knopf („Sonstiges“) (ein-/ausblenden) wie auf Quests Start und Plan.
-/// Der Zustand liegt in AppState und gilt für beide Ansichten.
+/// Quest-Filter, Sichtbarkeitsfilter und Mehrfachauswahl für Start und Plan.
 struct TaskFilterButtons: View {
     @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    /// Im Plan filtert dieser Knopf Erledigtes; auf Start bleibt er der Sonstiges-Filter.
+    var completedFilter: Binding<Bool>? = nil
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
 
@@ -21,6 +23,7 @@ struct TaskFilterButtons: View {
                 Divider()
                 ForEach(quests) { q in
                     Button {
+                        try? context.save()
                         app.questFilter = q.persistentModelID
                     } label: {
                         Label { Text(q.name) } icon: {
@@ -30,10 +33,12 @@ struct TaskFilterButtons: View {
                 }
             } label: {
                 Image(systemName: app.isFiltering ? Icon.filterActive : Icon.filter)
-                    .foregroundStyle(app.isFiltering ? Color.twAccent : Color.twTextSecondary)
+                    .foregroundStyle(app.isFiltering ? Color.twOnAccent : Color.twTextPrimary)
+                    .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
             }
             .menuIndicator(.hidden)
-            .fixedSize()
+            .buttonStyle(TaskFilterControlStyle(isActive: app.isFiltering))
+            .buttonBorderShape(.circle)
             .help(activeQuest.map { "Filter: \($0.name)" } ?? "Nach Quest filtern")
             .accessibilityLabel("Nach Quest filtern")
 
@@ -44,45 +49,84 @@ struct TaskFilterButtons: View {
                         Image(systemName: Icon.close).font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     }
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityLabel("Filter zurücksetzen")
             }
 
             Button {
-                app.hideOther.toggle()
+                if let completedFilter {
+                    completedFilter.wrappedValue.toggle()
+                } else {
+                    app.hideOther.toggle()
+                }
             } label: {
-                Image(systemName: app.hideOther ? Icon.hidden : Icon.visible)
-                    .font(.twMeta)
-                    .padding(.horizontal, TW.Space.s)
-                    .frame(minWidth: TW.Size.tapTarget, minHeight: TW.Size.tapTarget)
-                    .foregroundStyle(app.hideOther ? Color.twOnAccent : Color.twTextSecondary)
-                    .background(app.hideOther ? Color.twAccent : Color.twSurface2, in: Capsule())
-                    .contentShape(Capsule())
+                Image(systemName: filterIsActive ? Icon.hidden : Icon.visible)
+                    .font(.twBody)
+                    .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
+                    .foregroundStyle(filterIsActive ? Color.twOnAccent : Color.twTextPrimary)
             }
-            .buttonStyle(.plain)
-            .help(app.hideOther ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
-            .accessibilityLabel(app.hideOther ? "Sonstiges einblenden" : "Sonstiges ausblenden")
+            .buttonStyle(TaskFilterControlStyle(isActive: filterIsActive))
+            .buttonBorderShape(.circle)
+            .help(completedFilter == nil
+                  ? (filterIsActive ? "Sonstige Aufgaben einblenden (V)" : "Sonstige Aufgaben ausblenden (V)")
+                  : (filterIsActive ? "Erledigte Aufgaben einblenden" : "Erledigte Aufgaben ausblenden"))
+            .accessibilityLabel(completedFilter == nil
+                                ? (filterIsActive ? "Sonstiges einblenden" : "Sonstiges ausblenden")
+                                : (filterIsActive ? "Erledigte Aufgaben einblenden" : "Erledigte Aufgaben ausblenden"))
 
             Button {
                 if app.selecting { app.endSelection() } else { app.selecting = true }
             } label: {
-                Image(systemName: Icon.select)
-                    .font(.twMeta)
-                    .padding(.horizontal, TW.Space.s)
-                    .frame(minHeight: TW.Size.chipSmall)
-                    .foregroundStyle(app.selecting ? Color.twOnAccent : Color.twTextSecondary)
-                    .background(app.selecting ? Color.twAccent : Color.twSurface2, in: Capsule())
-                    .contentShape(Capsule())
+                Image(systemName: "checklist")
+                    .font(.twBody)
+                    .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
+                    .foregroundStyle(app.selecting ? Color.twOnAccent : Color.twTextPrimary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TaskFilterControlStyle(isActive: app.selecting))
+            .buttonBorderShape(.circle)
             .help(app.selecting ? "Auswahl beenden (Esc)" : "Mehrere Aufgaben auswählen (⌘-Klick)")
             .accessibilityLabel(app.selecting ? "Auswahl beenden" : "Mehrere Aufgaben auswählen")
         }
     }
 
+    private var filterIsActive: Bool { completedFilter?.wrappedValue ?? app.hideOther }
+
     /// Filter aus: auch der Standardfilter auf die aktive Quest ruht, bis er im Menü wieder gewählt wird.
     private func showAll() {
         app.questFilter = nil
         app.autoFilterOff = true
+    }
+}
+
+/// Explizite Flächen halten den Kontrast auch bei inaktivem Mac-Fenster stabil.
+private struct TaskFilterControlStyle: ButtonStyle {
+    let isActive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        TaskFilterControlBody(configuration: configuration, isActive: isActive)
+    }
+}
+
+private struct TaskFilterControlBody: View {
+    let configuration: ButtonStyleConfiguration
+    let isActive: Bool
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            .padding(TW.Space.xxs)
+            .background((isActive ? Color.twAccent : Color.twSurface2)
+                .opacity(configuration.isPressed ? 0.85 : 1), in: Circle())
+            .overlay {
+                Circle().fill(Color.twTextPrimary.opacity(isEnabled && hovered ? 0.10 : 0))
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Circle())
+            #if os(macOS)
+            .onHover { hovered = $0 }
+            .animation(reduceMotion ? nil : TW.Motion.quick, value: hovered)
+            #endif
     }
 }

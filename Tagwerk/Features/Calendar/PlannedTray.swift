@@ -18,6 +18,8 @@ enum AblageTab: String, CaseIterable {
     var tracksHover = true
     /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Start/Plan: Irgendwann).
     var tasks: [TaskItem] = []
+    var reminders: [DeviceReminder] = []
+    var draggedReminder: DeviceReminder?
     /// Ablage vorhanden (Kalender-Aufgabenebene, Start, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
     private(set) var enabled = false
     var draggedTaskID: UUID?
@@ -55,13 +57,14 @@ enum AblageTab: String, CaseIterable {
     func release(_ owner: String) {
         guard title == owner else { return }
         tasks = []
+        reminders = []
         enabled = false
         state = .closed
     }
 
     var isShown: Bool { enabled }
     var draggedTask: TaskItem? { draggedTaskSource ?? tasks.first { $0.uid == draggedTaskID } }
-    var isDragging: Bool { draggedTaskID != nil || draggedHabit != nil || draggedQuest != nil }
+    var isDragging: Bool { draggedTaskID != nil || draggedReminder != nil || draggedHabit != nil || draggedQuest != nil }
 
     static func minutes(_ task: TaskItem) -> Int {
         task.estimatedMinutes > 0 ? task.estimatedMinutes : task.habit?.durationMinutes ?? 30
@@ -72,6 +75,7 @@ enum AblageTab: String, CaseIterable {
     /// Titel, Dauer und Farbe der gerade gezogenen Karte für die Vorschau auf der Zeitachse.
     var dragPreview: (title: String, minutes: Int, color: Color)? {
         if let task = draggedTask { return (task.title, Self.minutes(task), task.quest?.color.color ?? Color.twAccent) }
+        if let reminder = draggedReminder { return (reminder.title, 30, reminder.color) }
         if let habit = draggedHabit { return (habit.name, habit.durationMinutes, habit.quest?.color.color ?? Color.twAccent) }
         if let quest = draggedQuest { return (quest.name, Self.questMinutes, quest.color.color) }
         return nil
@@ -81,11 +85,16 @@ enum AblageTab: String, CaseIterable {
     /// UIKit meldet auch Abbruch und Loslassen außerhalb eines Ziels.
     func beginGripDrag(_ task: TaskItem) {
         beginTaskDrag(task)
-        abortTask?.cancel()
     }
 
     func beginDrag(_ habit: Habit) { begin(usesAbort: false) { draggedHabit = habit } }
     func beginDrag(_ quest: Quest) { begin(usesAbort: false) { draggedQuest = quest } }
+
+    func beginReminderDrag(_ reminder: DeviceReminder, inTray: Bool, nativeSession: Bool = false) {
+        begin(usesAbort: inTray) { draggedReminder = reminder }
+        // Die native Sitzung meldet ihr Ende selbst; ein Timeout darf keinen aktiven Zug abbrechen.
+        if nativeSession { abortTask?.cancel() }
+    }
 
     func beginTrayDrag(_ task: TaskItem) { begin(usesAbort: true) { draggedTaskID = task.uid; draggedTaskSource = task } }
     func beginTrayDrag(_ habit: Habit) { begin(usesAbort: true) { draggedHabit = habit } }
@@ -95,6 +104,7 @@ enum AblageTab: String, CaseIterable {
         dragSequence += 1
         draggedTaskID = nil
         draggedTaskSource = nil
+        draggedReminder = nil
         draggedHabit = nil
         draggedQuest = nil
         dragStartedInTray = usesAbort
@@ -110,7 +120,7 @@ enum AblageTab: String, CaseIterable {
         abortTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
-            self.finishDrag(reopen: false)
+            self.finishDrag(reopen: self.dragStartedInTray)
         }
     }
 
@@ -124,7 +134,7 @@ enum AblageTab: String, CaseIterable {
             // geöffnet. Dem Drop bleibt bewusst etwas mehr Zeit.
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
-            self.finishDrag(reopen: false)
+            self.finishDrag(reopen: self.dragStartedInTray)
         }
     }
 
@@ -172,6 +182,7 @@ enum AblageTab: String, CaseIterable {
         hoverScreenY = nil
         draggedTaskID = nil
         draggedTaskSource = nil
+        draggedReminder = nil
         draggedHabit = nil
         draggedQuest = nil
         dragStartedInTray = false
@@ -187,17 +198,18 @@ enum AblageTab: String, CaseIterable {
 }
 
 /// Die Ablage als eine Glasfläche: Chip „⌃ Ablage · n“ links unten; offen wächst dieselbe Fläche nach oben und rechts
-/// (361 × 150), die untere Zeile ist der Chip mit den Reitern, darüber die Karten. Nach oben wischen öffnet, nach unten schließt.
+/// Die untere Zeile ist der Chip mit den Reitern, darüber die Karten. Nach oben wischen öffnet, nach unten schließt.
 struct AblageTray: View {
     @Bindable var model: PlannedTrayModel
     let glassSpace: Namespace.ID
+    @Environment(AppState.self) private var app
     @Query(sort: \Habit.sortIndex) private var habits: [Habit]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex) private var quests: [Quest]
     @AppStorage("ablageTab") private var tab = AblageTab.tasks
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDropTargeted = false
 
-    static let chipSize = CGSize(width: 124, height: 44)
+    static let chipSize = CGSize(width: 132, height: 44)
     private static let openWidth: CGFloat = 361
     static let openHeight: CGFloat = 150
     // Die native Drag-Session hängt an der Karten-View. Sie aus der Hierarchie zu nehmen,
@@ -211,10 +223,8 @@ struct AblageTray: View {
             VStack(alignment: .leading, spacing: 0) {
                 if isOpen {
                     cards
-                        .frame(minHeight: 74).padding(.top, 14).padding(.bottom, 18)
-                        .transition(.asymmetric(
-                            insertion: .offset(y: 16).combined(with: .opacity).animation(animation.delay(0.16)),
-                            removal: .offset(y: 16).combined(with: .opacity).animation(.easeIn(duration: 0.15))))
+                        .padding(.top, 12).padding(.bottom, 12)
+                        .transition(.opacity)
                 }
                 HStack(spacing: 8) {
                     chipLabel
@@ -224,14 +234,11 @@ struct AblageTray: View {
                         }
                         .pickerStyle(.segmented).labelsHidden()
                         .frame(height: 32)
-                        .transition(.asymmetric(
-                            insertion: .offset(x: -14).combined(with: .opacity).animation(animation.delay(0.09)),
-                            removal: .offset(x: -14).combined(with: .opacity).animation(.easeIn(duration: 0.15))))
+                        .transition(.opacity)
                     }
                 }
                 .frame(height: Self.chipSize.height)
             }
-            .padding(.horizontal, isOpen ? 10 : 0)
             .frame(width: isOpen ? Self.openWidth : Self.chipSize.width, alignment: .leading)
             .twGlass(in: RoundedRectangle.tw(isOpen ? 26 : 22), interactive: !isOpen)
             .glassEffectID("ablage", in: glassSpace)
@@ -254,8 +261,9 @@ struct AblageTray: View {
                 return
             }
             guard model.state != .dragging else { return }
-            if value.translation.height < -40 || value.predictedEndTranslation.height < -120 { setOpen(true) }
-            else if value.translation.height > 40 || value.predictedEndTranslation.height > 120 { setOpen(false) }
+            let vertical = value.translation.height
+            guard abs(vertical) > 40, abs(vertical) > abs(value.translation.width) else { return }
+            setOpen(vertical < 0)
         })
         .onDrop(of: [.plainText], delegate: TrayDropDelegate(
             canAccept: model.isDragging && model.dragStartedInTray,
@@ -290,7 +298,7 @@ struct AblageTray: View {
                 Text("Ablage")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(model.tasks.count)")
+                Text("\(model.tasks.count + model.reminders.count)")
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twOnAccent)
@@ -298,11 +306,12 @@ struct AblageTray: View {
                     .background(Color.twAccent, in: Capsule())
             }
             .foregroundStyle(Color.twTextPrimary)
-            .padding(.leading, 14).padding(.trailing, 12).frame(height: Self.chipSize.height)
+            .padding(.leading, 14).padding(.trailing, 12)
+            .frame(width: Self.chipSize.width, height: Self.chipSize.height, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Ablage, \(model.tasks.count) Aufgaben")
+        .twPlainButtonStyle()
+        .accessibilityLabel("Ablage, \(model.tasks.count + model.reminders.count) Aufgaben")
         .accessibilityValue(isOpen ? "geöffnet" : "geschlossen")
     }
 
@@ -330,7 +339,20 @@ struct AblageTray: View {
                             }
                             .disabled(task.isDone)
                     }
-                    if sorted.isEmpty { empty("Keine Aufgaben") }
+                    ForEach(model.reminders) { reminder in
+                        AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : "30 Min.",
+                                   color: reminder.color, symbol: nil, tinted: false,
+                                   isSource: model.draggedReminder?.id == reminder.id)
+                            .onDrag {
+                                Task { @MainActor in model.beginReminderDrag(reminder, inTray: true) }
+                                return ReminderDrag.provider(reminder)
+                            } preview: {
+                                AblageCard(title: reminder.title, subtitle: "30 Min.", color: reminder.color,
+                                           symbol: nil, tinted: false, isSource: false)
+                                    .onDisappear { model.dragSessionEnded() }
+                            }.disabled(!reminder.editable)
+                    }
+                    if sorted.isEmpty && model.reminders.isEmpty { empty("Keine Aufgaben") }
                 case .habits:
                     ForEach(habits) { habit in
                         AblageCard(title: habit.name, subtitle: "Ohne Termin",
@@ -349,13 +371,13 @@ struct AblageTray: View {
                     if habits.isEmpty { empty("Noch keine Habits") }
                 case .quests:
                     ForEach(quests) { quest in
-                        AblageCard(title: quest.name, subtitle: "Timebox · 1 h", color: quest.color.color,
+                        AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
                                    symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest)
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(quest) }
                                 return NSItemProvider(object: Self.questPayload as NSString)
                             } preview: {
-                                AblageCard(title: quest.name, subtitle: "Timebox · 1 h", color: quest.color.color,
+                                AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
                                            symbol: "flag.fill", tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }
@@ -363,13 +385,13 @@ struct AblageTray: View {
                     if quests.isEmpty { empty("Keine offenen Quests") }
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 10)
         }
     }
 
     private func empty(_ text: String) -> some View {
         Text(text).font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            .frame(maxWidth: .infinity, minHeight: 74, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .center)
             .frame(width: Self.openWidth - 24)
     }
 
@@ -399,6 +421,7 @@ private struct TrayDropDelegate: DropDelegate {
 /// Linke Quellenleiste für iPad und Mac. Kalender und Plan liefern ihre Ziele weiterhin über die bestehende Zeitachse.
 struct AblageSidePanel: View {
     @Bindable var model: PlannedTrayModel
+    @Environment(AppState.self) private var app
     @Query(sort: \TaskItem.sortIndex) private var allTasks: [TaskItem]
     @Query(sort: \Habit.sortIndex) private var habits: [Habit]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex) private var quests: [Quest]
@@ -406,27 +429,49 @@ struct AblageSidePanel: View {
 
     private var tasks: [TaskItem] { allTasks.filter { !$0.isDone && $0.day == nil } }
 
+    private var panelWidth: CGFloat {
+        #if os(iOS)
+        TW.Size.ablageSidebarPad
+        #else
+        210
+        #endif
+    }
+    private var cardWidth: CGFloat { panelWidth - 2 * TW.Space.s }
+
+    private var isEmpty: Bool {
+        switch tab {
+        case .tasks: tasks.isEmpty && (app.section != .calendar || model.reminders.isEmpty)
+        case .habits: habits.isEmpty
+        case .quests: quests.isEmpty
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
             Text("Ablage").font(.twSection).padding(.horizontal, TW.Space.m).padding(.top, TW.Space.m)
-            HStack(spacing: 2) {
+            HStack(spacing: TW.Space.xxs) {
                 ForEach(AblageTab.allCases, id: \.self) { item in
                     Button {
                         tab = item
                     } label: {
                         Text(item.rawValue)
-                            .font(.twCaption)
+                            .font(.twCaption.weight(tab == item ? .semibold : .medium))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .frame(maxWidth: .infinity, minHeight: 30)
-                            .background(tab == item ? Color.twSurface2 : .clear,
-                                        in: RoundedRectangle.tw(TW.Radius.xs))
+                            .minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: categoryHeight)
+                            .background {
+                                RoundedRectangle.tw(TW.Radius.s)
+                                    .fill(Color.twTextPrimary.opacity(tab == item ? 0.16 : 0.045))
+                            }
+                            .contentShape(RoundedRectangle.tw(TW.Radius.s))
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .foregroundStyle(tab == item ? Color.twTextPrimary : Color.twTextSecondary)
                     .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
             }
+            .padding(TW.Space.xxs)
+            .background(Color.twTextPrimary.opacity(0.06), in: RoundedRectangle.tw(TW.Radius.m))
             .padding(.horizontal, TW.Space.s)
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
@@ -436,18 +481,29 @@ struct AblageSidePanel: View {
                             AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
                                        color: task.quest?.color.color ?? Color.twTextSecondary,
                                        symbol: task.habit == nil ? nil : Icon.habit, tinted: task.habit != nil,
-                                       isSource: model.draggedTaskID == task.uid, width: 166)
+                                       isSource: model.draggedTaskID == task.uid, width: cardWidth)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {
                                     model.beginTaskDrag(task)
                                     return NSItemProvider(object: task.uid.uuidString as NSString)
                                 }
                         }
+                        if app.section == .calendar {
+                            ForEach(model.reminders) { reminder in
+                                AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : "30 Min.",
+                                           color: reminder.color, symbol: nil, tinted: false,
+                                           isSource: model.draggedReminder?.id == reminder.id, width: cardWidth)
+                                    .onDrag {
+                                        model.beginReminderDrag(reminder, inTray: false)
+                                        return ReminderDrag.provider(reminder)
+                                    }.disabled(!reminder.editable)
+                            }
+                        }
                     case .habits:
                         ForEach(habits) { habit in
                             AblageCard(title: habit.name, subtitle: "Ohne Termin",
                                        color: habit.quest?.color.color ?? Color.twTextSecondary,
-                                       symbol: Icon.habit, tinted: true, isSource: model.draggedHabit === habit, width: 166)
+                                       symbol: Icon.habit, tinted: true, isSource: model.draggedHabit === habit, width: cardWidth)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {
                                     model.beginDrag(habit)
@@ -456,8 +512,8 @@ struct AblageSidePanel: View {
                         }
                     case .quests:
                         ForEach(quests) { quest in
-                            AblageCard(title: quest.name, subtitle: "Timebox · 1 h", color: quest.color.color,
-                                       symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest, width: 166)
+                            AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
+                                       symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest, width: cardWidth)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {
                                     model.beginDrag(quest)
@@ -465,13 +521,42 @@ struct AblageSidePanel: View {
                                 }
                         }
                     }
+                    if isEmpty {
+                        Text(tab == .tasks ? "Keine Aufgaben ohne Datum" : tab == .habits ? "Noch keine Habits" : "Keine offenen Quests")
+                            .font(.twMeta)
+                            .foregroundStyle(Color.twTextSecondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, TW.Space.xl)
+                    }
                 }
                 .padding(.horizontal, TW.Space.s).padding(.bottom, TW.Space.m)
             }
         }
-        .frame(width: 190)
-        .background(Color.twSurface1.opacity(0.72))
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.twHairline).frame(width: 1) }
+        .frame(width: panelWidth)
+        .frame(maxHeight: .infinity)
+        .clipShape(RoundedRectangle.tw(TW.Radius.panel))
+        .twGlass(in: RoundedRectangle.tw(TW.Radius.panel))
+        .padding(.leading, TW.Space.s)
+        .padding(.trailing, TW.Space.xs)
+        .padding(.top, TW.Space.xs)
+        .padding(.bottom, panelBottomInset)
+    }
+
+    private var panelBottomInset: CGFloat {
+        #if os(iOS)
+        2 * TW.Size.addButton + TW.Space.m
+        #else
+        TW.Size.addButton + TW.Space.s
+        #endif
+    }
+
+    private var categoryHeight: CGFloat {
+        #if os(iOS)
+        TW.Size.tapTarget
+        #else
+        TW.Size.pillMac
+        #endif
     }
 }
 
@@ -602,7 +687,7 @@ struct QuestGroupHeader: View {
             .background(chip ? Color.twSurface1 : Color.clear, in: Capsule())
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .accessibilityLabel("\(name), \(group.tasks.count) Aufgaben, \(collapsed ? "eingeklappt" : "ausgeklappt")")
         .accessibilityHint("Ein- oder ausklappen")
     }
@@ -646,7 +731,7 @@ struct AblageCard: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 9).padding(.leading, 14).padding(.trailing, 8)
-        .frame(minHeight: 74, alignment: .leading)
+        .frame(minHeight: 56, alignment: .leading)
         .frame(width: cardWidth, alignment: .leading)
         .background(tinted ? color.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .background(Color.twSurface1, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -686,8 +771,8 @@ struct TimelineDropDelegate: DropDelegate {
         provider.loadObject(ofClass: NSString.self) { object, _ in
             let raw = object as? String
             Task { @MainActor in
-                let ok = raw.map { commit($0, y) } ?? false
-                tray?.finishDrag(reopen: !ok)
+                _ = raw.map { commit($0, y) } ?? false
+                tray?.finishDrag(reopen: true)
             }
         }
         return true

@@ -13,6 +13,7 @@ struct QuestChip: View {
         HStack(spacing: TW.Space.dot) {
             Circle().fill(color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
             Text(name).font(size == .small ? .twChip : .twMeta).lineLimit(1)
+                .foregroundStyle(Color.twTextPrimary)
         }
         .foregroundStyle(color.color)
         .padding(.leading, size == .small ? TW.Space.xs : TW.Space.s)

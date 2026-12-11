@@ -62,19 +62,22 @@ struct TaskEditSheet: View {
                         .frame(maxWidth: 720, alignment: .leading)
                         .padding(.horizontal, TW.Space.l)
                         .padding(.top, TW.Space.l)
-                        .padding(.bottom, TW.Space.xxl)
+                        .padding(.bottom, noteEditing ? TW.Space.xxl + TW.Size.tapTarget : TW.Space.xxl)
                         .frame(maxWidth: .infinity)
                     }
                     .scrollDismissesKeyboard(.interactively)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if noteEditing { Color.clear.frame(height: TW.Size.tapTarget + TW.Space.s) }
+                    }
                     .onChange(of: noteEditing) { _, isEditing in
                         guard isEditing else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            withAnimation(TW.Motion.quick) { proxy.scrollTo("taskNotes", anchor: .bottom) }
+                            withAnimation(TW.Motion.quick) { proxy.scrollTo("notesCaret", anchor: .bottom) }
                         }
                     }
                     .onChange(of: noteCaretStep) {
                         guard noteEditing else { return }
-                        DispatchQueue.main.async {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                             proxy.scrollTo("notesCaret", anchor: .bottom)
                         }
                     }
@@ -110,7 +113,7 @@ struct TaskEditSheet: View {
                 .font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
             Spacer()
             Button("Schließen", systemImage: Icon.close) { dismiss() }
-                .labelStyle(.iconOnly).buttonStyle(.plain)
+                .labelStyle(.iconOnly).twPlainButtonStyle()
                 .foregroundStyle(Color.twTextSecondary)
                 .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                 .keyboardShortcut(.cancelAction)
@@ -177,7 +180,7 @@ struct TaskEditSheet: View {
         .popover(isPresented: $showsDate) {
             VStack(alignment: .leading, spacing: TW.Space.s) {
                 Button("Irgendwann") { someday = true; showsDate = false }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                 TWDatePopover(selection: Binding(
                     get: { day }, set: { day = $0; someday = false }
                 )) { showsDate = false }
@@ -230,7 +233,7 @@ struct TaskEditSheet: View {
                 }
             }
             Button("Weiteren Zeitraum planen", systemImage: "plus", action: addPlan)
-                .buttonStyle(.plain).font(.twMeta).foregroundStyle(Color.twAccent)
+                .twPlainButtonStyle().font(.twMeta).foregroundStyle(Color.twAccent)
                 .frame(minHeight: TW.Size.tapTarget, alignment: .leading)
             if let task {
                 HStack(spacing: TW.Space.xs) {
@@ -259,7 +262,7 @@ struct TaskEditSheet: View {
             TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
             dismiss()
         }
-        .buttonStyle(.plain).foregroundStyle(Color.twDanger)
+        .twPlainButtonStyle().foregroundStyle(Color.twDanger)
     }
 
     private var bottomBar: some View {
@@ -363,7 +366,7 @@ private struct TaskPlanCard: View {
                     .labelsHidden().datePickerStyle(.compact)
                 Spacer()
                 Button("Zeitraum entfernen", systemImage: Icon.close, action: remove)
-                    .labelStyle(.iconOnly).buttonStyle(.plain)
+                    .labelStyle(.iconOnly).twPlainButtonStyle()
                     .foregroundStyle(Color.twTextSecondary)
                     .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
             }

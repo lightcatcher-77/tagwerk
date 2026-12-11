@@ -42,7 +42,7 @@ struct TWDatePopover: View {
                 Button("Nächster Monat", systemImage: "chevron.right") { shiftMonth(1) }
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .foregroundStyle(Color.twTextSecondary)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
@@ -60,7 +60,7 @@ struct TWDatePopover: View {
                 Spacer()
                 Button("Heute") { pick(Day.today) }
                     .font(.twMeta)
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .foregroundStyle(Color.twAccent)
                     .disabled(!isAllowed(Day.today))
             }
@@ -79,14 +79,14 @@ struct TWDatePopover: View {
                 .fontWeight(isToday || isSelected ? .semibold : .regular)
                 .foregroundStyle(isSelected ? Color.twBackground
                                  : isToday ? Color.twAccent
-                                 : inMonth ? Color.twTextPrimary : Color.twTextSecondary.opacity(0.6))
+                                 : inMonth ? Color.twTextPrimary : Color.twTextSecondary)
                 .frame(maxWidth: .infinity, minHeight: 34)
                 .background { if isSelected { RoundedRectangle.tw(TW.Radius.s).fill(Color.twTextPrimary) } }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .disabled(!isAllowed(day))
-        .opacity(isAllowed(day) ? 1 : 0.35)
+        .opacity(isAllowed(day) ? 1 : 0.7)
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

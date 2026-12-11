@@ -8,7 +8,7 @@ import Charts
 /// Dazu (fehlt in Quest): die erledigten Aufgaben der Woche nach Tag (Plan und Kalender zeigen nur
 /// gestern bis in sieben Tagen), Deliverables und die drei Reflexionsfragen.
 struct ReviewView: View {
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     @Query private var reflections: [WeekReflection]
     @Query(filter: #Predicate<TaskItem> { $0.isDone }) private var doneTasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)

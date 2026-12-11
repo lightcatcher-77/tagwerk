@@ -3,9 +3,11 @@ import SwiftData
 
 /// Logbuch (6.5): alle Zeiteinträge, nach Tag gruppiert.
 struct LogbookView: View {
-    @Query(sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }, sort: \TimeEntry.start, order: .reverse) private var entries: [TimeEntry]
     @Environment(\.modelContext) private var context
     @State private var showManual = false
+    @State private var editing: TimeEntry?
+    @Environment(ToastCenter.self) private var toasts
 
     private struct DayGroup: Identifiable {
         let day: Date
@@ -29,10 +31,12 @@ struct LogbookView: View {
             ForEach(days) { group in
                 Section {
                     ForEach(group.entries) { entry in
-                        LogRow(entry: entry)
+                        Button { editing = entry } label: { LogRow(entry: entry) }
+                            .twPlainButtonStyle()
+                            .accessibilityHint("Zeiteintrag bearbeiten")
                             .swipeActions {
                                 Button("Löschen", systemImage: Icon.delete, role: .destructive) {
-                                    context.delete(entry)
+                                    TaskActions.deleteEntry(entry, context: context, toasts: toasts)
                                 }
                             }
                             .listRowSeparator(.hidden)
@@ -56,6 +60,7 @@ struct LogbookView: View {
             }
         }
         .sheet(isPresented: $showManual) { ManualEntrySheet() }
+        .sheet(item: $editing) { ManualEntrySheet(entry: $0) }
     }
 }
 
@@ -91,7 +96,7 @@ struct LogRow: View {
 /// Arbeit nachträglich erfassen (wie Quests „Arbeit erfassen“) oder eine Timebox für eine Quest planen.
 /// Oben der Schalter Aufgabe | Quest wie „Ereignis | Erinnerung“ in Apples Kalender; er gilt auch beim
 /// Bearbeiten und wandelt einen Eintrag nachträglich in eine Timebox um und umgekehrt.
-/// Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt, Timeboxen dürfen in der Zukunft liegen.
+/// Vergangene Aufgaben-Zeit wird erfasst; zukünftige Aufgaben-Zeit wird als Plan-Block gespeichert.
 struct ManualEntrySheet: View {
     enum Kind: Hashable { case task, quest }
 
@@ -105,6 +110,7 @@ struct ManualEntrySheet: View {
 
     private let entry: TimeEntry?
     private let timebox: Timebox?
+    private var limitsTasksToStartDay = false
     /// Wird nach dem Sichern eines neuen oder geänderten Blocks mit dessen Kennung aufgerufen
     /// (der Kalender lässt ihn dann ausgewählt, damit die Griffe sichtbar bleiben).
     private var savedHandler: ((PersistentIdentifier) -> Void)?
@@ -117,14 +123,17 @@ struct ManualEntrySheet: View {
     @State private var kind: Kind
     @State private var task: TaskItem?
     @State private var newTitle = ""
+    @State private var creatingQuest = false
     @State private var quest: Quest?
     @State private var start: Date
     @State private var end: Date
 
     /// Neuer Eintrag. Ohne Angabe die letzten 15 Minuten; der Kalender übergibt die lange gedrückte Uhrzeit.
-    init(start: Date = .now.addingTimeInterval(-15 * 60), end: Date = .now, kind: Kind = .task) {
+    init(start: Date = .now.addingTimeInterval(-15 * 60), end: Date = .now, kind: Kind = .task,
+         limitsTasksToStartDay: Bool = false) {
         entry = nil
         timebox = nil
+        self.limitsTasksToStartDay = limitsTasksToStartDay
         _kind = State(initialValue: kind)
         _start = State(initialValue: start)
         // Aufzeichnungen enden spätestens jetzt.
@@ -153,14 +162,14 @@ struct ManualEntrySheet: View {
     }
 
     private var isEditing: Bool { entry != nil || timebox != nil }
+    private var plansTask: Bool { kind == .task && (timebox?.task != nil || (entry == nil && end > .now)) }
 
     private var canSave: Bool {
         guard end > start else { return false }
         switch kind {
         case .task:
-            // Ein bereits späteres altes Ende darf bleiben, solange es nicht verschoben wurde.
-            let inPast = end <= .now || end == entry?.end || timebox?.task != nil
-            return inPast && (task != nil || !newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            let validTime = plansTask || end <= .now || end == entry?.end
+            return validTime && (task != nil || !newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         case .quest:
             return quest != nil
         }
@@ -168,9 +177,11 @@ struct ManualEntrySheet: View {
 
     /// Auswahl der Aufgaben; die des bearbeiteten Eintrags ist immer dabei.
     private var pickableTasks: [TaskItem] {
-        let recent = Array(tasks.prefix(40))
-        if let task, !recent.contains(task) { return recent + [task] }
-        return recent
+        let candidates = limitsTasksToStartDay ? tasks.filter {
+            $0.day.map { Calendar.current.isDate($0, inSameDayAs: start) } == true
+        } : Array(tasks.prefix(40))
+        if let task, !candidates.contains(task) { return candidates + [task] }
+        return candidates
     }
 
     var body: some View {
@@ -186,7 +197,7 @@ struct ManualEntrySheet: View {
                 }
                 switch kind {
                 case .task:
-                    Section("Woran hast du gearbeitet?") {
+                    Section(plansTask ? "Woran willst du arbeiten?" : "Woran hast du gearbeitet?") {
                         Picker("Aufgabe", selection: $task) {
                             Text("Neue Aufgabe").tag(TaskItem?.none)
                             ForEach(pickableTasks) { t in
@@ -203,8 +214,12 @@ struct ManualEntrySheet: View {
                     }
                 case .quest:
                     Section("Woran willst du arbeiten?") {
-                        Picker("Quest", selection: $quest) {
-                            ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
+                        if quests.isEmpty {
+                            Button("Neue Quest", systemImage: Icon.add) { creatingQuest = true }
+                        } else {
+                            Picker("Quest", selection: $quest) {
+                                ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
+                            }
                         }
                     }
                 }
@@ -213,8 +228,8 @@ struct ManualEntrySheet: View {
                     DatePicker("Ende", selection: $end, in: start...)
                     LabeledContent("Dauer", value: TWFormat.duration(TWFormat.span(from: start, to: end)))
                 } footer: {
-                    if kind == .task && !canSave && end > .now && end != entry?.end {
-                        Text("Aufgaben-Einträge sind Aufzeichnungen und reichen nur bis jetzt. Für die Zukunft eine Timebox wählen (Quest).")
+                    if kind == .task && entry != nil && end > .now && end != entry?.end {
+                        Text("Erfasste Aufgaben-Zeit reicht nur bis jetzt.")
                     }
                 }
                 if isEditing {
@@ -225,19 +240,29 @@ struct ManualEntrySheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(isEditing ? "Bearbeiten" : kind == .quest ? "Quest planen" : "Arbeit erfassen")
+            .navigationTitle(isEditing ? "Bearbeiten" : kind == .quest ? "Quest planen" : plansTask ? "Aufgabe planen" : "Arbeit erfassen")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen", systemImage: Icon.close) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isEditing ? "Sichern" : kind == .quest ? "Planen" : "Arbeit erfassen",
+                    Button(isEditing ? "Sichern" : kind == .quest || plansTask ? "Planen" : "Arbeit erfassen",
                            systemImage: Icon.done, action: save)
                         .disabled(!canSave)
                 }
             }
+            .sheet(isPresented: $creatingQuest) {
+                NewQuestSheet(onCreate: { quest = $0 })
+            }
             .onAppear(perform: preselectQuest)
             .onChange(of: kind) { preselectQuest() }
+            .onChange(of: start) { previous, new in
+                if end <= new { end = new.addingTimeInterval(max(60, end.timeIntervalSince(previous))) }
+                if limitsTasksToStartDay, let task,
+                   task.day.map({ Calendar.current.isDate($0, inSameDayAs: start) }) != true {
+                    self.task = nil
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         #if os(macOS)
@@ -253,7 +278,9 @@ struct ManualEntrySheet: View {
 
     private func save() {
         switch kind {
-        case .task: if let timebox, timebox.task != nil { savePlan(timebox) } else { saveEntry() }
+        case .task:
+            if plansTask { saveTaskPlan() }
+            else { saveEntry() }
         case .quest: saveTimebox()
         }
         dismiss()
@@ -262,21 +289,9 @@ struct ManualEntrySheet: View {
     /// Entfernt Timebox bzw. Zeiteintrag; der Toast stellt ihn wieder her.
     private func remove() {
         if let timebox {
-            let (start, end, quest, plannedTask) = (timebox.start, timebox.end, timebox.quest, timebox.task)
-            context.delete(timebox)
-            toasts.show("Timebox entfernt") {
-                let restored = Timebox(start: start, end: end, quest: quest)
-                context.insert(restored)
-                restored.task = plannedTask
-            }
+            TaskActions.deleteTimebox(timebox, context: context, toasts: toasts)
         } else if let entry {
-            let (start, end, isPomodoro, task) = (entry.start, entry.end, entry.isPomodoro, entry.task)
-            context.delete(entry)
-            toasts.show("Zeiteintrag entfernt") {
-                let restored = TimeEntry(start: start, end: end, isPomodoro: isPomodoro)
-                context.insert(restored)
-                restored.task = task
-            }
+            TaskActions.deleteEntry(entry, context: context, toasts: toasts)
         }
         dismiss()
     }
@@ -286,7 +301,7 @@ struct ManualEntrySheet: View {
         if let task {
             target = task
         } else {
-            target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespaces), day: start, quest: quest)
+            target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespacesAndNewlines), day: start, quest: quest)
             target.isDone = end <= .now
             target.doneAt = target.isDone ? end : nil
             context.insert(target)
@@ -294,6 +309,7 @@ struct ManualEntrySheet: View {
         let record: TimeEntry
         if let entry {
             record = entry
+            record.timerCommand = nil
             record.start = start
             record.end = end
         } else {
@@ -306,11 +322,26 @@ struct ManualEntrySheet: View {
         reportSaved(record)
     }
 
-    /// Plan-Block einer Aufgabe: nur Zeitraum ändern, die Aufgabe bleibt.
-    private func savePlan(_ plan: Timebox) {
-        plan.start = start
-        plan.end = end
-        plan.task?.day = Calendar.current.startOfDay(for: start)
+    private func saveTaskPlan() {
+        let target: TaskItem
+        if let task {
+            target = task
+            target.day = Calendar.current.startOfDay(for: start)
+        } else {
+            target = TaskItem(title: newTitle.trimmingCharacters(in: .whitespacesAndNewlines), day: start, quest: quest)
+            context.insert(target)
+        }
+        let plan: Timebox
+        if let timebox {
+            plan = timebox
+            plan.start = start
+            plan.end = end
+            plan.quest = target.quest
+        } else {
+            plan = Timebox(start: start, end: end, quest: target.quest)
+            context.insert(plan)
+        }
+        plan.task = target
         reportSaved(plan)
     }
 
@@ -322,6 +353,7 @@ struct ManualEntrySheet: View {
             timebox.start = start
             timebox.end = end
             timebox.quest = quest
+            timebox.task = nil
         } else {
             saved = Timebox(start: start, end: end, quest: quest)
             context.insert(saved)

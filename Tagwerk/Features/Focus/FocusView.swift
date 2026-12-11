@@ -24,7 +24,7 @@ struct FocusView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Ring: daraus ergibt sich die Ringgröße,
     /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
     @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
@@ -87,18 +87,16 @@ struct FocusView: View {
     /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
     private var topBar: some View {
         HStack {
-            if platform != .phone {
             Button { close() } label: {
-                Image(systemName: Icon.back)
+                Image(systemName: Icon.close)
                     .font(.body.weight(.semibold))
                     .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .twGlass(in: Circle(), interactive: true)
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Zurück")
-            }
+            .accessibilityLabel("Fokus schließen")
             Spacer()
             if let quest = timer.task?.quest {
                 HStack(spacing: TW.Space.dot) {
@@ -164,7 +162,7 @@ struct FocusView: View {
                             },
                             onCaretChange: {
                                 if noteEditing {
-                                    DispatchQueue.main.async {
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                         proxy.scrollTo("notesCaret", anchor: .bottom)
                                     }
                                 }
@@ -178,9 +176,13 @@ struct FocusView: View {
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
+            .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if noteEditing { Color.clear.frame(height: TW.Size.tapTarget + TW.Space.s) }
+        }
         // Ohne Tastatur gemessen, damit der Ring beim Tippen nicht schrumpft.
         .background {
             Color.clear
@@ -256,8 +258,7 @@ struct FocusView: View {
                     .foregroundStyle(paused ? Color.twOnAccent : Color.twTextPrimary)
 
                 controlButton("Abschließen", systemImage: Icon.done) { complete(task) }
-                    .opacity(paused ? 0.6 : 1)
-                    .keyboardShortcut(.return, modifiers: .command)
+                    .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
 
                 controlButton("Fokus beenden", systemImage: Icon.stop, action: stop)
 
@@ -276,7 +277,7 @@ struct FocusView: View {
                 .frame(width: TW.Size.focusControl, height: TW.Size.focusControl)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .twGlass(in: Circle(), tint: tint, interactive: true)
         .accessibilityLabel(title)
         .help(title)

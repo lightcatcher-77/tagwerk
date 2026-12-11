@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 /// Höhe einer Stunde; der Kalender überschreibt sie beim Zoomen per Pinch.
 private struct HourHeightKey: EnvironmentKey {
@@ -36,7 +39,7 @@ struct HourLabels: View {
                             if hourHeight >= TW.Size.halfHourZoom {
                                 Text(String(format: "%02d:30", hour))
                                     .font(.twCaption).monospacedDigit()
-                                    .foregroundStyle(Color.twTextSecondary.opacity(0.6))
+                                    .foregroundStyle(Color.twTextSecondary)
                                     .opacity(hidesNearNow && abs(minutes - hour * 60 - 30) < 10 ? 0 : 1)
                                     .offset(y: hourHeight / 2)
                             }
@@ -119,7 +122,12 @@ struct DayTimeline: View {
     /// Seitlicher Versatz beim Verschieben auf einen anderen Tag.
     @State private var dragX: CGFloat = 0
     @State private var width: CGFloat = 0
-    /// Beginn eines neuen Eintrags nach langem Drücken auf eine freie Uhrzeit.
+    /// Vorschau während Halten und Ziehen; ein abgebrochener Zug räumt sie automatisch auf.
+    @GestureState private var creatingStart: Date?
+    #if os(iOS)
+    @State private var heldStart: Date?
+    #endif
+    /// Erst beim Loslassen gesetzt: öffnet die Bearbeitung mit der gewählten Uhrzeit.
     @State private var newEntryStart: Date?
     /// Block, dessen Details offen sind.
     @State private var detailBlock: CalendarBlock?
@@ -286,6 +294,13 @@ struct DayTimeline: View {
                 // an breiteren Blöcken aufschaukeln (Endlosschleife, App friert ein).
                 grid.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 ForEach(timedEvents) { deviceBlock($0) }
+                ForEach(DeviceReminderStore.shared.onDay(day).filter(\.hasTime)) { reminder in
+                    DeviceReminderRow(reminder: reminder, allowsReordering: false, compact: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: max(TW.Size.timeBlockMinHeight, hourHeight / 2))
+                        .background(reminder.color.opacity(TW.Size.accentTint), in: RoundedRectangle.tw(TW.Radius.s))
+                        .offset(y: y(reminder.due))
+                }
                 ForEach(blocks.filter { !isActiveLayer($0) }) { entryBlock($0) }
                 ForEach(blocks.filter(isActiveLayer)) { entryBlock($0) }
                 if let start = timer.segmentStart, let task = timer.task,
@@ -296,12 +311,15 @@ struct DayTimeline: View {
                         .frame(width: place.width)
                         .offset(x: place.x, y: y(start))
                 }
-                if let start = newEntryStart {
+                if let start = creationPreview ?? newEntryStart {
                     block(title: newKind() == .quest ? "Neue Quest-Zeit" : "Neue Aufgabe",
-                          color: Color.twAccent, start: start, end: start + Self.newEntryLength,
-                          planned: newKind() == .quest)
+                          color: Color.twAccent, start: start, end: newEntryEnd(start),
+                          editing: true,
+                          planned: newKind() == .quest || start >= .now)
                         .offset(y: y(start))
                         .allowsHitTesting(false)
+                    timeBubble("\(TWFormat.clock(start))–\(TWFormat.clock(newEntryEnd(start)))")
+                        .offset(y: max(0, y(start) - 18))
                 }
                 if isToday { nowLine(at: timeline.date) }
                 if let tray, let start = tray.hoverStart, let preview = tray.dragPreview { dropPreview(tray, start: start, preview: preview, now: timeline.date) }
@@ -322,15 +340,23 @@ struct DayTimeline: View {
         .frame(height: hourHeight * 24, alignment: .top)
         .onChange(of: day) { editing = nil }
         .onChange(of: mode) { editing = nil }
-        .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in drop([raw], atY: y) })
+        .overlay {
+            if tray?.isDragging == true {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in drop([raw], atY: y) })
+            }
+        }
         .sensoryFeedback(.selection, trigger: tray?.hoverStart)
         .sensoryFeedback(.selection, trigger: draft)
         .sensoryFeedback(.selection, trigger: dayShift)
         .sensoryFeedback(.impact, trigger: editing) { _, new in new != nil }
-        .sensoryFeedback(.impact, trigger: newEntryStart) { _, new in new != nil }
+        .sensoryFeedback(.impact, trigger: creationPreview != nil) { _, active in active }
+        .sensoryFeedback(.selection, trigger: creationPreview)
         .sheet(isPresented: Binding(get: { newEntryStart != nil }, set: { if !$0 { newEntryStart = nil } })) {
             if let start = newEntryStart {
-                ManualEntrySheet(start: start, end: start + Self.newEntryLength, kind: newKind())
+                ManualEntrySheet(start: start, end: newEntryEnd(start), kind: newKind(),
+                                 limitsTasksToStartDay: true)
                     .onSaved { editing = $0 }
             }
         }
@@ -346,7 +372,46 @@ struct DayTimeline: View {
         }
     }
 
+    private var creationPreview: Date? {
+        #if os(iOS)
+        heldStart
+        #else
+        creatingStart
+        #endif
+    }
+
     private static let newEntryLength: TimeInterval = 30 * 60
+
+    private func newEntryEnd(_ start: Date) -> Date {
+        min(start + Self.newEntryLength, dayEnd)
+    }
+
+    /// Nach dem Halten folgt der Block dem Finger bzw. Mauszeiger im Viertelstundenraster.
+    /// Die Vorschau und das Sheet haben getrennte Zustände, damit das Sheet erst beim Loslassen erscheint.
+    private func newEntryGesture(at initialStart: Date) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.4)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)))
+            .updating($creatingStart) { value, start, _ in
+                if case .second(true, let drag) = value {
+                    start = creationStart(from: initialStart, translation: drag?.translation.height ?? 0)
+                }
+            }
+            .onChanged { value in
+                if case .second(true, _) = value {
+                    editing = nil
+                    if tray?.state == .open { tray?.state = .closed }
+                }
+            }
+            .onEnded { value in
+                guard case .second(true, let drag) = value else { return }
+                newEntryStart = creationStart(from: initialStart, translation: drag?.translation.height ?? 0)
+            }
+    }
+
+    private func creationStart(from initialStart: Date, translation: CGFloat) -> Date {
+        let delta = TimeInterval(translation / hourHeight * 3600)
+        return min(max(snapped(initialStart + delta), dayStart), dayEnd - Self.step)
+    }
 
     /// Termin aus einem Gerätekalender: nur lesend, ohne Füllung, gestrichelter Rahmen in Kalenderfarbe.
     /// Überlappungen erhalten eine eigene Spalte, damit die Beschriftung frei bleibt.
@@ -399,6 +464,16 @@ struct DayTimeline: View {
         guard mode == .tasks, let raw = items.first else { return false }
         let seconds = Double(dropY / hourHeight) * 3600
         let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
+        if raw.hasPrefix(ReminderDrag.prefix) {
+            let id = String(raw.dropFirst(ReminderDrag.prefix.count))
+            guard let reminder = DeviceReminderStore.shared.reminders.first(where: { $0.id == id }) else { return false }
+            guard DeviceReminderStore.shared.setDue(reminder, to: start) else {
+                toasts.show(DeviceReminderStore.shared.error ?? "Erinnerung konnte nicht verschoben werden")
+                return false
+            }
+            toasts.show("Fällig um \(TWFormat.clock(start))")
+            return true
+        }
         if raw == AblageTray.questPayload { return dropQuest(start: start) }
 
         var created: TaskItem?
@@ -431,10 +506,11 @@ struct DayTimeline: View {
             let plan = Timebox(start: start, end: min(start + length, dayEnd), quest: task.quest)
             context.insert(plan)
             plan.task = task
+            let previousDay = task.day
             task.day = dayStart
             toasts.show("Geplant: \(TWFormat.clock(plan.start))–\(TWFormat.clock(plan.end))") {
                 context.delete(plan)
-                if let created { context.delete(created) }
+                if let created { context.delete(created) } else { task.day = previousDay }
             }
             return true
         }
@@ -523,7 +599,7 @@ struct DayTimeline: View {
 
     private static let space = "dayTimeline"
 
-    /// Stundenraster aus Viertelstunden: Antippen hebt die Auswahl auf, langes Drücken legt dort an.
+    /// Stundenraster aus Viertelstunden: Halten zeigt einen neuen Block, Ziehen positioniert ihn, Loslassen öffnet die Bearbeitung.
     private var grid: some View {
         VStack(spacing: 0) {
             ForEach(0..<24, id: \.self) { hour in
@@ -535,10 +611,9 @@ struct DayTimeline: View {
                                 editing = nil
                                 if tray?.state == .open { tray?.state = .closed }
                             }
-                            .onLongPressGesture(minimumDuration: 0.4) {
-                                editing = nil
-                                newEntryStart = dayStart.addingTimeInterval(TimeInterval(hour * 4 + quarter) * Self.step)
-                            }
+                            #if os(macOS)
+                            .simultaneousGesture(newEntryGesture(at: dayStart.addingTimeInterval(TimeInterval(hour * 4 + quarter) * Self.step)))
+                            #endif
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: hourHeight, maxHeight: hourHeight)
@@ -550,6 +625,34 @@ struct DayTimeline: View {
                 }
             }
         }
+        #if os(iOS)
+        .background(TimelineHoldGesture(canBegin: { point in
+            !blocks.contains { block in
+                let place = lane(for: block)
+                let blockWidth = place.width ?? width
+                let height = max(TW.Size.timeBlockMinHeight, y(block.end) - y(block.start))
+                return CGRect(x: place.x, y: y(block.start), width: blockWidth, height: height).contains(point)
+            } && !timedEvents.contains { event in
+                let place = lane(for: event)
+                let height = max(TW.Size.timeBlockMinHeight, y(event.end) - y(event.start))
+                return CGRect(x: place.x, y: y(event.start), width: place.width ?? width, height: height).contains(point)
+            }
+        }) { state, y in
+            let start = creationStart(from: dayStart, translation: y)
+            switch state {
+            case .began, .changed:
+                heldStart = start
+                editing = nil
+                if tray?.state == .open { tray?.state = .closed }
+            case .ended:
+                heldStart = nil
+                newEntryStart = start
+            case .cancelled, .failed:
+                heldStart = nil
+            default: break
+            }
+        })
+        #endif
     }
 
     private func y(_ date: Date) -> CGFloat {
@@ -610,7 +713,7 @@ struct DayTimeline: View {
                                 .frame(width: 30, height: 24)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .twPlainButtonStyle()
                         .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
                     }
                     VStack(alignment: .leading, spacing: 0) {
@@ -646,7 +749,7 @@ struct DayTimeline: View {
         .padding(.bottom, height < TW.Size.timeBlockTitleMinHeight ? TW.Size.calloutHitSpace : 0)
         .padding(.horizontal, 2)
         .frame(width: place.width)
-        .opacity(isActiveLayer(item) ? 1 : 0.55)
+        .opacity(isActiveLayer(item) ? 1 : 0.85)
         .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: 0.22) { editing = item.id }
         .highPriorityGesture(moveGesture(item), including: isEditing ? .all : .subviews)
@@ -702,7 +805,7 @@ struct DayTimeline: View {
                             Image(systemName: Icon.edit).frame(width: 36, height: 36).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Abschnitt bearbeiten")
-                        Button(role: .destructive) { deleteSegment(entry, title: item.title) } label: {
+                        Button(role: .destructive) { TaskActions.deleteEntry(entry, context: context, toasts: toasts) } label: {
                             Image(systemName: Icon.delete).frame(width: 36, height: 36).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Abschnitt löschen")
@@ -719,11 +822,6 @@ struct DayTimeline: View {
         // Auf dem iPhone sonst ein leeres, zu kleines Sheet: als skaliertes Fenster aufpoppen lassen.
         .presentationCompactAdaptation(.popover)
         #endif
-    }
-
-    private func deleteSegment(_ entry: TimeEntry, title: String) {
-        context.delete(entry)
-        toasts.show("Abschnitt von „\(title)“ gelöscht")
     }
 
     /// Mac: Fenster seitlich neben dem Block. iPhone: darüber oder darunter, seitlich ist der Platz zu schmal.
@@ -765,7 +863,7 @@ struct DayTimeline: View {
                      onCalloutTap: { tapped(item) })
             .frame(width: place.width)
             // Die Ebene des gewählten Modus ist kräftig; erfasste Zeit auf der Quests-Ebene ist bewusst blass.
-            .opacity(!item.planned && !isActiveLayer(item) ? 0.55 : 1)
+            .opacity(!item.planned && !isActiveLayer(item) ? 0.85 : 1)
             .contentShape(Rectangle())
             .onTapGesture { tapped(item) }
             .onLongPressGesture(minimumDuration: 0.22) { editing = item.id }
@@ -1015,10 +1113,9 @@ struct DayTimeline: View {
         let compact = laneWidth.map { $0 < 190 } ?? false
         // Timebox auf der Quests-Ebene: volle Farbe; sonst Tint mit normaler Schrift.
         let strong = planned && primary
-        let titleColor = task?.isDone == true || look == .missed
-            ? Color.twTextSecondary
-            : strong ? onColor : Color.twTextPrimary
-        let symbolColor = strong ? onColor : color
+        let titleColor = strong && look == .none ? onColor
+            : (task?.isDone == true || look == .missed ? Color.twTextSecondary : Color.twTextPrimary)
+        let symbolColor = strong && look == .none ? onColor : color
         return HStack(alignment: height < TW.Size.timeBlockTitleMinHeight ? .center : .top, spacing: TW.Space.xxs) {
             Color.clear.frame(width: TW.Size.blockStripe)
             if let task, height >= TW.Size.timeBlockTitleMinHeight {
@@ -1027,11 +1124,11 @@ struct DayTimeline: View {
                 } label: {
                     Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: checkboxSize, weight: .semibold))
-                        .foregroundStyle(task.isDone ? Color.twSuccess : look == .missed ? color.opacity(0.5) : color)
+                        .foregroundStyle(strong && look == .none ? onColor : (task.isDone ? Color.twSuccess : color))
                         .frame(width: 30, height: height)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
             }
             if height >= TW.Size.timeBlockTitleMinHeight {
@@ -1058,7 +1155,7 @@ struct DayTimeline: View {
                         Text(meta ?? "\(TWFormat.clock(start)) – \(TWFormat.clock(end))")
                             .font(.twCaption).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.82)
-                            .foregroundStyle(strong ? onColor.opacity(0.8) : Color.twTextSecondary)
+                            .foregroundStyle(strong && look == .none ? onColor : Color.twTextSecondary)
                     }
                 }
                 .padding(.vertical, 2)
@@ -1144,8 +1241,10 @@ struct DayTimeline: View {
         editing = nil
         let (oldStart, oldEnd) = (plan.start, plan.end)
         let oldDay = plan.task?.day
-        plan.start = Self.shifted(oldStart, by: 1)
-        plan.end = Self.shifted(oldEnd, by: 1)
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: oldStart),
+                                                    to: Day.adding(1)).day ?? 1
+        plan.start = Self.shifted(oldStart, by: days)
+        plan.end = plan.start.addingTimeInterval(oldEnd.timeIntervalSince(oldStart))
         if let task = plan.task { task.day = Calendar.current.startOfDay(for: plan.start) }
         toasts.show("Auf morgen verschoben") {
             plan.start = oldStart
@@ -1157,11 +1256,9 @@ struct DayTimeline: View {
     private func delete(_ item: CalendarBlock) {
         if editing == item.id { editing = nil }
         if let entry = item.entry {
-            context.delete(entry)
-            toasts.show("Zeit für „\(item.title)“ gelöscht")
+            TaskActions.deleteEntry(entry, context: context, toasts: toasts)
         } else if let timebox = item.timebox {
-            context.delete(timebox)
-            toasts.show("Timebox „\(item.title)“ gelöscht")
+            TaskActions.deleteTimebox(timebox, context: context, toasts: toasts)
         }
     }
 }
@@ -1281,7 +1378,7 @@ struct BlockCallout: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(task.isDone ? Color.twSuccess : color)
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
             }
             Text(title).font(.twCaption).lineLimit(1).minimumScaleFactor(0.82)
@@ -1317,3 +1414,62 @@ struct DeviceBlockSurface: View {
             .clipShape(RoundedRectangle.tw(TW.Radius.block))
     }
 }
+
+#if os(iOS)
+/// Die native Haltegeste beobachtet das Raster, ohne die Scroll- oder Pinchgeste zu ersetzen.
+private struct TimelineHoldGesture: UIViewRepresentable {
+    let canBegin: (CGPoint) -> Bool
+    let action: (UIGestureRecognizer.State, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.action = action
+        context.coordinator.canBegin = canBegin
+        DispatchQueue.main.async {
+            var ancestor = view.superview
+            while let current = ancestor, !(current is UIScrollView) { ancestor = current.superview }
+            context.coordinator.attach(to: ancestor as? UIScrollView, grid: view)
+        }
+    }
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.attach(to: nil, grid: nil)
+    }
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var action: ((UIGestureRecognizer.State, CGFloat) -> Void)?
+        var canBegin: ((CGPoint) -> Bool)?
+        private weak var scrollView: UIScrollView?
+        private weak var grid: UIView?
+        private var recognizer: UILongPressGestureRecognizer?
+
+        func attach(to scroll: UIScrollView?, grid: UIView?) {
+            self.grid = grid
+            guard scrollView !== scroll else { return }
+            if let recognizer { scrollView?.removeGestureRecognizer(recognizer) }
+            scrollView = scroll
+            guard let scroll else { recognizer = nil; return }
+            let gesture = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+            gesture.minimumPressDuration = 0.4
+            gesture.cancelsTouchesInView = false
+            gesture.delegate = self
+            scroll.addGestureRecognizer(gesture)
+            recognizer = gesture
+        }
+        @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+            guard let grid else { return }
+            action?(gesture.state, gesture.location(in: grid).y)
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let grid else { return false }
+            let point = touch.location(in: grid)
+            return grid.bounds.contains(point) && (canBegin?(point) ?? false)
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+    }
+}
+#endif

@@ -11,7 +11,7 @@ Augenmaß anwenden.
 ## Projektkontext
 
 - Native App in SwiftUI für macOS, iPhone und iPad, Daten lokal mit SwiftData
-  (Modelle CloudKit-kompatibel halten, iCloud-Sync kommt später).
+  und geräteübergreifend in der privaten CloudKit-Datenbank. Modelle CloudKit-kompatibel halten.
 - Verbindliche Designvorgabe: `docs/Tagwerk-Design-System.md`. Farben, Schriften,
   Abstände und Glas-Effekte nur über die Tokens in `Tagwerk/DesignSystem/` verwenden.
 - Antworten an Daniel auf Deutsch.

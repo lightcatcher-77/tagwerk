@@ -145,7 +145,7 @@ struct MonthView: View {
             }
             .contentShape(RoundedRectangle.tw(TW.Radius.s))
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst") + (planned ? ", Aufgaben geplant" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

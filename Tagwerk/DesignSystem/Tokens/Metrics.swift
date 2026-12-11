@@ -86,6 +86,8 @@ enum TW {
         static let boardColumn:    CGFloat = 260
         /// Knopf zum Ein-/Ausklappen der Plan-Seitenleiste (Mac)
         static let sidebarToggle:  CGFloat = 44
+        /// iPad: genug Platz für lesbare Ablagekarten und drei Reiter mit Touch-Zielen.
+        static let ablageSidebarPad: CGFloat = 260
         static let statTileMinHeight: CGFloat = 92
         static let chartHeight:    CGFloat = 180
         static let pastDayOpacity: Double  = 0.6
@@ -95,8 +97,8 @@ enum TW {
         static let hourLabelWidth: CGFloat = 44
         static let timelineColumn: CGFloat = 340
         #if os(iOS)
-        /// iPad mini hochkant: 7 Spalten + Uhrzeit in 744 − 2×24 pt (7 × 96 + 44 würde überlaufen)
-        static let calendarDayMinWidth: CGFloat = 88
+        /// Sieben flexible Tage teilen sich auf dem iPad den Platz neben Ablage und Uhrzeiten.
+        static let calendarDayMinWidth: CGFloat = tapTarget
         #else
         static let calendarDayMinWidth: CGFloat = 96
         #endif

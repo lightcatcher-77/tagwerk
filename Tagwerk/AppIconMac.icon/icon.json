@@ -1,92 +1,56 @@
 {
-  "fill": "automatic",
-  "fill-specializations": [
+  "fill-specializations" : [
     {
-      "appearance": "dark",
-      "value": {
-        "automatic-gradient": "srgb:0.027,0.071,0.165,1.0"
-      }
+      "value" : "automatic"
+    },
+    {
+      "appearance" : "dark",
+      "value" : "automatic"
     }
   ],
-  "groups": [
+  "groups" : [
     {
-      "layers": [
+      "layers" : [
         {
-          "name": "Haken",
-          "image-name": "4-haken.svg",
-          "image-name-specializations": [
-            {
-              "appearance": "dark",
-              "value": "4-haken-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "4-haken-tinted.svg"
-            }
-          ],
-          "glass": true
+          "glass" : true,
+          "image-name" : "4-haken.svg",
+          "name" : "Haken"
         },
         {
-          "name": "Horizont",
-          "image-name": "3-horizont.svg",
-          "image-name-specializations": [
-            {
-              "appearance": "dark",
-              "value": "3-horizont-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "3-horizont-tinted.svg"
-            }
-          ],
-          "glass": true
+          "glass" : true,
+          "image-name" : "3-horizont.svg",
+          "name" : "Horizont"
         },
         {
-          "name": "Sonnenbogen",
-          "image-name": "2-sonnenbogen.svg",
-          "image-name-specializations": [
-            {
-              "appearance": "dark",
-              "value": "2-sonnenbogen-dark.svg"
-            },
-            {
-              "appearance": "tinted",
-              "value": "2-sonnenbogen-tinted.svg"
-            }
-          ],
-          "glass": true
+          "glass" : true,
+          "image-name" : "2-sonnenbogen.svg",
+          "name" : "Sonnenbogen"
         },
         {
-          "name": "Hintergrund",
-          "image-name": "1-background.svg",
-          "image-name-specializations": [
+          "hidden-specializations" : [
             {
-              "appearance": "tinted",
-              "value": "1-background-tinted.svg"
+              "appearance" : "dark",
+              "value" : true
             }
           ],
-          "hidden-specializations": [
-            {
-              "appearance": "dark",
-              "value": true
-            }
-          ]
+          "image-name" : "1-background.svg",
+          "name" : "Hintergrund"
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
       },
-      "translucency": {
-        "enabled": true,
-        "value": 0.4
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.4
       }
     }
   ],
-  "supported-platforms": {
-    "circles": [
+  "supported-platforms" : {
+    "circles" : [
       "watchOS"
     ],
-    "squares": "shared"
+    "squares" : "shared"
   }
 }

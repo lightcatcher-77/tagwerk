@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import CoreData
+import Combine
 #if os(iOS)
 import ActivityKit
 #endif
@@ -32,10 +34,9 @@ final class TimerStore {
     private var ticker: Task<Void, Never>?
     private let toasts: ToastCenter
 
-    private enum Stored {
-        static let taskUID = "timer.taskUID"
-        static let segmentStart = "timer.segmentStart"
-    }
+    private var context: ModelContext?
+    private var latest: TimerCommand?
+    private var imports: AnyCancellable?
 
     init(toasts: ToastCenter) {
         self.toasts = toasts
@@ -47,9 +48,9 @@ final class TimerStore {
     var isRunning: Bool { segmentStart != nil || phaseEnd != nil }
     var isPaused: Bool { isActive && !isRunning }
 
-    var rounds: Int { Self.setting(SettingKey.rounds, SettingDefault.rounds) }
-    var focusLength: TimeInterval { TimeInterval(Self.setting(SettingKey.focusMinutes, SettingDefault.focusMinutes) * 60) }
-    var restLength: TimeInterval { TimeInterval(Self.setting(SettingKey.breakMinutes, SettingDefault.breakMinutes) * 60) }
+    private(set) var rounds = SettingDefault.rounds
+    private(set) var focusLength = Double(SettingDefault.focusMinutes * 60)
+    private(set) var restLength = Double(SettingDefault.breakMinutes * 60)
     var phaseLength: TimeInterval { phase == .focus ? focusLength : restLength }
 
     func isCurrent(_ item: TaskItem) -> Bool {
@@ -82,157 +83,179 @@ final class TimerStore {
 
     // MARK: Steuerung
 
-    /// Startet den Timer an einer Aufgabe. Läuft schon eine andere, wird sie pausiert.
     func start(_ item: TaskItem) {
-        if let current = task, !isCurrent(item), isRunning {
-            pause()
-            toasts.show("„\(current.title)“ pausiert")
+        if isCurrent(item) {
+            resume()
+        } else {
+            if let task, isRunning { toasts.show("„\(task.title)“ pausiert") }
+            select(item, running: true)
         }
-        if !isCurrent(item) { select(item) }
-        resume()
     }
 
-    /// Macht eine Aufgabe zur aktuellen, ohne den Timer zu starten.
-    func select(_ item: TaskItem) {
-        pause()
-        task = item
-        usesPomodoro = UserDefaults.standard.bool(forKey: SettingKey.pomodoroEnabled)
-        phase = .focus
-        round = 1
-        phaseEnd = nil
-        pausedRemaining = nil
-        persist()
+    func select(_ item: TaskItem) { select(item, running: false) }
+
+    private func select(_ item: TaskItem, running: Bool) {
+        let command = newCommand(for: item)
+        command.running = running
+        command.pomodoro = UserDefaults.standard.bool(forKey: SettingKey.pomodoroEnabled)
+        command.rounds = Self.setting(SettingKey.rounds, SettingDefault.rounds)
+        command.focusLength = Double(Self.setting(SettingKey.focusMinutes, SettingDefault.focusMinutes)) * 60
+        command.restLength = Double(Self.setting(SettingKey.breakMinutes, SettingDefault.breakMinutes)) * 60
+        commit(command, task: item)
     }
 
     func resume() {
-        guard isActive, !isRunning else { return }
-        if usesPomodoro {
-            phaseEnd = Date.now.addingTimeInterval(pausedRemaining ?? phaseLength)
-            pausedRemaining = nil
-            if phase == .focus { segmentStart = .now }
-        } else {
-            segmentStart = .now
-        }
-        persist()
-        startTicking()
+        guard let task, !isRunning else { return }
+        let command = continuation(for: task)
+        command.running = true
+        commit(command, task: task)
     }
 
-    /// Pausiert und bucht den laufenden Block sofort.
     func pause() {
-        guard isRunning else { return }
-        recordSegment()
-        if usesPomodoro {
-            pausedRemaining = remaining()
-            phaseEnd = nil
-        }
-        ticker?.cancel()
-        ticker = nil
-        persist()
+        guard let task, isRunning else { return }
+        commit(continuation(for: task), task: task)
     }
 
-    func togglePause() {
-        isRunning ? pause() : resume()
-    }
+    func togglePause() { isRunning ? pause() : resume() }
 
-    /// Beendet den Timer ganz (Zeit wird gebucht).
     func clear() {
-        pause()
-        task = nil
-        phase = .focus
-        round = 1
-        pausedRemaining = nil
-        persist()
+        guard isActive else { return }
+        commit(newCommand(for: nil), task: nil)
     }
 
-    /// Wird aufgerufen, wenn eine Aufgabe erledigt wurde: Zeit buchen und
-    /// entweder zur nächsten Aufgabe weitergehen (pausiert) oder den Timer beenden.
     func finish(_ item: TaskItem, next: TaskItem? = nil) {
         guard isCurrent(item) else { return }
         if let next { select(next) } else { clear() }
     }
 
-    /// Pomodoro: springt zur nächsten Phase.
     func skip() {
-        guard isActive, usesPomodoro else { return }
-        advancePhase()
+        guard let task, usesPomodoro else { return }
+        let command = continuation(for: task)
+        command.running = isRunning
+        command.remaining = nil
+        if phase == .rest {
+            command.round += 1
+            command.rest = false
+        } else if round < rounds {
+            command.rest = true
+        } else {
+            command.round = 1
+            command.running = false
+        }
+        commit(command, task: task)
+        phaseChanges += 1
     }
 
-    /// Stellt nach einem Neustart der App einen laufenden Timer wieder her.
-    func restore(from context: ModelContext) {
-        let defaults = UserDefaults.standard
-        guard let raw = defaults.string(forKey: Stored.taskUID), let uid = UUID(uuidString: raw) else { return }
-        let descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
-        guard let item = try? context.fetch(descriptor).first, !item.isDone else {
-            persist()
-            return
-        }
-        task = item
-        if let start = defaults.object(forKey: Stored.segmentStart) as? Date {
-            segmentStart = start
-            startTicking()
-        }
-        #if os(macOS)
-        syncVorssaint()
-        #else
-        syncLiveActivity()
-        #endif
+    private func newCommand(for item: TaskItem?) -> TimerCommand {
+        // Auch bei kleiner Uhrabweichung liegt eine Antwort hinter dem bekannten Befehl.
+        let date = max(Date.now, latest?.issuedAt.addingTimeInterval(0.001) ?? .distantPast)
+        return TimerCommand(at: date, task: item)
     }
 
-    // MARK: Intern
+    private func continuation(for item: TaskItem) -> TimerCommand {
+        let command = newCommand(for: item)
+        command.pomodoro = usesPomodoro
+        command.rest = phase == .rest
+        command.round = round
+        command.rounds = rounds
+        command.focusLength = focusLength
+        command.restLength = restLength
+        if usesPomodoro { command.remaining = remaining(at: command.issuedAt) }
+        return command
+    }
 
     private static func setting(_ key: String, _ fallback: Int) -> Int {
         let value = UserDefaults.standard.integer(forKey: key)
         return value > 0 ? value : fallback
     }
 
-    private func advancePhase() {
-        let wasRunning = isRunning
-        recordSegment()
-        switch phase {
-        case .focus:
-            if round >= rounds {
-                phase = .focus
-                round = 1
-                phaseEnd = nil
-                pausedRemaining = nil
-                ticker?.cancel()
-                ticker = nil
-                persist()
-                phaseChanges += 1
-                toasts.show("Alle \(rounds) Runden beendet")
-                return
+    @discardableResult
+    private func commit(_ command: TimerCommand, task item: TaskItem?) -> Bool {
+        guard let context else { return false }
+        do {
+            try context.transaction {
+                context.insert(command)
+                if let item { command.reserveEntries(for: item, in: context) }
+                latest?.settleEntries(until: command.issuedAt, now: max(.now, command.issuedAt), in: context)
             }
-            phase = .rest
-        case .rest:
-            round += 1
-            phase = .focus
+            display(command, task: item, now: .now)
+            return true
+        } catch {
+            toasts.show("Timer konnte nicht gespeichert werden")
+            return false
         }
-        if wasRunning {
-            phaseEnd = Date.now.addingTimeInterval(phaseLength)
-            pausedRemaining = nil
-            if phase == .focus { segmentStart = .now }
-        } else {
-            phaseEnd = nil
-            pausedRemaining = phaseLength
-        }
-        persist()
-        phaseChanges += 1
     }
 
-    private func recordSegment() {
-        defer { segmentStart = nil }
-        guard let start = segmentStart, let task, let context = task.modelContext else { return }
-        let end = Date.now
-        guard end.timeIntervalSince(start) >= 5 else { return }
-        let entry = TimeEntry(start: start, end: end)
-        context.insert(entry)
-        entry.task = task
-    }
-
-    private func persist() {
+    func restore(from context: ModelContext) {
+        self.context = context
+        refresh()
         let defaults = UserDefaults.standard
-        defaults.set(task?.uid.uuidString, forKey: Stored.taskUID)
-        defaults.set(segmentStart, forKey: Stored.segmentStart)
+        if let raw = defaults.string(forKey: "timer.taskUID"), let uid = UUID(uuidString: raw) {
+            do {
+                if latest == nil, let item = try findTask(uid), !item.isDone {
+                    let start = defaults.object(forKey: "timer.segmentStart") as? Date
+                    let command = TimerCommand(at: start ?? item.createdAt, task: item)
+                    command.running = start != nil
+                    guard commit(command, task: item) else { return }
+                }
+                defaults.removeObject(forKey: "timer.taskUID")
+                defaults.removeObject(forKey: "timer.segmentStart")
+            } catch { toasts.show("Vorheriger Timer konnte nicht geladen werden") }
+        }
+        imports = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
+            .compactMap { $0.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                as? NSPersistentCloudKitContainer.Event }
+            .filter { $0.type == .import && $0.endDate != nil }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
+    }
+
+    private func findTask(_ uid: UUID) throws -> TaskItem? {
+        try context?.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
+    }
+
+    /// Ein später importierter Offline-Befehl kann auch einen älteren Block verkürzen.
+    func refresh() {
+        guard let context else { return }
+        do {
+            let history = try context.fetch(FetchDescriptor<TimerCommand>(
+                sortBy: [SortDescriptor(\.issuedAt), SortDescriptor(\.tieBreaker)]))
+            let now = Date.now
+            for (index, command) in history.enumerated() {
+                let next = index + 1 < history.count ? history[index + 1].issuedAt : nil
+                command.settleEntries(until: next, now: now, in: context)
+            }
+            if context.hasChanges { try context.save() }
+            let command = history.last
+            let item = try command?.taskUID.flatMap { try findTask($0) }
+            display(command, task: item?.isDone == false ? item : nil, now: now)
+        } catch { toasts.show("Timer konnte nicht geladen werden") }
+    }
+
+    private func display(_ command: TimerCommand?, task item: TaskItem?, now: Date) {
+        ticker?.cancel()
+        latest = command
+        task = item
+        usesPomodoro = item != nil && command?.pomodoro == true
+        rounds = command?.rounds ?? SettingDefault.rounds
+        focusLength = command?.focusLength ?? Double(SettingDefault.focusMinutes * 60)
+        restLength = command?.restLength ?? Double(SettingDefault.breakMinutes * 60)
+        let active = item == nil ? nil : command?.phases.first { ($0.end ?? .distantFuture) > now }
+        segmentStart = active?.rest == false ? active?.start : nil
+        phaseEnd = active?.end
+        let paused = item != nil && command?.running == false
+        pausedRemaining = paused ? command?.remaining : nil
+        phase = (active?.rest ?? (paused && command?.rest == true)) ? .rest : .focus
+        round = active?.round ?? (paused ? command?.round ?? 1 : 1)
+        if let phaseEnd {
+            ticker = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(max(0, phaseEnd.timeIntervalSinceNow))) }
+                catch { return }
+                self?.phaseChanges += 1
+                self?.refresh()
+                if self?.isPaused == true { self?.toasts.show("Alle \(self?.rounds ?? 1) Runden beendet") }
+            }
+        }
         #if os(macOS)
         syncVorssaint()
         #else
@@ -243,7 +266,7 @@ final class TimerStore {
     #if os(macOS)
     // MARK: Vorssaint-Insel (Feature „Focus“ in Vorssaint, vorssaint://focus-Links)
 
-    private enum VorssaintState: Equatable { case stopped, paused(UUID), running(UUID) }
+    private enum VorssaintState: Equatable { case stopped, paused(UUID), running(UUID, String?) }
 
     /// Zuletzt an Vorssaint gemeldeter Zustand; gesendet wird nur, was sich ändert.
     private var vorssaintState = VorssaintState.stopped
@@ -268,8 +291,10 @@ final class TimerStore {
     private func syncVorssaint() {
         let state: VorssaintState
         if let task, segmentStart != nil {
-            state = .running(task.uid)
-        } else if let task, vorssaintState == .running(task.uid) || vorssaintState == .paused(task.uid) {
+            state = .running(task.uid, latest?.tieBreaker)
+        } else if let task, case .running(let uid, _) = vorssaintState, uid == task.uid {
+            state = .paused(task.uid)
+        } else if let task, vorssaintState == .paused(task.uid) {
             state = .paused(task.uid)
         } else {
             state = .stopped
@@ -277,7 +302,9 @@ final class TimerStore {
         guard state != vorssaintState else { return }
         switch state {
         case .running: if let task { openVorssaint(startCommand(for: task)) }
-        case .paused: openVorssaint("pause")
+        case .paused:
+            let elapsed = String(format: "%.3f", elapsedToday())
+            openVorssaint("pause?elapsed=\(elapsed)")
         case .stopped: openVorssaint("stop")
         }
         vorssaintState = state
@@ -362,18 +389,4 @@ final class TimerStore {
     }
     #endif
 
-    private func startTicking() {
-        ticker?.cancel()
-        guard usesPomodoro else { return }
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                self?.tick()
-            }
-        }
-    }
-
-    private func tick() {
-        if let phaseEnd, Date.now >= phaseEnd { advancePhase() }
-    }
 }

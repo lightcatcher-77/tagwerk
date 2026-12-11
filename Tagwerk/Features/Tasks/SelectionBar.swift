@@ -62,10 +62,10 @@ struct SelectionBar: View {
                     .labelStyle(BarLabelStyle(iconOnly: iconOnly))
                     .foregroundStyle(Color.twDanger)
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .disabled(count == 0)
             Button("Fertig") { app.endSelection() }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.twAccent)
                 .keyboardShortcut(.cancelAction)

@@ -8,7 +8,7 @@ struct QuestsView: View {
     enum Filter: Hashable { case active, completed }
 
     @Query(sort: \Quest.sortIndex) private var quests: [Quest]
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
     @State private var filter: Filter = .active
@@ -57,7 +57,7 @@ struct QuestsView: View {
                             NavigationLink(value: quest) {
                                 QuestCard(quest: quest)
                             }
-                            .buttonStyle(.plain)
+                            .twPlainButtonStyle()
                             .onDrag {
                                 app.tray.beginDrag(quest)
                                 return NSItemProvider(object: AblageTray.questPayload as NSString)
@@ -65,7 +65,7 @@ struct QuestsView: View {
                         }
                         if filter == .active {
                             Button { showNew = true } label: { newQuestCard }
-                                .buttonStyle(.plain)
+                                .twPlainButtonStyle()
                         }
                     }
                 }
@@ -76,7 +76,7 @@ struct QuestsView: View {
         .background(Color.twBackground)
         .navigationTitle("Quests")
         .navigationDestination(for: Quest.self) { QuestDetailView(quest: $0) }
-        .sheet(isPresented: $showNew) { NewQuestSheet() }
+        .sheet(isPresented: $showNew) { NewQuestSheet(onCreate: { _ in filter = .active }) }
     }
 
     /// Gestrichelte Karte am Ende des Rasters wie bei Quest.
@@ -96,6 +96,7 @@ struct QuestsView: View {
 /// Neue Quest bzw. Quest bearbeiten (wie Quests Dialog): Name, Farbe aus 10 Kreisen, Zieldatum.
 struct NewQuestSheet: View {
     var quest: Quest? = nil
+    var onCreate: ((Quest) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var quests: [Quest]
@@ -132,7 +133,7 @@ struct NewQuestSheet: View {
                                         }
                                     }
                             }
-                            .buttonStyle(.plain)
+                            .twPlainButtonStyle()
                             .accessibilityLabel(c.displayName)
                             .accessibilityAddTraits(c == selectedColor ? .isSelected : [])
                         }
@@ -195,6 +196,7 @@ struct NewQuestSheet: View {
             let new = Quest(name: trimmedName, color: selectedColor, targetDate: hasTarget ? target : nil)
             new.weeklyHours = hasPensum ? weeklyHours : nil
             context.insert(new)
+            onCreate?(new)
         }
         dismiss()
     }

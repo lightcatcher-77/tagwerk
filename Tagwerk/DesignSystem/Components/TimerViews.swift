@@ -67,6 +67,11 @@ struct TimerPill: View {
     var compact = false            // Mac-Toolbar
     var onOpen: () -> Void = {}
     @Environment(TimerStore.self) private var timer
+    #if os(macOS)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    @State private var pauseHovered = false
+    #endif
 
     private var tint: Color { timer.tint }
     private var title: String {
@@ -82,6 +87,7 @@ struct TimerPill: View {
                     Spacer(minLength: TW.Space.xxs)
                     TimerText()
                         .font(.twTimerInline)
+                        .fixedSize()
                         .foregroundStyle(tint)
                 }
                 .contentShape(Rectangle())
@@ -95,14 +101,36 @@ struct TimerPill: View {
                     .frame(width: compact ? TW.Size.pillButtonMac : TW.Size.pillButtonPhone,
                            height: compact ? TW.Size.pillButtonMac : TW.Size.pillButtonPhone)
                     .background(Color.twTextPrimary.opacity(TW.Size.pillButtonTint), in: Circle())
+                    #if os(macOS)
+                    .overlay {
+                        Circle().fill(Color.twTextPrimary.opacity(pauseHovered ? 0.10 : 0))
+                            .allowsHitTesting(false)
+                    }
+                    #endif
             }
             .buttonStyle(.plain)
+            #if os(macOS)
+            .onHover { pauseHovered = $0 }
+            #endif
             .accessibilityLabel(timer.isPaused ? "Fortsetzen" : "Pausieren")
         }
         .padding(.leading, compact ? TW.Space.s : TW.Space.m)
         .padding(.trailing, compact ? TW.Space.xxs : TW.Space.xs)
         .frame(height: compact ? TW.Size.pillMac : TW.Size.pillPhone)
         .twGlass(interactive: true)
+        #if os(macOS)
+        .overlay {
+            Capsule()
+                .fill(LinearGradient(colors: [Color.twTextPrimary.opacity(0.09), .clear],
+                                     startPoint: .top, endPoint: .bottom))
+                .opacity(hovered ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+        .contentShape(Capsule())
+        .onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : TW.Motion.quick, value: hovered)
+        .animation(reduceMotion ? nil : TW.Motion.quick, value: pauseHovered)
+        #endif
         .contextMenu {
             Button("Timer beenden", systemImage: Icon.stop, action: timer.clear)
         }
