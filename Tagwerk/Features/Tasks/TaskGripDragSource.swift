@@ -61,6 +61,8 @@ struct TaskGripDragSource: UIViewRepresentable {
         private var link: CADisplayLink?
         private var grabOffset = CGSize.zero
         private weak var activeSession: UIDragSession?
+        /// Die Systemvorschau ist unsichtbar, darum kommt das Greif-Gefühl von hier.
+        private let haptic = UIImpactFeedbackGenerator(style: .medium)
 
         private func clearPreview() -> UIDragPreview {
             let blank = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -82,6 +84,7 @@ struct TaskGripDragSource: UIViewRepresentable {
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
             }
             item.localObject = task.uid
+            haptic.prepare()
             item.previewProvider = { [weak self] in self?.clearPreview() }
             let view = UIImageView(image: image)
             view.frame = rect
@@ -134,6 +137,10 @@ struct TaskGripDragSource: UIViewRepresentable {
 
         func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: UIDragSession) {
             guard let task else { return }
+            haptic.impactOccurred()
+            #if DEBUG
+            print("[Tagwerk] Griff: Aufgabe beweglich, Haptik ausgelöst")
+            #endif
             startFloating(session)
             tray?.beginGripDrag(task)
         }
