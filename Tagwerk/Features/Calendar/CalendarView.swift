@@ -639,7 +639,8 @@ struct CalendarView: View {
     private func syncTray() {
         if mode == .tasks {
             app.tray.configure(title: "Geplant", tracksHover: true, tasks: unscheduledTasks)
-            app.tray.reminders = reminders.reminders
+            // Erinnerungen haben immer ein Datum und stehen schon im Tag; sie gehören nicht in die Ablage.
+            app.tray.reminders = []
         } else {
             app.tray.release("Geplant")
         }

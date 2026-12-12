@@ -149,7 +149,8 @@ struct TodayView: View {
     private func syncTray() {
         guard app.section == .today else { return }
         app.tray.configure(title: "Start", tracksHover: false, tasks: backlog)
-        app.tray.reminders = reminders.reminders.filter { $0.due >= today && !Calendar.current.isDateInToday($0.due) }
+        // Erinnerungen haben immer ein Datum: heute stehen sie in der Liste, andere Tage gehören nicht in die Ablage.
+        app.tray.reminders = []
         // Start verwendet das feste Stundenraster, unabhängig vom Zoom im Kalender-Tab.
         app.tray.hourHeight = TW.Size.hourHeight
     }

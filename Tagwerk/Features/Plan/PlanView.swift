@@ -119,7 +119,8 @@ struct PlanView: View {
             app.tray.release("Irgendwann")
         } else {
             app.tray.configure(title: "Irgendwann", tracksHover: false, tasks: backlog)
-            app.tray.reminders = reminders.reminders
+            // „Irgendwann“ hat kein Datum; Erinnerungen mit Fälligkeit gehören nicht in die Ablage.
+            app.tray.reminders = []
         }
     }
 
