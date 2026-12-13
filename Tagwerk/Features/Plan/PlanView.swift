@@ -88,6 +88,7 @@ struct PlanView: View {
         .onAppear(perform: syncTray)
         .onChange(of: backlog.map(\.uid)) { syncTray() }
         .onChange(of: usesBoard) { syncTray() }
+        .onChange(of: app.section) { syncTray() }
         .onDisappear {
             closeInput()
             app.tray.release("Irgendwann")
@@ -105,6 +106,7 @@ struct PlanView: View {
 
     /// iPhone: „Irgendwann“-Ablage wie die Geplant-Ablage im Kalender. Mac und iPad haben die Spalte „Irgendwann“.
     private func syncTray() {
+        guard app.section == .plan else { return }
         if usesBoard {
             app.tray.release("Irgendwann")
         } else {

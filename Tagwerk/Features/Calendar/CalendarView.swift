@@ -96,6 +96,7 @@ struct CalendarView: View {
         .onAppear(perform: syncTray)
         .onChange(of: plannedForSelectedDay.map(\.uid)) { syncTray() }
         .onChange(of: mode) { syncTray() }
+        .onChange(of: app.section) { syncTray() }
         .onChange(of: selectedDay) { app.tray.state = .closed }
         .onDisappear { app.tray.release("Geplant") }
         .sheet(isPresented: $showManual) { manualSheet }
@@ -606,6 +607,8 @@ struct CalendarView: View {
 
     /// Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene; Habits und Quests liefert sie selbst).
     private func syncTray() {
+        // Verdeckte Tabs leben weiter; nur die sichtbare Ansicht darf die gemeinsame Ablage füllen.
+        guard app.section == .calendar else { return }
         if mode == .tasks {
             app.tray.configure(title: "Geplant", tracksHover: true, tasks: plannedForSelectedDay)
         } else {
