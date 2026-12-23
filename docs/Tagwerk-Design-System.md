@@ -83,17 +83,17 @@ Semantische Farben, jeweils Dunkel / Hell. Alle Textfarben erfüllen mindestens 
 | `Color.twSurface2` | Felder, Fortschritts-Spuren, Glas-Fallback | `#2C2C2E` | `#E5E5EA` |
 | `Color.twTextPrimary` | Primärtext | `#FFFFFF` | `#000000` |
 | `Color.twTextSecondary` | Metadaten, Platzhalter | `#AEAEB2` | `#636366` |
-| `Color.twAccent` | Der eine Akzent (laufender Timer, Primäraktion, Fokusring) | `#0A84FF` | `#0066D6` |
-| `Color.twOnAccent` | Text/Symbol auf Akzentfläche | `#FFFFFF` | `#FFFFFF` |
+| `Color.twAccent` | Der eine Akzent (laufender Timer, Primäraktion, Fokusring) | `#409CFF` | `#005BBF` |
+| `Color.twOnAccent` | Text/Symbol auf Akzentfläche | `#000000` | `#FFFFFF` |
 | `Color.twSuccess` | Erledigt, Deliverable fertig | `#30D158` | `#1F7A37` |
 | `Color.twWarning` | Pausiert, Zeitbudget überzogen, Deadline nah | `#FFD60A` | `#985600` |
-| `Color.twDanger` | Löschen, Fehler (nur destruktiv) | `#FF453A` | `#D70015` |
+| `Color.twDanger` | Löschen, Fehler (nur destruktiv) | `#FF6961` | `#C90014` |
 | `Color.twHairline` | Trennlinien, Ränder bei „Kontrast erhöhen“ | `#38383A` | `#D1D1D6` |
 
 **Regeln**
 
 - `twAccent` ist auch der App-Tint (`.tint(.twAccent)`), damit Systemkomponenten passen.
-- Weiß auf `#0A84FF` (Dunkel) erreicht 3,6:1. Dort nur Symbole und Text ab 17 pt Semibold.
+- Auf Akzentflächen verwendet `twOnAccent` im hellen Modus Weiß und im dunklen Modus Schwarz, damit auch kleinere Beschriftungen gut lesbar bleiben.
 - `twSurface2` nie als Hintergrund für Akzent- oder Erfolgstext verwenden (Kontrast < 4,5:1).
 - Quest-Farben niemals als Akzent missbrauchen und umgekehrt.
 
@@ -584,11 +584,11 @@ extension Color {
     static let twSurface2      = Color(light: 0xE5E5EA, dark: 0x2C2C2E)
     static let twTextPrimary   = Color(light: 0x000000, dark: 0xFFFFFF)
     static let twTextSecondary = Color(light: 0x636366, dark: 0xAEAEB2)
-    static let twAccent        = Color(light: 0x0066D6, dark: 0x0A84FF)
-    static let twOnAccent      = Color.white
+    static let twAccent        = Color(light: 0x005BBF, dark: 0x409CFF)
+    static let twOnAccent      = Color(light: 0xFFFFFF, dark: 0x000000)
     static let twSuccess       = Color(light: 0x1F7A37, dark: 0x30D158)
     static let twWarning       = Color(light: 0x985600, dark: 0xFFD60A)
-    static let twDanger        = Color(light: 0xD70015, dark: 0xFF453A)
+    static let twDanger        = Color(light: 0xC90014, dark: 0xFF6961)
     static let twHairline      = Color(light: 0xD1D1D6, dark: 0x38383A)
 }
 
@@ -1357,11 +1357,11 @@ Für Tools und Tests: dieselben Werte maschinenlesbar.
     "surface2":      { "dark": "#2C2C2E", "light": "#E5E5EA" },
     "textPrimary":   { "dark": "#FFFFFF", "light": "#000000" },
     "textSecondary": { "dark": "#AEAEB2", "light": "#636366" },
-    "accent":        { "dark": "#0A84FF", "light": "#0066D6" },
-    "onAccent":      { "dark": "#FFFFFF", "light": "#FFFFFF" },
+    "accent":        { "dark": "#409CFF", "light": "#005BBF" },
+    "onAccent":      { "dark": "#000000", "light": "#FFFFFF" },
     "success":       { "dark": "#30D158", "light": "#1F7A37" },
     "warning":       { "dark": "#FFD60A", "light": "#985600" },
-    "danger":        { "dark": "#FF453A", "light": "#D70015" },
+    "danger":        { "dark": "#FF6961", "light": "#C90014" },
     "hairline":      { "dark": "#38383A", "light": "#D1D1D6" }
   },
   "quest": {

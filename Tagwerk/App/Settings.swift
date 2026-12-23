@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Einstellungen (Design-System 6.7), gespeichert mit @AppStorage.
 enum SettingKey {
+    static let dayStartMinutes = "dayStartMinutes"
+    static let completionSound = "completionSound"
     static let pomodoroEnabled = "pomodoroEnabled"
     static let focusMinutes = "focusMinutes"
     static let breakMinutes = "breakMinutes"
@@ -10,8 +12,31 @@ enum SettingKey {
     static let planSidebar = "planSidebar"
     /// Kalender-Ebene: Aufgaben (erfasste Zeit) oder Quests (Timeboxen).
     static let calendarMode = "calendarMode"
+    static let calendarDayCount = "calendarDayCount"
     /// Kalender: Stundenhöhe der Zeitachse (Pinch-Zoom).
     static let calendarHourHeight = "calendarHourHeight"
+    /// Aussehen: aktuelles Design oder Obsidian-Design (Farben und Schrift).
+    static let designStyle = "designStyle"
+    /// Kurzbefehl, der beim Fokus-Start den System-Fokus einschaltet.
+    static let focusShortcutEnabled = "focusShortcutEnabled"
+    static let focusShortcutName = "focusShortcutName"
+}
+
+enum DesignStyle: String, CaseIterable, Identifiable {
+    case classic, obsidian
+    var id: String { rawValue }
+
+    /// Gewähltes Design; die Tokens lesen es bei jedem Aufbau einer Ansicht.
+    static var current: DesignStyle {
+        UserDefaults.standard.string(forKey: SettingKey.designStyle).flatMap(DesignStyle.init) ?? .classic
+    }
+
+    var displayName: String {
+        switch self {
+        case .classic:  "Aktuell"
+        case .obsidian: "Obsidian"
+        }
+    }
 }
 
 enum SettingDefault {
@@ -21,15 +46,45 @@ enum SettingDefault {
 }
 
 struct SettingsView: View {
+    @AppStorage(SettingKey.dayStartMinutes) private var dayStartMinutes = 0
+    @AppStorage(SettingKey.completionSound) private var completionSound = true
     @AppStorage(SettingKey.pomodoroEnabled) private var pomodoro = false
     @AppStorage(SettingKey.focusMinutes) private var focusMinutes = SettingDefault.focusMinutes
     @AppStorage(SettingKey.breakMinutes) private var breakMinutes = SettingDefault.breakMinutes
     @AppStorage(SettingKey.rounds) private var rounds = SettingDefault.rounds
+    @AppStorage(SettingKey.designStyle) private var designStyle = DesignStyle.classic.rawValue
+    @AppStorage(SettingKey.focusShortcutEnabled) private var focusShortcut = false
+    @AppStorage(SettingKey.focusShortcutName) private var focusShortcutName = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("Design") {
+                    Picker("Design", selection: $designStyle) {
+                        ForEach(DesignStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
+                    }
+                }
+                #if DEBUG // Daniels eigener Abgleich, in der Beta nicht sichtbar.
+                Section("Theo") {
+                    TheoSettings()
+                }
+                #endif
+                Section("Erinnerungen") {
+                    DeviceReminderSelection()
+                }
+                Section("Tagesbeginn") {
+                    Picker("Ein neuer Tag beginnt um", selection: $dayStartMinutes) {
+                        ForEach(Array(stride(from: 0, to: 24 * 60, by: 15)), id: \.self) { minute in
+                            Text(String(format: "%02d:%02d", minute / 60, minute % 60)).tag(minute)
+                        }
+                    }
+                    Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag.")
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                }
+                Section("Aufgaben") {
+                    Toggle("Ton beim Abschließen", isOn: $completionSound)
+                }
                 Section("Fokus") {
                     Toggle("Pomodoro", isOn: $pomodoro)
                     if pomodoro {
@@ -43,6 +98,16 @@ struct SettingsView: View {
                             LabeledContent("Runden", value: "\(rounds)")
                         }
                     }
+                }
+                Section("System-Fokus") {
+                    Toggle("Beim Fokus-Start einschalten", isOn: $focusShortcut)
+                    if focusShortcut {
+                        TextField("Name des Kurzbefehls", text: $focusShortcutName)
+                        Text("Lege in der Kurzbefehle-App einen Kurzbefehl mit der Aktion „Fokus festlegen“ an und trage hier genau seinen Namen ein.")
+                            .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    }
+                    Text("Quests für einen Fokus wählst du in den Systemeinstellungen unter Fokus, dort beim jeweiligen Fokus unter „Fokusfilter“ › Tagwerk.")
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                 }
             }
             .formStyle(.grouped)
@@ -58,5 +123,58 @@ struct SettingsView: View {
         #if os(macOS)
         .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
         #endif
+    }
+}
+
+
+private struct TheoSettings: View {
+    @AppStorage(TheoSync.urlKey) private var savedURL = ""
+    @State private var address = ""
+    @State private var secret = ""
+    @State private var message = ""
+    @State private var sync = TheoSync.shared
+
+    var body: some View {
+        Text("Richte den Abgleich nur auf einem Gerät ein. Theo sieht den letzten abgeglichenen Stand.")
+            .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+        TextField("Serveradresse", text: $address)
+            .onAppear { address = savedURL }
+        SecureField("Geräteschlüssel", text: $secret)
+        HStack {
+            Button("Verbinden") {
+                let cleaned = address.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let url = URL(string: cleaned), url.scheme == "https", url.host != nil,
+                      !secret.isEmpty else {
+                    message = "Bitte HTTPS-Adresse und Geräteschlüssel eingeben."
+                    return
+                }
+                guard TheoSync.setSecret(secret) else {
+                    message = "Der Schlüssel konnte nicht im Schlüsselbund gespeichert werden."
+                    return
+                }
+                savedURL = cleaned
+                secret = ""
+                message = "Verbindung gespeichert. Der Abgleich startet, solange Tagwerk geöffnet ist."
+            }
+            if !savedURL.isEmpty {
+                Button("Trennen") {
+                    if TheoSync.setSecret("") {
+                        savedURL = ""
+                        address = ""
+                        message = "Verbindung entfernt."
+                    } else { message = "Der Schlüssel konnte nicht entfernt werden." }
+                }
+            }
+        }
+        if !savedURL.isEmpty {
+            if sync.hasError {
+                Text("Abgleich fehlgeschlagen. Serveradresse und Verbindung prüfen.")
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            } else if let last = sync.lastSuccess {
+                Text("Zuletzt abgeglichen: \(last.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            }
+        }
+        if !message.isEmpty { Text(message).font(.twMeta).foregroundStyle(Color.twTextSecondary) }
     }
 }

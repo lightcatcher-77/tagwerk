@@ -21,15 +21,20 @@ struct EmptyStateView: View {
     let symbol: String
     let title: String
     let message: String
+    var usesTagwerkLogo = false
     var actionTitle: String? = nil
     var action: () -> Void = {}
 
     var body: some View {
         VStack(spacing: TW.Space.s) {
-            Image(systemName: symbol)
-                .font(.system(size: TW.Size.emptyIcon))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Color.twTextSecondary)
+            if usesTagwerkLogo {
+                Sunrise()
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: TW.Size.emptyIcon))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(Color.twTextSecondary)
+            }
             Text(title).font(.twSection)
             Text(message).font(.twMeta).foregroundStyle(Color.twTextSecondary).multilineTextAlignment(.center)
             if let actionTitle {

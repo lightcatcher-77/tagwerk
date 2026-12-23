@@ -36,18 +36,50 @@ extension Color {
         CGFloat((hex >> shift) & 0xFF) / 255
     }
 
-    // Semantische Farben (Design-System 3.1)
-    static let twBackground    = Color(light: 0xF2F2F7, dark: 0x000000)
-    static let twSurface1      = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
-    static let twSurface2      = Color(light: 0xE5E5EA, dark: 0x2C2C2E)
-    static let twTextPrimary   = Color(light: 0x000000, dark: 0xFFFFFF)
-    static let twTextSecondary = Color(light: 0x636366, dark: 0xAEAEB2)
-    static let twAccent        = Color(light: 0x0066D6, dark: 0x0A84FF)
-    static let twOnAccent      = Color.white
-    static let twSuccess       = Color(light: 0x1F7A37, dark: 0x30D158)
-    static let twWarning       = Color(light: 0x985600, dark: 0xFFD60A)
-    static let twDanger        = Color(light: 0xD70015, dark: 0xFF453A)
-    static let twHairline      = Color(light: 0xD1D1D6, dark: 0x38383A)
+    // Semantische Farben (Design-System 3.1); im Obsidian-Design (Einstellungen) mit Navy/Beige-Werten.
+    private static var obsidian: Bool { DesignStyle.current == .obsidian }
+    private static func pick(_ classic: (UInt32, UInt32), _ obsidian: (UInt32, UInt32)) -> Color {
+        let v = Self.obsidian ? obsidian : classic
+        return Color(light: v.0, dark: v.1)
+    }
+
+    // Farben des Tagwerk-Sonnenaufgangs für Licht, Motiv und Fokus-Ring.
+    static let twSunriseBlue = Color(hex: 0x409CFF)
+    // Leuchten im Heute-Kopf und hinter der Sonne (Vorlage 12.12.): tieferes Blau, goldenes Warm.
+    static let twGlowBlue = Color(light: 0x2698FF, dark: 0x167FFF)
+    static let twGlowGold = Color(light: 0xFFD23C, dark: 0xFFBE16)
+    static let twHourOnGold = Color(hex: 0x070C1A)
+    static let twHourOnGlowEdge = Color(light: 0x070C1A, dark: 0xFFFFFF)
+    static let twNavigationInk = Color(hex: 0x102F59)
+    /// Grund der Heute-Ansicht: im Obsidian-Dunkel fast schwarz wie in der Vorlage, damit das Leuchten trägt.
+    static var twTodayBackdrop: Color { pick((0xF2F2F7, 0x000000), (0xEEE6DD, 0x080C15)) }
+    static let twNavigationGlass = Color(hex: 0xE7F4FF)
+    // Verläufe der Tab-Icons (oben, unten); „Heute“ nutzt das farbige Logo.
+    static let twTabPlan     = (Color(hex: 0xFF8A65), Color(hex: 0xFF4D6D))
+    static let twTabCalendar = (Color(hex: 0xC08BFF), Color(hex: 0x6E7BFF))
+    static let twTabQuests   = (Color(hex: 0xFFD54A), Color(hex: 0xFF8F2E))
+    static let twTabReview   = (Color(hex: 0x6EF2B0), Color(hex: 0x18B8A6))
+    static let twSunriseOutline = Color(hex: 0xD99A00)
+    static let twSunriseGold = Color(hex: 0xFFD54A)
+    static let twSunriseGlass = Color(light: 0x80B8E8, dark: 0xFFFFFF)
+    static let twSunriseHorizon = Color(light: 0x397DB6, dark: 0xE2F3FF)
+
+    static var twBackground: Color    { pick((0xF2F2F7, 0x000000), (0xEEE6DD, 0x0F1A33)) }
+    static var twSurface1: Color      { pick((0xFFFFFF, 0x1C1C1E), (0xF8F3ED, 0x192747)) }
+    static var twSurface2: Color      { pick((0xE5E5EA, 0x2C2C2E), (0xECE4DA, 0x23345A)) }
+    static var twTextPrimary: Color   { pick((0x000000, 0xFFFFFF), (0x575279, 0xC6CEEF)) }
+    static let twCheckedNoteText = Color(light: 0x575279, dark: 0xC6CEEF)
+    static var twTextSecondary: Color { pick((0x636366, 0xAEAEB2), (0x525252, 0x8E98C2)) }
+    static var twAccent: Color        { pick((0x005BBF, 0x409CFF), (0x3561CF, 0x3F6BD6)) }
+    /// Kleiner Akzent-Text (aktiver Tab, Links): im Obsidian-Dunkel Cyan, weil `twAccent` dort nur 3,5 : 1 hat.
+    static var twAccentText: Color    { pick((0x005BBF, 0x409CFF), (0x3561CF, 0x11B7C5)) }
+    static var twOnAccent: Color      { pick((0xFFFFFF, 0x000000), (0xFFFFFF, 0xFFFFFF)) }
+    static var twSuccess: Color       { pick((0x1F7A37, 0x30D158), (0x1F7A37, 0x67C48F)) }
+    static var twWarning: Color       { pick((0x985600, 0xFFD60A), (0x985600, 0xC9BE3E)) }
+    static var twDanger: Color        { pick((0xC90014, 0xFF6961), (0xC90014, 0xE78284)) }
+    /// Tiefste Fläche (Fokus-Hintergrund): Obsidian-Dunkel `#070C1A`, sonst wie `twBackground`.
+    static var twBackgroundDeep: Color { pick((0xF2F2F7, 0x000000), (0xEEE6DD, 0x070C1A)) }
+    static var twHairline: Color      { pick((0xD1D1D6, 0x38383A), (0xE2D8CD, 0x192747)) }
 }
 
 /// Die zehn Quest-Farben (3.1). Persistiert als rawValue.

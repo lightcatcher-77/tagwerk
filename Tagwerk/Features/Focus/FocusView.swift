@@ -24,7 +24,7 @@ struct FocusView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Ring: daraus ergibt sich die Ringgröße,
     /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
     @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
@@ -32,6 +32,8 @@ struct FocusView: View {
     /// iPhone: Notizen eingeklappt, damit der Ring groß sein kann. Mac: ausgeklappt.
     @State private var notesExpanded: Bool
     @State private var noteEditing = false
+    @State private var noteToolbar: AnyView?
+    @State private var finishingTask = false
 
     init(platform: TimerHeroFont.Platform = .phone, onClose: (() -> Void)? = nil) {
         self.platform = platform
@@ -50,13 +52,20 @@ struct FocusView: View {
     private var trackedToday: TimeInterval {
         entries.filter { $0.start >= Day.today }.reduce(0) { $0 + $1.duration }
     }
-    private var ringMax: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
+    /// Fenster deutlich breiter als hoch und Platz für zwei Spalten: Timer links, Notizen rechts.
+    private var isLandscape: Bool {
+        viewport.width.isFinite && viewport.width >= TW.Size.wideLayoutMinWidth
+            && viewport.width >= viewport.height * TW.Size.focusLandscapeRatio
+    }
+    private var timerColumnWidth: CGFloat { viewport.width * TW.Size.focusTimerColumnRatio }
+    private var ringBase: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
+    private var ringMax: CGFloat { isLandscape ? TW.Size.focusRingLandscape : ringBase }
     /// Innenabstand des Inhalts oben und unten.
     private let verticalInset = TW.Space.m
     private var ringSize: CGFloat {
-        let notesHeight = notesExpanded ? TW.Size.focusNotesMin : TW.Size.tapTarget
+        let notesHeight = isLandscape ? 0 : (notesExpanded ? TW.Size.focusNotesMin : TW.Size.tapTarget)
         let fitsHeight = viewport.height - 2 * verticalInset - chromeHeight - notesHeight
-        let fitsWidth = viewport.width - 2 * TW.Space.l
+        let fitsWidth = (isLandscape ? timerColumnWidth : viewport.width) - 2 * TW.Space.l
         return min(ringMax, fitsHeight, fitsWidth).clamped(to: TW.Size.focusRingMin...ringMax)
     }
 
@@ -73,8 +82,9 @@ struct FocusView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if onClose == nil { topBar }
         }
-        .background(AmbientBackground(primary: questColor))
+        .background(AmbientBackground(lightOverride: timer.usesPomodoro && timer.phase == .rest ? Color.twSuccess : nil))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
+        .sensoryFeedback(.success, trigger: finishingTask) { _, new in new }
         .onAppear {
             if timer.task == nil, let first = openToday.first { timer.select(first) }
         }
@@ -86,19 +96,58 @@ struct FocusView: View {
 
     /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
     private var topBar: some View {
+        if DesignStyle.current == .obsidian { return AnyView(obsidianTopBar) }
+        return AnyView(classicTopBar)
+    }
+
+    /// Obsidian: Schließen links, „FOKUS · QUEST“ in der Mitte, Notizen ein-/ausklappen rechts.
+    private var obsidianTopBar: some View {
         HStack {
-            if platform != .phone {
             Button { close() } label: {
-                Image(systemName: Icon.back)
+                Image(systemName: Icon.close)
                     .font(.body.weight(.semibold))
                     .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle(in: Circle())
             .twGlass(in: Circle(), interactive: true)
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Zurück")
+            .accessibilityLabel("Fokus schließen")
+            Spacer()
+            Text(timer.task?.quest.map { "FOKUS · \($0.name.uppercased())" } ?? "FOKUS")
+                .font(.twFocusKicker)
+                .tracking(1.6)
+                .lineLimit(1)
+                .foregroundStyle(Color.twTextSecondary)
+            Spacer()
+            Button {
+                noteEditing = false
+                withAnimation(TW.Motion.quick) { notesExpanded.toggle() }
+            } label: {
+                Image(systemName: "note.text")
+                    .font(.body.weight(.semibold))
+                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
+                    .contentShape(Circle())
             }
+            .twPlainButtonStyle(in: Circle())
+            .twGlass(in: Circle(), interactive: true)
+            .accessibilityLabel(notesExpanded ? "Notizen einklappen" : "Notizen ausklappen")
+        }
+        .padding(TW.Space.m)
+    }
+
+    private var classicTopBar: some View {
+        HStack {
+            Button { close() } label: {
+                Image(systemName: Icon.close)
+                    .font(.body.weight(.semibold))
+                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
+                    .contentShape(Circle())
+            }
+            .twPlainButtonStyle(in: Circle())
+            .twGlass(in: Circle(), interactive: true)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Fokus schließen")
             Spacer()
             if let quest = timer.task?.quest {
                 HStack(spacing: TW.Space.dot) {
@@ -113,64 +162,60 @@ struct FocusView: View {
         .padding(TW.Space.m)
     }
 
+    @ViewBuilder
+    private func questChip(_ task: TaskItem, onGlass: Bool) -> some View {
+        if let quest = task.quest {
+            let label = task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name
+            QuestChip(name: label, color: quest.color, size: .large, onGlass: onGlass)
+        }
+    }
+
     private func close() {
         if let onClose { onClose() } else { dismiss() }
     }
 
     private func content(_ task: TaskItem) -> some View {
+        HStack(spacing: 0) {
+        if isLandscape {
+            // Scrollt nur, wenn der Block nicht in die Höhe passt (kleines Fenster, große Schrift).
+            ScrollView {
+                timerBlock(task)
+                    .padding(.horizontal, TW.Space.l)
+                    .padding(.vertical, verticalInset)
+                    .frame(maxWidth: .infinity, minHeight: viewport.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: timerColumnWidth)
+            .ignoresSafeArea(.keyboard)
+        }
         ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
-                VStack(spacing: TW.Space.focusStack) {
-                    if let quest = task.quest {
-                        let label = task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name
-                        QuestChip(name: label, color: quest.color, size: .large, onGlass: true)
-                    }
-                    Text(task.title)
-                        .font(.twFocusTitle)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-
-                    TimelineView(.periodic(from: tickStart, by: 1)) { context in
-                        clock(task, at: context.date)
-                    }
-
-                    Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
-                        .font(.twCaption)
-                        .tracking(1)
-                        .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
-
-                    if timer.usesPomodoro {
-                        PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
-                                     current: timer.round, total: timer.rounds, color: questColor)
-                    }
-
-                    controls(task)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    chromeHeight = height - (hasRing(task) ? ringSize : 0)
-                }
+                if !isLandscape { timerBlock(task) }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
                 NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat,
-                            isExpanded: $notesExpanded,
+                            isExpanded: $notesExpanded, focusCard: true, fillsHeight: isLandscape,
                             onEditingChange: { isEditing in
                                 noteEditing = isEditing
                                 if isEditing {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                        proxy.scrollTo("notesCaret", anchor: .bottom)
+                                        proxy.scrollTo("notesCaret", anchor: NotesEditor.caretAnchor)
                                     }
                                 }
                             },
                             onCaretChange: {
                                 if noteEditing {
-                                    DispatchQueue.main.async {
-                                        proxy.scrollTo("notesCaret", anchor: .bottom)
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                        proxy.scrollTo("notesCaret", anchor: NotesEditor.caretAnchor)
                                     }
                                 }
-                            })
+                            },
+                            onToolbarChange: { noteToolbar = $0 })
                     .id(task.persistentModelID)
-                    .frame(maxWidth: TW.Size.focusRingMac)
+                    .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusRingMac)
+                    .onAppear { TheoSync.shared.beginNoteEditing(task.uid) }
+                    .onDisappear { TheoSync.shared.endNoteEditing(task.uid) }
 
                 Text("Heute \(TWFormat.duration(trackedToday)) erfasst · \(openToday.count) offen")
                     .font(.twMeta)
@@ -178,15 +223,68 @@ struct FocusView: View {
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
+            .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            #if os(iOS)
+            if noteEditing { noteToolbar }
+            #else
+            if noteEditing { Color.clear.frame(height: TW.Size.tapTarget + TW.Space.s) }
+            #endif
+        }
+        }
+        }
         // Ohne Tastatur gemessen, damit der Ring beim Tippen nicht schrumpft.
         .background {
             Color.clear
                 .ignoresSafeArea(.keyboard)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         }
+        // Im Querformat haben die Notizen eine eigene Spalte und sind deshalb offen; beim Tippen bleiben sie es auch nach dem Drehen.
+        .onChange(of: isLandscape) { _, landscape in notesExpanded = landscape || platform == .mac || noteEditing }
+    }
+
+    /// Quest, Titel, Uhr mit Ring, Status und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
+    private func timerBlock(_ task: TaskItem) -> some View {
+        VStack(spacing: TW.Space.focusStack) {
+            if DesignStyle.current == .obsidian {
+                // Titel zuerst, darunter der Quest-Chip (Abstand 10 pt); ab großen Schriftgrößen umbrechen.
+                VStack(spacing: 10) {
+                    Text(task.title)
+                        .font(.twFocusTitle)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        .foregroundStyle(Color.twTextPrimary)
+                    questChip(task, onGlass: false)
+                }
+            } else {
+                questChip(task, onGlass: true)
+                Text(task.title)
+                    .font(.twFocusTitle)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+
+            TimelineView(.periodic(from: tickStart, by: 1)) { context in
+                clock(task, at: context.date)
+            }
+
+            Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
+                .font(.twCaption)
+                .tracking(1)
+                .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
+
+            if timer.usesPomodoro {
+                PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
+                             current: timer.round, total: timer.rounds, color: questColor)
+            }
+
+            controls(task)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            chromeHeight = height - (hasRing(task) ? ringSize : 0)
         }
     }
 
@@ -215,11 +313,12 @@ struct FocusView: View {
 
         ZStack {
             if let progress, hasRing(task) {
-                ProgressRingTW(value: progress, color: ringColor, size: ringSize)
+                ProgressRingTW(value: progress, color: ringColor, size: ringSize,
+                               lineWidth: 6, sunrise: !(pomodoro && timer.phase == .rest))
             }
             VStack(spacing: TW.Space.xs) {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
-                    .twTimerHero(platform, scale: ringSize / ringMax)
+                    .twTimerHero(platform, scale: ringSize / ringBase)
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
                     .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 Text(caption(task, pomodoro: pomodoro, target: target))
@@ -239,6 +338,9 @@ struct FocusView: View {
 
     private func caption(_ task: TaskItem, pomodoro: Bool, target: TimeInterval) -> String {
         if pomodoro {
+            if DesignStyle.current == .obsidian {
+                return "von \(TWFormat.countdown(timer.phaseLength)) · Runde \(timer.round) von \(timer.rounds)"
+            }
             return timer.phase == .rest ? "Pause" : "Fokus \(timer.round) von \(timer.rounds)"
         }
         return target > 0 ? "heute · geplant \(TWFormat.duration(target))" : "heute an dieser Aufgabe"
@@ -246,7 +348,59 @@ struct FocusView: View {
 
     /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.
     /// Im Pomodoro-Modus zusätzlich „Überspringen“ für die nächste Phase.
+    @ViewBuilder
     private func controls(_ task: TaskItem) -> some View {
+        if DesignStyle.current == .obsidian { obsidianControls(task) } else { classicControls(task) }
+    }
+
+    /// Obsidian: Stopp links, Pause/Weiter groß und gefüllt in der Mitte (einzige getönte Aktion), nächste Aufgabe rechts.
+    private func obsidianControls(_ task: TaskItem) -> some View {
+        let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
+        return GlassEffectContainer(spacing: 26) {
+            HStack(spacing: 26) {
+                obsidianCircle("Fokus beenden", systemImage: "stop.fill", size: 60, action: stop)
+
+                Button(action: timer.togglePause) {
+                    Image(systemName: timer.isRunning ? Icon.pause : Icon.play)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(Color.twOnAccent)
+                        .frame(width: 84, height: 84)
+                        .background(Circle().fill(Color.twAccent))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                        .shadow(color: Color.twAccent.opacity(0.45), radius: 17, y: 7)
+                        .contentShape(Circle())
+                }
+                .twPlainButtonStyle(in: Circle())
+                .accessibilityLabel(toggleTitle)
+                .help(toggleTitle)
+
+                obsidianCircle("Abschließen", systemImage: "forward.end.fill", size: 60, completing: finishingTask) { complete(task) }
+                    .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
+
+                if timer.usesPomodoro {
+                    obsidianCircle("Phase überspringen", systemImage: Icon.skip, size: 60) { timer.skip() }
+                }
+            }
+        }
+    }
+
+    private func obsidianCircle(_ title: String, systemImage: String, size: CGFloat, completing: Bool = false,
+                                action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .opacity(completing ? 0 : 1)
+                .overlay { if completing { CompletionMark(color: questColor.color).frame(width: TW.Size.check, height: TW.Size.check) } }
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+        }
+        .twPlainButtonStyle(in: Circle())
+        .twGlass(in: Circle(), interactive: true)
+        .accessibilityLabel(title)
+        .help(title)
+    }
+
+    private func classicControls(_ task: TaskItem) -> some View {
         let paused = !timer.isRunning
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: TW.Space.s) {
@@ -255,9 +409,8 @@ struct FocusView: View {
                               tint: paused ? Color.twAccent : nil, action: timer.togglePause)
                     .foregroundStyle(paused ? Color.twOnAccent : Color.twTextPrimary)
 
-                controlButton("Abschließen", systemImage: Icon.done) { complete(task) }
-                    .opacity(paused ? 0.6 : 1)
-                    .keyboardShortcut(.return, modifiers: .command)
+                controlButton("Abschließen", systemImage: Icon.done, completing: finishingTask) { complete(task) }
+                    .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
 
                 controlButton("Fokus beenden", systemImage: Icon.stop, action: stop)
 
@@ -268,15 +421,17 @@ struct FocusView: View {
         }
     }
 
-    private func controlButton(_ title: String, systemImage: String, tint: Color? = nil,
+    private func controlButton(_ title: String, systemImage: String, tint: Color? = nil, completing: Bool = false,
                                action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
+                .opacity(completing ? 0 : 1)
+                .overlay { if completing { CompletionMark(color: questColor.color).frame(width: TW.Size.check, height: TW.Size.check) } }
                 .frame(width: TW.Size.focusControl, height: TW.Size.focusControl)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle(in: Circle())
         .twGlass(in: Circle(), tint: tint, interactive: true)
         .accessibilityLabel(title)
         .help(title)
@@ -298,6 +453,14 @@ struct FocusView: View {
     }
 
     private func complete(_ task: TaskItem) {
-        TaskActions.toggleDone(task, timer: timer, toasts: toasts, next: nextTask(after: task))
+        guard !finishingTask else { return }
+        CompletionSound.play()
+        finishingTask = true
+        let next = nextTask(after: task)
+        let delay = reduceMotion ? 0 : TW.Motion.completionDuration
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            if !task.isDone { TaskActions.toggleDone(task, timer: timer, toasts: toasts, next: next) }
+            finishingTask = false
+        }
     }
 }

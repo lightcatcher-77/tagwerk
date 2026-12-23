@@ -2,14 +2,41 @@ import Foundation
 
 /// Kleine Datumshelfer für Tag und Woche.
 enum Day {
-    static var today: Date { Calendar.current.startOfDay(for: .now) }
+    static var startMinutes: Int { UserDefaults.standard.integer(forKey: SettingKey.dayStartMinutes) }
+
+    /// Tagesdatum eines Zeitpunkts; gespeicherte Aufgabentage bleiben bei Mitternacht.
+    static func label(for instant: Date) -> Date {
+        let calendar = Calendar.current
+        let midnight = calendar.startOfDay(for: instant)
+        return instant < start(of: midnight) ? adding(-1, to: midnight) : midnight
+    }
+
+    static func start(of day: Date) -> Date {
+        let calendar = Calendar.current
+        let midnight = calendar.startOfDay(for: day)
+        return calendar.date(bySettingHour: startMinutes / 60, minute: startMinutes % 60, second: 0, of: midnight) ?? midnight
+    }
+
+    static func end(of day: Date) -> Date { start(of: adding(1, to: day)) }
+    static func contains(_ instant: Date, in day: Date) -> Bool { instant >= start(of: day) && instant < end(of: day) }
+    /// Datumsangaben ohne Uhrzeit bezeichnen den Kalendertag, keinen Zeitpunkt.
+    static func reminderDay(for due: Date, hasTime: Bool) -> Date {
+        hasTime ? label(for: due) : Calendar.current.startOfDay(for: due)
+    }
+
+    static var today: Date { label(for: .now) }
 
     static func adding(_ days: Int, to date: Date = today) -> Date {
         Calendar.current.date(byAdding: .day, value: days, to: Calendar.current.startOfDay(for: date)) ?? date
     }
 
-    static func weekStart(_ date: Date = .now) -> Date {
+    static func weekStart(_ date: Date = today) -> Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: date)?.start ?? Calendar.current.startOfDay(for: date)
+    }
+
+    static func monday(of date: Date) -> Date {
+        let weekday = Calendar.current.component(.weekday, from: date)
+        return adding(-((weekday + 5) % 7), to: date)
     }
 
     /// Montag der nächsten Woche.

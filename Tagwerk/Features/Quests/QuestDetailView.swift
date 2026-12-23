@@ -13,10 +13,12 @@ struct QuestDetailView: View {
     @State private var newDeliverableName = ""
     @State private var confirmDelete = false
     @State private var showEdit = false
+    @State private var showQuestHabits = false
     @State private var collapsed: Set<PersistentIdentifier> = []
     @State private var looseCollapsed = false
     @State private var editingDeliverable: Deliverable?
     @State private var editingHabit: Habit?
+    @State private var habitDeliverable: Deliverable?
     @State private var dueDeliverable: Deliverable?
     @State private var inlineEditing: Deliverable?
     @State private var nameDraft = ""
@@ -91,10 +93,18 @@ struct QuestDetailView: View {
             if case .deliverable(let d) = row { target = d; break }
             if case .loose = row { break }
         }
-        let previous = task.deliverable
-        guard target?.persistentModelID != previous?.persistentModelID else { return }
-        task.deliverable = target
-        toasts.show("Zu „\(target?.name ?? "Ohne Deliverable")“ verschoben") { task.deliverable = previous }
+        assign(task, to: target)
+    }
+
+    private func assign(_ task: TaskItem, to target: Deliverable?) {
+        let group = app.selected.contains(task.uid)
+            ? (quest.tasks ?? []).filter { app.selected.contains($0.uid) } : [task]
+        let previous = group.filter { $0.deliverable != target }.map { ($0, $0.deliverable) }
+        guard !previous.isEmpty else { return }
+        for (item, _) in previous { item.deliverable = target }
+        toasts.show("Zu „\(target?.name ?? "Ohne Deliverable")“ verschoben") {
+            for (item, original) in previous { item.deliverable = original }
+        }
     }
 
     var body: some View {
@@ -146,11 +156,21 @@ struct QuestDetailView: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle()
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                 case .task(let task):
+                    #if os(iOS)
+                    if task.deliverable == nil {
+                        TaskRow(task: task, showsDate: true)
+                            .moveDisabled(true)
+                            .onDrag { NSItemProvider(object: task.uid.uuidString as NSString) }
+                    } else {
+                        TaskRow(task: task, showsDate: true)
+                    }
+                    #else
                     TaskRow(task: task, showsDate: true)
+                    #endif
                 case .habit(let habit):
                     habitRow(habit)
                 }
@@ -163,7 +183,7 @@ struct QuestDetailView: View {
             } label: {
                 newDeliverableRow
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .padding(.vertical, TW.Space.s)
@@ -193,7 +213,7 @@ struct QuestDetailView: View {
                 TWDatePopover(selection: Binding(
                     get: { d.dueDate ?? Day.today },
                     set: { d.dueDate = Calendar.current.startOfDay(for: $0) }
-                )) { dueDeliverable = nil }
+                ), onPick: { dueDeliverable = nil })
                 if d.dueDate != nil {
                     Button("Frist entfernen", role: .destructive) {
                         d.dueDate = nil
@@ -215,6 +235,7 @@ struct QuestDetailView: View {
                 guard !name.isEmpty else { return }
                 context.insert(Deliverable(name: name, quest: quest))
             }
+            .disabled(newDeliverableName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
             Text("Ein Deliverable ist ein konkretes Ergebnis innerhalb der Quest.")
         }
@@ -262,6 +283,7 @@ struct QuestDetailView: View {
                 newDeliverableName = ""
                 showNewDeliverable = true
             }
+            Button("Habit hinzufügen", systemImage: Icon.habit) { showQuestHabits = true }
             Divider()
             if quest.isActive {
                 Button("Quest abschließen", systemImage: Icon.completeQuest, action: completeQuest)
@@ -273,6 +295,10 @@ struct QuestDetailView: View {
             }
         } label: {
             Label("Mehr", systemImage: Icon.more)
+        }
+        .popover(isPresented: $showQuestHabits) {
+            HabitPanel(mode: .quest(quest)) { showQuestHabits = false }
+                .presentationCompactAdaptation(.popover)
         }
     }
 
@@ -300,8 +326,8 @@ struct QuestDetailView: View {
                 .buttonBorderShape(.circle)
                 .menuIndicator(.hidden)
                 .labelStyle(.iconOnly)
+                .twHoverHighlight(in: Circle(), outset: TW.Space.xs)
             #endif
-            HabitButton(mode: .quest(quest))
             ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
                 .overlay {
                     Text("\(Int(quest.progress * 100)) %")
@@ -316,6 +342,7 @@ struct QuestDetailView: View {
     private func habitRow(_ habit: Habit) -> some View {
         Label(habit.name, systemImage: Icon.habit)
             .font(.twTask)
+            .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.s), outset: TW.Space.xxs)
             .onTapGesture { editingHabit = habit }
             .onDrag {
                 app.tray.beginDrag(habit)
@@ -371,6 +398,7 @@ struct QuestDetailView: View {
                 Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
+                .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.s), outset: TW.Space.xxs)
                 .onTapGesture {
                     guard !isInlineEditing(d) else { return }
                     withAnimation(.snappy) {
@@ -401,15 +429,34 @@ struct QuestDetailView: View {
                             .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle(in: Circle())
                     .accessibilityLabel("Frist für \(d.name)")
                     Button("Fertig", action: commitInlineEdit)
                         .font(.twMeta)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.twAccent)
+                        .twPlainButtonStyle(outset: TW.Space.xxs)
+                        .foregroundStyle(Color.twAccentText)
                         .frame(minHeight: TW.Size.tapTarget)
                 } else {
-                HabitButton(mode: .deliverable(d))
+                Menu {
+                    Button("Bearbeiten", systemImage: Icon.edit) { editingDeliverable = d }
+                    Button("Habit hinzufügen", systemImage: Icon.habit) { habitDeliverable = d }
+                    Button("Löschen", systemImage: Icon.delete, role: .destructive) { delete(d) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.twSection)
+                        .foregroundStyle(Color.twTextSecondary)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .contentShape(Rectangle())
+                }
+                .twPlainButtonStyle()
+                .accessibilityLabel("Aktionen für \(d.name)")
+                .popover(isPresented: Binding(
+                    get: { habitDeliverable?.persistentModelID == d.persistentModelID },
+                    set: { if !$0 { habitDeliverable = nil } }
+                )) {
+                    HabitPanel(mode: .deliverable(d)) { habitDeliverable = nil }
+                        .presentationCompactAdaptation(.popover)
+                }
                 Button {
                     newTaskRequest = NewTaskRequest(deliverable: d)
                 } label: {
@@ -420,7 +467,7 @@ struct QuestDetailView: View {
                         .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle(in: Circle())
                 .accessibilityLabel("Aufgabe zu \(d.name) hinzufügen")
                 }
             }
@@ -429,6 +476,18 @@ struct QuestDetailView: View {
         .textCase(nil)
         .padding(.top, TW.Space.m)
         .padding(.bottom, TW.Space.xs)
+        .onDrop(of: [.plainText], isTargeted: nil) { providers in
+            guard let provider = providers.first else { return false }
+            provider.loadObject(ofClass: NSString.self) { object, _ in
+                let raw = object as? String
+                Task { @MainActor in
+                    guard let raw, let uid = UUID(uuidString: raw),
+                          let task = looseTasks.first(where: { $0.uid == uid }) else { return }
+                    assign(task, to: d)
+                }
+            }
+            return true
+        }
     }
 
     private func isInlineEditing(_ d: Deliverable) -> Bool {
@@ -439,7 +498,11 @@ struct QuestDetailView: View {
     private func commitInlineEdit() {
         guard let d = inlineEditing else { return }
         let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty { d.name = name }
+        if !name.isEmpty && name != d.name {
+            d.name = name
+            do { try context.save() }
+            catch { toasts.show("Deliverable konnte nicht gespeichert werden") }
+        }
         inlineEditing = nil
         nameFocused = false
     }

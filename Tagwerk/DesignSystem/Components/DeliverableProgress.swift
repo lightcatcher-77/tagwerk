@@ -23,12 +23,16 @@ struct ProgressRingTW: View {
     let value: Double
     let color: Color
     var size: CGFloat = TW.Size.ringMedium
+    /// Feste Strichstärke statt Anteil an der Größe (Obsidian-Fokus).
+    var lineWidth: CGFloat? = nil
+    var sunrise = false
     var body: some View {
-        let line = max(TW.Size.ringMinStroke, size * TW.Size.ringStrokeRatio)
+        let line = lineWidth ?? max(TW.Size.ringMinStroke, size * TW.Size.ringStrokeRatio)
         ZStack {
             Circle().stroke(Color.twSurface2, lineWidth: line)
             Circle().trim(from: 0, to: value.clamped(to: 0...1))
-                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .stroke(sunrise ? AnyShapeStyle(AngularGradient(colors: [.twSunriseBlue, .twSunriseBlue, .twSunriseGold], center: .center)) : AnyShapeStyle(color),
+                        style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)

@@ -1,3 +1,5 @@
+import SwiftUI
+
 /// SF-Symbol-Namen (Design-System 4).
 enum Icon {
     static let today = "sun.max"
@@ -42,7 +44,7 @@ enum Icon {
     static let insertTop = "arrow.up.to.line"
     static let insertBottom = "arrow.down.to.line"
     static let edit = "pencil"
-    static let heading = "textformat.size"
+    static let heading = "h"
     static let bold = "bold"
     static let italic = "italic"
     static let underline = "underline"
@@ -51,5 +53,44 @@ enum Icon {
     static let indent = "increase.indent"
     static let outdent = "decrease.indent"
     static let checklist = "checklist"
+    static let hideKeyboard = "keyboard.chevron.compact.down"
     static let disclosure = "chevron.down"
 }
+
+#if os(iOS)
+/// Konturen der Notizleiste im 20-Punkt-Raster.
+extension Icon {
+    static func formatIndent(increase: Bool) -> some View {
+        Path { path in
+            let tip: CGFloat = increase ? 5 : 1
+            path.move(to: CGPoint(x: 6 - tip, y: 6))
+            path.addLine(to: CGPoint(x: tip, y: 10))
+            path.addLine(to: CGPoint(x: 6 - tip, y: 14))
+            for y in [3, 10, 17] {
+                path.move(to: CGPoint(x: 9, y: y))
+                path.addLine(to: CGPoint(x: 19, y: y))
+            }
+        }
+        .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+        .frame(width: 20, height: 20)
+    }
+
+    static var formatCheckbox: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 15, y: 1))
+            path.addLine(to: CGPoint(x: 3, y: 1))
+            path.addQuadCurve(to: CGPoint(x: 1, y: 3), control: CGPoint(x: 1, y: 1))
+            path.addLine(to: CGPoint(x: 1, y: 17))
+            path.addQuadCurve(to: CGPoint(x: 3, y: 19), control: CGPoint(x: 1, y: 19))
+            path.addLine(to: CGPoint(x: 17, y: 19))
+            path.addQuadCurve(to: CGPoint(x: 19, y: 17), control: CGPoint(x: 19, y: 19))
+            path.addLine(to: CGPoint(x: 19, y: 9))
+            path.move(to: CGPoint(x: 7, y: 9))
+            path.addLine(to: CGPoint(x: 10, y: 12))
+            path.addLine(to: CGPoint(x: 20, y: 2))
+        }
+        .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+        .frame(width: 20, height: 20)
+    }
+}
+#endif

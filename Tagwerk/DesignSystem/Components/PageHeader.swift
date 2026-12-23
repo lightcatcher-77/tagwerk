@@ -5,6 +5,7 @@ import SwiftUI
 struct PageHeader<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
+    var sidebarSpacing: CGFloat? = TW.Space.s
     @ViewBuilder var trailing: Trailing
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -27,7 +28,12 @@ struct PageHeader<Trailing: View>: View {
                 }
             }
         }
+        #if os(iOS)
+        .padding(.leading, sizeClass == .regular ? sidebarSpacing.map { TW.Size.headerButton + $0 } ?? 0 : 0)
+        .padding(.top, TW.Space.s)
+        #else
         .padding(.top, sizeClass == .compact ? TW.Space.s : TW.Space.l)
+        #endif
         .padding(.bottom, TW.Space.m)
     }
 
@@ -70,11 +76,14 @@ struct WeekSwitcher: View {
     var body: some View {
         HStack(spacing: TW.Space.xs) {
             Button { weekStart = Day.adding(-7, to: weekStart) } label: { Image(systemName: "chevron.left") }
+                .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Vorige Woche")
             Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             Button { weekStart = Day.adding(7, to: weekStart) } label: { Image(systemName: "chevron.right") }
+                .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Nächste Woche")
             Button("Diese Woche") { weekStart = Day.weekStart() }
+                .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .disabled(weekStart == Day.weekStart())
         }
         .buttonStyle(.borderless)

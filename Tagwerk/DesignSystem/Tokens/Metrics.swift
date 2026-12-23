@@ -52,6 +52,11 @@ enum TW {
         static let focusControl:   CGFloat = 56
         static let focusRingPhone: CGFloat = 340
         static let focusRingMac:   CGFloat = 340
+        /// Fokus im Querformat (Timer links, Notizen rechts): größter Ring, Anteil der Timer-Spalte
+        /// und ab welchem Verhältnis Breite : Höhe umgeschaltet wird
+        static let focusRingLandscape: CGFloat = 440
+        static let focusTimerColumnRatio: CGFloat = 0.44
+        static let focusLandscapeRatio: CGFloat = 1.2
         /// Kleinster Fokus-Ring, wenn das Fenster schrumpft
         static let focusRingMin:   CGFloat = 140
         /// Fokus: Platz für Notizen (Formatleiste + einige Zeilen), der beim Ring freigehalten wird
@@ -78,6 +83,7 @@ enum TW {
         static let emptyIcon:      CGFloat = 44
         /// iPhone: runde Glas-Knöpfe im Seitenkopf (mit Glas-Rand ca. 44 pt Trefferfläche)
         static let headerButton:   CGFloat = 36
+        static let formatButtonWidth: CGFloat = 40
         static let sheetMinWidth:  CGFloat = 440
         static let sheetMinHeight: CGFloat = 480
         static let sendButton:     CGFloat = 40
@@ -86,6 +92,8 @@ enum TW {
         static let boardColumn:    CGFloat = 260
         /// Knopf zum Ein-/Ausklappen der Plan-Seitenleiste (Mac)
         static let sidebarToggle:  CGFloat = 44
+        /// iPad: genug Platz für lesbare Ablagekarten und drei Reiter mit Touch-Zielen.
+        static let ablageSidebarPad: CGFloat = 260
         static let statTileMinHeight: CGFloat = 92
         static let chartHeight:    CGFloat = 180
         static let pastDayOpacity: Double  = 0.6
@@ -93,13 +101,15 @@ enum TW {
         /// Zeitleiste (Start) und Kalender: Höhe einer Stunde, Breite der Uhrzeit-Spalte
         static let hourHeight:     CGFloat = 56
         static let hourLabelWidth: CGFloat = 44
+        /// Vertikaler Abstand zur Jetzt-Linie für die Schriftfarbe im Kern und am Rand des Leuchtens.
+        static let hourGlowCore: CGFloat = 20
+        static let hourGlowEdge: CGFloat = 72
         static let timelineColumn: CGFloat = 340
-        #if os(iOS)
-        /// iPad mini hochkant: 7 Spalten + Uhrzeit in 744 − 2×24 pt (7 × 96 + 44 würde überlaufen)
-        static let calendarDayMinWidth: CGFloat = 88
-        #else
-        static let calendarDayMinWidth: CGFloat = 96
-        #endif
+        /// Breite für die automatische Wochenansicht. Eine manuelle Auswahl hat Vorrang.
+        static let calendarDayWidth: CGFloat = 96
+        static let compactBlockWidth: CGFloat = 190
+        static let timeBlockControlWidth: CGFloat = 30
+        static let timeBlockInset: CGFloat = 2
         static let timeBlockMinHeight: CGFloat = 3
         /// Farbbalken links im Zeitblock (Gerätetermin: 3)
         static let blockStripe:    CGFloat = 4
@@ -138,6 +148,7 @@ enum TW {
         static let dragHandleOpacity: Double = 0.45
     }
     enum Motion {
+        static let completionDuration: Double = 0.7
         static let morph    = Animation.spring(duration: 0.45, bounce: 0.15)
         static let standard = Animation.spring(duration: 0.35, bounce: 0.1)
         static let quick    = Animation.easeOut(duration: 0.2)
