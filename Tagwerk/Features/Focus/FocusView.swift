@@ -183,6 +183,9 @@ struct FocusView: View {
                     .padding(.horizontal, TW.Space.l)
                     .padding(.vertical, verticalInset)
                     .frame(maxWidth: .infinity, minHeight: viewport.height)
+                    #if os(macOS)
+                    .background(SubtleScroller())
+                    #endif
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: timerColumnWidth)
@@ -223,17 +226,20 @@ struct FocusView: View {
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
-            .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
-            .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             #if os(iOS)
-            if noteEditing { noteToolbar }
-            #else
-            if noteEditing { Color.clear.frame(height: TW.Size.tapTarget + TW.Space.s) }
+            .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
+            #endif
+            .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
+            #if os(macOS)
+            .background(SubtleScroller())
             #endif
         }
+        .scrollDismissesKeyboard(.interactively)
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if noteEditing { noteToolbar }
+        }
+        #endif
         }
         }
         // Ohne Tastatur gemessen, damit der Ring beim Tippen nicht schrumpft.
@@ -464,3 +470,22 @@ struct FocusView: View {
         }
     }
 }
+
+#if os(macOS)
+/// Mit Maus zeigt macOS dauerhaft einen hellen Scrollbalken; SwiftUI kann ihn nicht einfärben, deshalb hier abgeschwächt.
+private struct SubtleScroller: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) { view.dim() }
+
+    final class Finder: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            dim()
+        }
+
+        func dim() { enclosingScrollView?.verticalScroller?.alphaValue = 0.3 }
+    }
+}
+#endif

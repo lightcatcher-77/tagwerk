@@ -20,14 +20,14 @@ struct MacRootView: View {
 
     var body: some View {
         @Bindable var app = app
-        // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst.
+        // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst, der Fokus hat kein Plus.
         HStack(spacing: 0) {
             if showAblageSidebar && app.section != .quests && app.section != .review {
                 AblageSidePanel(model: app.tray)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             NavigationStack(path: $app.questPath) {
-                detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
+                detail.contentMargins(.bottom, app.section == .calendar || app.section == .focus ? 0 : TW.Size.addButton + TW.Space.m,
                                       for: .scrollContent)
             }
                 // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
