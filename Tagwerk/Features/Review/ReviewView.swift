@@ -97,6 +97,7 @@ struct ReviewView: View {
                     WeekSwitcher(weekStart: $weekStart)
                 }
                 tiles
+                HabitReviewCard(isWide: isWide)
                 if totalSeconds == 0 {
                     EmptyStateView(symbol: Icon.review, title: "Keine Zeit in dieser Woche",
                                    message: "Starte einen Timer oder erfasse Arbeit im Kalender.")
@@ -133,6 +134,13 @@ struct ReviewView: View {
             PageGlow(placement: .review)
         }
         .navigationTitle("Rückblick")
+        .navigationDestination(for: HabitRoute.self) { route in
+            switch route {
+            case .overview: HabitsView()
+            case .habit(let habit): HabitDetailView(habit: habit)
+            case .month(let month): HabitMonthView(month: month)
+            }
+        }
         .task(id: weekStart) { loadReflection() }
     }
 

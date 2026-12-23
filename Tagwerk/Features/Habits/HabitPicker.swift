@@ -279,38 +279,105 @@ private struct HabitDurationField: View {
     }
 }
 
+/// Habit anlegen (`habit` nil) bzw. bearbeiten: Name, Dauer, Quest und Symbol.
 struct HabitEditSheet: View {
-    let habit: Habit
+    let habit: Habit?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var app
+    @Query(sort: \Quest.sortIndex) private var quests: [Quest]
     @State private var name: String
     @State private var minutes: String
+    @State private var quest: Quest?
+    @State private var symbol: String
+    @State private var confirmDelete = false
 
-    init(habit: Habit) {
+    private static let symbols = [Icon.habit, "book", "figure.mind.and.body", "pianokeys", "figure.run", "dumbbell",
+                                  "drop", "fork.knife", "bed.double", "leaf", "pencil", "brain.head.profile"]
+
+    init(habit: Habit?) {
         self.habit = habit
-        _name = State(initialValue: habit.name)
-        _minutes = State(initialValue: String(habit.durationMinutes))
+        _name = State(initialValue: habit?.name ?? "")
+        _minutes = State(initialValue: String(habit?.durationMinutes ?? 30))
+        _quest = State(initialValue: habit?.quest)
+        _symbol = State(initialValue: habit?.symbol ?? Icon.habit)
     }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
                 HabitDurationField(text: $minutes)
+                Picker("Quest", selection: $quest) {
+                    Text("Ohne Quest").tag(Quest?.none)
+                    ForEach(quests.filter { $0.isActive || $0 == quest }) { Text($0.name).tag(Quest?.some($0)) }
+                }
+                Section("Symbol") { symbolGrid }
+                if habit != nil {
+                    Button("Habit löschen", role: .destructive) { confirmDelete = true }
+                }
             }
-            .navigationTitle("Habit bearbeiten")
+            .formStyle(.grouped)
+            .navigationTitle(habit == nil ? "Neuer Habit" : "Habit bearbeiten")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern") {
-                        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty, let minutes = HabitDurationField.minutes(minutes) else { return }
-                        habit.name = trimmed
-                        habit.durationMinutes = minutes
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || HabitDurationField.minutes(minutes) == nil)
+                    Button(habit == nil ? "Anlegen" : "Sichern", action: save)
+                        .disabled(trimmedName.isEmpty || HabitDurationField.minutes(minutes) == nil)
                 }
             }
+            .confirmationDialog("„\(habit?.name ?? "")“ löschen?", isPresented: $confirmDelete) {
+                Button("Habit löschen", role: .destructive, action: delete)
+            } message: {
+                Text("Der Verlauf im Habit-Tracker geht verloren. Erledigte Aufgaben bleiben erhalten.")
+            }
         }
+        #if os(macOS)
+        .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
+        #endif
+    }
+
+    private var symbolGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: TW.Space.xs) {
+            ForEach(Self.symbols, id: \.self) { name in
+                let on = name == symbol
+                Button { symbol = name } label: {
+                    Image(systemName: name)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .foregroundStyle(on ? Color.twOnAccent : Color.twTextPrimary)
+                        .background(on ? Color.twAccent : Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
+                }
+                .twPlainButtonStyle()
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, TW.Space.xs)
+    }
+
+    private func save() {
+        guard let minutes = HabitDurationField.minutes(minutes) else { return }
+        let target: Habit
+        if let habit {
+            target = habit
+            // Ein Deliverable gehört immer zur Quest des Habits.
+            if habit.quest != quest { habit.deliverable = nil }
+        } else {
+            target = Habit(name: trimmedName, quest: nil)
+            context.insert(target)
+        }
+        target.name = trimmedName
+        target.durationMinutes = minutes
+        target.quest = quest
+        target.symbol = symbol
+        dismiss()
+    }
+
+    private func delete() {
+        guard let habit else { return }
+        app.habitPath.removeAll { $0 == .habit(habit) }
+        context.delete(habit)
+        dismiss()
     }
 }

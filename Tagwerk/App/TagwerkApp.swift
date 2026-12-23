@@ -281,8 +281,9 @@ struct ControlLayer: View {
     var body: some View {
         VStack(spacing: TW.Space.xs) {
             if app.selecting || app.section == .focus || app.planInputActive ||
+                (app.section == .review && !app.habitPath.isEmpty) ||
                 (sizeClass == .compact && app.focusedTaskInput != nil && !app.showQuickInput) {
-                // Mehrfachauswahl und Fokus-Ansicht (Mac) ersetzen Plus und Schnelleingabe.
+                // Mehrfachauswahl, Fokus-Ansicht (Mac) und Habit-Unterseiten ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last :
                     (app.section == .today ? quests.first { $0.persistentModelID == app.effectiveQuestFilter } : nil)) { app.showQuickInput = false }

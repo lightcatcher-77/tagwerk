@@ -26,9 +26,12 @@ struct MacRootView: View {
                 AblageSidePanel(model: app.tray)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            NavigationStack(path: $app.questPath) {
-                detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
-                                      for: .scrollContent)
+            Group {
+                if app.section == .review {
+                    NavigationStack(path: $app.habitPath) { detailWithMargin }
+                } else {
+                    NavigationStack(path: $app.questPath) { detailWithMargin }
+                }
             }
                 // Neuer Stapel je Tab, damit eine geöffnete Quest beim Wechsel nicht stehen bleibt.
                 .id(app.section)
@@ -95,6 +98,7 @@ struct MacRootView: View {
             }
             .onChange(of: app.section) {
                 app.questPath = []
+                app.habitPath = []
                 detailFocused = true
             }
             .onChange(of: app.showFocus) { _, show in
@@ -140,6 +144,7 @@ struct MacRootView: View {
     private func sectionMenuItem(_ title: String, _ section: AppState.Section) -> some View {
         Button {
             app.questPath = []
+            app.habitPath = []
             app.section = section
         } label: {
             if app.section == section { Label(title, systemImage: "checkmark") }
@@ -150,6 +155,7 @@ struct MacRootView: View {
     private func sectionButton(_ title: String, _ section: AppState.Section) -> some View {
         Button {
             app.questPath = []
+            app.habitPath = []
             app.section = section
         } label: {
             Text(title)
@@ -183,6 +189,11 @@ struct MacRootView: View {
         ), arrowEdge: .bottom) {
             PlanningQuickDropPopover(showUnscheduled: section == .plan)
         }
+    }
+
+    private var detailWithMargin: some View {
+        detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
+                              for: .scrollContent)
     }
 
     @ViewBuilder private var detail: some View {

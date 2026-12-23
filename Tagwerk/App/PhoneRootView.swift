@@ -37,7 +37,9 @@ struct PhoneRootView: View {
                 // Erneutes Tippen auf „Quests“ führt wie Zurück zur Übersicht.
                 if app.section == .quests { app.questPath = [] }
                 app.section = .quests
-            case .review: app.section = .review
+            case .review:
+                if app.section == .review { app.habitPath = [] }
+                app.section = .review
             }
         }
     }
@@ -71,7 +73,7 @@ struct PhoneRootView: View {
             .dropDestination(for: String.self) { _ in app.section = .quests; app.questPath = [] }
             .springLoadingBehavior(.enabled)
             Tab("Rückblick", systemImage: Icon.review, value: TabID.review) {
-                page { ReviewView() }
+                page(path: $app.habitPath) { ReviewView() }
             }
             .dropDestination(for: String.self) { _ in app.section = .review; app.questPath = [] }
             .springLoadingBehavior(.enabled)
@@ -157,8 +159,8 @@ struct PhoneRootView: View {
         }
     }
 
-    private func page<Content: View>(path: Binding<[Quest]>? = nil,
-                                     @ViewBuilder _ content: () -> Content) -> some View {
+    private func page<Content: View, Route: Hashable>(path: Binding<[Route]>? = Binding<[Quest]>?.none,
+                                                      @ViewBuilder _ content: () -> Content) -> some View {
         // Unten Platz für Tab-Leiste und Plus-Knopf, damit die letzte Zeile erreichbar bleibt.
         let root = HStack(spacing: 0) {
             if sizeClass == .regular && !landscapeCalendar && showAblageSidebar && app.section != .quests && app.section != .review {
