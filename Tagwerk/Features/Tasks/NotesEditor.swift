@@ -205,7 +205,13 @@ struct NotesEditor: View {
                     onToolbarChange?(formats.map { AnyView(keyboardControls(active: $0)) })
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    if editing { onCaretChange?() }
+                    guard editing else { return }
+                    onCaretChange?()
+                    // Erst wenn die äußere Ansicht fertig zur Cursor-Zeile gescrollt ist.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        guard editing else { return }
+                        Self.textView(showing: String(text.characters)).map(SelectAllMenu.reopen)
+                    }
                 }
                 #endif
     }
@@ -616,8 +622,9 @@ struct NotesEditor: View {
                     return overlap(first) < overlap(second)
                 }
                 guard let found,
-                      found.convert(found.bounds, to: view).intersects(view.bounds),
-                      editor !== found else { return }
+                      found.convert(found.bounds, to: view).intersects(view.bounds) else { return }
+                SelectAllMenu.install(on: found)
+                guard editor !== found else { return }
                 hitLayer.backgroundColor = .clear
                 hitLayer.editor = found
                 hitLayer.toggle = toggle
@@ -988,6 +995,63 @@ struct NotesEditor: View {
 private typealias PlatformTextView = UITextView
 #else
 private typealias PlatformTextView = NSTextView
+#endif
+
+#if os(iOS)
+/// Ergänzt das Textmenü bei markiertem Text um „Alles auswählen“; iOS bietet das nur ohne Markierung an.
+/// SwiftUI hat dafür keine Schnittstelle, deshalb sitzt dieses Objekt vor dem Delegate von SwiftUI
+/// und reicht alles Übrige unverändert dorthin weiter.
+private final class SelectAllMenu: NSObject, UITextViewDelegate, UIEditMenuInteractionDelegate {
+    private static var associationKey = 0
+    private weak var original: (any UITextViewDelegate)?
+    private lazy var interaction = UIEditMenuInteraction(delegate: self)
+
+    static func install(on view: UITextView) {
+        guard let original = view.delegate, !(original is SelectAllMenu) else { return }
+        let menu = SelectAllMenu()
+        menu.original = original
+        objc_setAssociatedObject(view, &associationKey, menu, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        view.delegate = menu
+    }
+
+    /// Doppeltipp bei geschlossener Tastatur: Fährt sie hoch, verschiebt sich der Text und iOS schließt
+    /// das gerade geöffnete Menü. Danach erscheint es über diese eigene Interaktion wieder; die von
+    /// UITextView lässt sich von außen nicht öffnen.
+    static func reopen(on view: UITextView) {
+        guard let menu = view.delegate as? SelectAllMenu, view.selectedRange.length > 0 else { return }
+        if menu.interaction.view == nil { view.addInteraction(menu.interaction) }
+        menu.interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: .zero))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        guard let view = interaction.view as? UITextView, let range = view.selectedTextRange else { return .null }
+        return view.firstRect(for: range)
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        (interaction.view as? UITextView).flatMap {
+            textView($0, editMenuForTextIn: $0.selectedRange, suggestedActions: suggestedActions)
+        }
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || original?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? { original }
+
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
+                  suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let menu = original?.textView?(textView, editMenuForTextIn: range, suggestedActions: suggestedActions)
+        guard range.length > 0, range.length < textView.textStorage.length else { return menu }
+        let selectAll = UIAction(title: "Alles auswählen", image: UIImage(systemName: Icon.selectAll)) { [weak textView] _ in
+            textView?.selectAll(nil)
+        }
+        // Vorn, damit der Punkt am iPhone ohne Weiterblättern sichtbar ist.
+        return UIMenu(children: [selectAll] + (menu?.children ?? suggestedActions))
+    }
+}
 #endif
 
 /// Setzt Einzug und Abstände für Listenzeilen beim Darstellen, ohne den Text zu verändern.

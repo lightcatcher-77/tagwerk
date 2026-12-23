@@ -54,6 +54,7 @@ enum Icon {
     static let outdent = "decrease.indent"
     static let checklist = "checklist"
     static let hideKeyboard = "keyboard.chevron.compact.down"
+    static let selectAll = "selection.pin.in.out"
     static let disclosure = "chevron.down"
 }
 
