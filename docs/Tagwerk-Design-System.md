@@ -395,7 +395,7 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 - **Compact leading:** Live-Punkt in `#0A84FF` + „Fokus“ (13 pt Semibold Weiß). **Compact trailing:** Zeit `Text(timerInterval:countsDown:)`, 15 pt Rounded Semibold, `#0A84FF`.
 - **Minimal:** Fortschritts-Kreis in Quest-Farbe (Dunkel-Variante).
-- **Expanded:** leading Quest + „Fokus 2/4“ (13 pt, 65 % Weiß) und Aufgabentitel (16 pt Semibold); trailing Zeit 34 pt **Thin**; bottom: Pause-Button (App Intent) rund 40, `#2A2A2C`.
+- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt, 65 % Weiß); trailing Zeit 34 pt **Thin**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold), Fortschrittsbalken, runde Knöpfe (App Intent) 40 pt, `#2A2A2C`. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
 - **Sperrbildschirm:** Glas-Karte (Radius 26, Innenabstand 16): QuestChip + „Fokus 2 von 4“ · Titel · Fortschrittsbalken (Quest-Farbe) · Zeit 40 pt Thin rechts.
 - Die Island ist immer schwarz; immer die **Dunkel**-Werte von Akzent und Quest-Farbe verwenden.
 

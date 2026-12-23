@@ -358,19 +358,22 @@ final class TimerStore {
     #if os(iOS)
     // MARK: Live-Aktivität (Sperrbildschirm und Dynamic Island)
 
+    /// Letzte Änderung an der Live-Aktivität; die Knöpfe dort warten darauf.
+    private(set) var liveActivityUpdate: Task<Void, Never>?
+
     /// Startet die Live-Aktivität, sobald der Timer läuft, hält sie bei Pause, Fortsetzen
     /// und Phasenwechsel aktuell und beendet sie, wenn keine Aufgabe mehr aktuell ist.
     private func syncLiveActivity() {
         let activities = Activity<TimerActivityAttributes>.activities
         guard let task else {
-            for activity in activities {
-                Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            liveActivityUpdate = Task {
+                for activity in activities { await activity.end(nil, dismissalPolicy: .immediate) }
             }
             return
         }
         let content = ActivityContent(state: liveActivityState(for: task), staleDate: nil)
         if let activity = activities.first {
-            Task { await activity.update(content) }
+            liveActivityUpdate = Task { await activity.update(content) }
         } else if isRunning {
             _ = try? Activity.request(attributes: TimerActivityAttributes(), content: content)
         }
