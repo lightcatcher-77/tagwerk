@@ -216,7 +216,10 @@ struct PhoneRootView: View {
         }
         .background(app.section == .today ? Color.twTodayBackdrop : Color.twBackground)
         .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
-        .toolbarVisibility(.hidden, for: .navigationBar)
+        // iPad-Seiten mit Unterseiten behalten die leere Leiste, sonst rutscht ihr Kopf nach „Zurück“ unter die Tab-Leiste.
+        .toolbarVisibility(sizeClass == .regular && path != nil ? .visible : .hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title)
         return Group {
             if let path {
                 NavigationStack(path: path) { root }

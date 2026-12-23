@@ -210,6 +210,8 @@ private struct HabitPage<Trailing: View, Content: View>: View {
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: { isWide = $0 }
         .background { PageGlow(placement: .review) }
         .background(Color.twBackground)
+        // Die Seite hat kein Textfeld; die Tastatur des Formulars darüber darf sie nicht stauchen.
+        .ignoresSafeArea(.keyboard)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -293,7 +295,8 @@ private struct HabitCard: View {
                 Text("\(streak)").font(.twLargeTitle).monospacedDigit()
                 Text(streak == 1 ? "Tag" : "Tage").font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 HStack(spacing: TW.Space.dot) {
-                    Image(systemName: habit.symbol).foregroundStyle(habit.tint)
+                    // Feste Höhe: Hohe Symbole wie „Laufen“ machen die Karte sonst höher als ihre Nachbarn.
+                    Image(systemName: habit.symbol).foregroundStyle(habit.tint).frame(height: TW.Space.m)
                     Text(habit.name).lineLimit(1)
                 }
                 .font(.twPillTitle)
