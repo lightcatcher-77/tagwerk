@@ -20,7 +20,7 @@ struct MacRootView: View {
 
     var body: some View {
         @Bindable var app = app
-        // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst.
+        // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst, der Fokus hat kein Plus.
         HStack(spacing: 0) {
             if showAblageSidebar && app.section != .quests && app.section != .review {
                 AblageSidePanel(model: app.tray)
@@ -192,7 +192,7 @@ struct MacRootView: View {
     }
 
     private var detailWithMargin: some View {
-        detail.contentMargins(.bottom, app.section == .calendar ? 0 : TW.Size.addButton + TW.Space.m,
+        detail.contentMargins(.bottom, app.section == .calendar || app.section == .focus ? 0 : TW.Size.addButton + TW.Space.m,
                               for: .scrollContent)
     }
 

@@ -95,7 +95,7 @@ final class CloudSync {
     /// Core Data holt Änderungen nur nach einer Push-Nachricht, und die stellt Apple nicht garantiert zu.
     /// Solange die App offen ist, fragt sie deshalb selbst nach neuen Timer-Befehlen. Fehlt einer auch
     /// nach kurzer Wartezeit noch, wird die Spiegelung neu eingerichtet; das löst einen Import aus.
-    func watchTimer(in context: ModelContext) async {
+    func watchTimer(in context: ModelContext, lastCommand: Date?, active: Bool) async {
         while !Task.isCancelled {
             do {
                 try await fetchCommandIDs()
@@ -114,8 +114,15 @@ final class CloudSync {
             } catch {
                 // Offline oder nicht angemeldet: beim nächsten Durchlauf erneut.
             }
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: Self.pollInterval(lastCommand: lastCommand, active: active))
         }
+    }
+
+    /// Dicht nachfragen nur, solange der Timer gerade bedient wird; sonst Strom sparen.
+    static func pollInterval(lastCommand: Date?, active: Bool) -> Duration {
+        guard active else { return .seconds(60) }
+        guard let lastCommand, Date.now.timeIntervalSince(lastCommand) < 300 else { return .seconds(30) }
+        return .seconds(5)
     }
 
     private func fetchCommandIDs() async throws {
