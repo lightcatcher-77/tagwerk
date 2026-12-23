@@ -208,13 +208,10 @@ private struct HabitPage<Trailing: View, Content: View>: View {
             .padding(.bottom, TW.Space.l)
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: { isWide = $0 }
-        .background {
-            Color.twBackground
-            PageGlow(placement: .review)
-        }
+        .background { PageGlow(placement: .review) }
+        .background(Color.twBackground)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarVisibility(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
         #endif
     }
 }
@@ -241,7 +238,8 @@ private struct HabitFilterChips: View {
     @Environment(AppState.self) private var app
 
     private var quests: [Quest] {
-        Set(habits.compactMap(\.quest)).sorted { $0.sortIndex < $1.sortIndex }
+        // Name als zweites Kriterium, sonst tauschen Quests mit gleichem sortIndex bei jedem Neuzeichnen den Platz.
+        Set(habits.compactMap(\.quest)).sorted { ($0.sortIndex, $0.name) < ($1.sortIndex, $1.name) }
     }
 
     var body: some View {

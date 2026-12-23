@@ -264,6 +264,7 @@ private struct HabitDurationField: View {
                     .keyboardType(.numberPad)
                     #endif
                     .textFieldStyle(.plain)
+                    .labelsHidden()
                     .multilineTextAlignment(.center)
                     .monospacedDigit()
                     .frame(width: TW.Size.tapTarget + TW.Space.m, height: TW.Size.tapTarget)
@@ -371,12 +372,15 @@ struct HabitEditSheet: View {
         target.durationMinutes = minutes
         target.quest = quest
         target.symbol = symbol
+        // Der gesicherte Habit soll sichtbar bleiben, auch wenn der Quest-Filter ihn ausblenden würde.
+        if !app.habitFilter.shows(target) { app.habitFilter = .all }
         dismiss()
     }
 
     private func delete() {
         guard let habit else { return }
         app.habitPath.removeAll { $0 == .habit(habit) }
+        app.habitFilter = .all
         context.delete(habit)
         dismiss()
     }

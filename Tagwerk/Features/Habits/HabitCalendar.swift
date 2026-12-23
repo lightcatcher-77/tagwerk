@@ -14,7 +14,6 @@ struct HabitCalendar: View {
     @Environment(ToastCenter.self) private var toasts
     @State private var openDay: Date?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: TW.Space.dot), count: 7)
     private var isCurrentMonth: Bool { month >= HabitStats.monthStart(Day.today) }
 
     var body: some View {
@@ -28,13 +27,20 @@ struct HabitCalendar: View {
                     .disabled(isCurrentMonth)
                     .opacity(isCurrentMonth ? 0.3 : 1)
             }
-            LazyVGrid(columns: columns, spacing: TW.Space.dot) {
-                ForEach(HabitStats.grid(of: month).prefix(7), id: \.self) { day in
-                    Text(day.formatted(.dateTime.weekday(.narrow)))
-                        .font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                        .accessibilityHidden(true)
+            let days = HabitStats.grid(of: month)
+            Grid(horizontalSpacing: TW.Space.dot, verticalSpacing: TW.Space.dot) {
+                GridRow {
+                    ForEach(days.prefix(7), id: \.self) { day in
+                        Text(day.formatted(.dateTime.weekday(.narrow)))
+                            .font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                            .accessibilityHidden(true)
+                    }
                 }
-                ForEach(HabitStats.grid(of: month), id: \.self) { day in cell(day) }
+                ForEach(0..<6, id: \.self) { week in
+                    GridRow {
+                        ForEach(days[week * 7..<week * 7 + 7], id: \.self) { day in cell(day) }
+                    }
+                }
             }
         }
         .contentShape(Rectangle())

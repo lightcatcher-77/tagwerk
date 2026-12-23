@@ -44,6 +44,11 @@ struct PhoneRootView: View {
         }
     }
 
+    /// Kalender im Querformat und Habit-Unterseiten auf dem iPhone (dort sitzt unten der Umschalter Heute/Kalender).
+    private var hidesTabBar: Bool {
+        landscapeCalendar || (sizeClass == .compact && app.section == .review && !app.habitPath.isEmpty)
+    }
+
     var body: some View {
         @Bindable var app = app
         TabView(selection: tab) {
@@ -81,7 +86,7 @@ struct PhoneRootView: View {
         .tint(.twAccentText)
         .background(TabBarColorIcons(selection: tab.wrappedValue))
         .tabBarMinimizeBehavior(.never)
-        .toolbarVisibility(landscapeCalendar ? .hidden : .visible, for: .tabBar)
+        .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .statusBarHidden(landscapeCalendar)
         .safeAreaInset(edge: .trailing, spacing: 0) {
             if landscapeCalendar { landscapeSections }
@@ -210,7 +215,7 @@ struct PhoneRootView: View {
             }
         }
         .background(app.section == .today ? Color.twTodayBackdrop : Color.twBackground)
-        .toolbarVisibility(landscapeCalendar ? .hidden : .visible, for: .tabBar)
+        .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
         .toolbarVisibility(.hidden, for: .navigationBar)
         return Group {
             if let path {
