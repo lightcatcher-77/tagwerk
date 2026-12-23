@@ -3,10 +3,11 @@ import SwiftData
 
 // Datenmodell (Design-System 1, Aufbau wie Quest): Quest → Deliverable → Aufgabe → Zeiteintrag.
 // Alle Felder haben Standardwerte und alle Beziehungen sind optional,
-// damit später iCloud-Sync (CloudKit) ohne Umbau eingeschaltet werden kann.
+// damit SwiftData sie über die private CloudKit-Datenbank synchronisieren kann.
 
 @Model
 final class Quest {
+    var theoID: UUID?
     var name: String = ""
     var colorRaw: String = QuestColor.mint.rawValue
     var symbol: String = "flag.fill"
@@ -56,8 +57,8 @@ final class Quest {
     static func weekPensum(of quests: [Quest], weekStart: Date) -> (done: TimeInterval, goalHours: Int)? {
         let withPensum = quests.filter { $0.isActive && ($0.weeklyHours ?? 0) > 0 }
         guard !withPensum.isEmpty else { return nil }
-        let end = Day.adding(7, to: weekStart)
-        return (withPensum.reduce(0) { $0 + $1.trackedTime(since: weekStart, until: end) },
+        let end = Day.start(of: Day.adding(7, to: weekStart))
+        return (withPensum.reduce(0) { $0 + $1.trackedTime(since: Day.start(of: weekStart), until: end) },
                 withPensum.reduce(0) { $0 + ($1.weeklyHours ?? 0) })
     }
 }
@@ -104,6 +105,7 @@ final class TaskItem {
     var notes: String = ""
     /// Formatierung der Notiz (JSON, siehe NotesEditor); nil = unformatiert.
     var notesFormat: Data?
+    var theoNoteCommands: Data?
     var createdAt: Date = Date.now
 
     var quest: Quest?
@@ -130,7 +132,7 @@ final class TaskItem {
     }
 
     func trackedTime(since start: Date, until end: Date = .distantFuture) -> TimeInterval {
-        (entries ?? []).filter { $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
+        (entries ?? []).filter { !$0.isTimerPending && $0.start >= start && $0.start < end }.reduce(0) { $0 + $1.duration }
     }
 
     /// Gesamtdauer der für diese Aufgabe angelegten Plan-Blöcke.
@@ -138,7 +140,7 @@ final class TaskItem {
     /// Gesamtdauer der erfassten Einträge zu dieser Aufgabe.
     var investedTime: TimeInterval { trackedTime(since: .distantPast) }
 
-    var trackedToday: TimeInterval { trackedTime(since: Calendar.current.startOfDay(for: .now)) }
+    var trackedToday: TimeInterval { trackedTime(since: Day.start(of: Day.today), until: Day.end(of: Day.today)) }
 
     static func doneRatio(_ tasks: [TaskItem]) -> Double {
         tasks.isEmpty ? 0 : Double(tasks.filter(\.isDone).count) / Double(tasks.count)
@@ -171,10 +173,16 @@ final class Habit {
 
 @Model
 final class TimeEntry {
+    var theoID: UUID?
+    var theoEditCommands: Data?
+    var theoCommandID: UUID?
     var start: Date = Date.now
     var end: Date = Date.now
     /// true = per Timer erfasst, false = nachgetragen.
     var isPomodoro: Bool = true
+    var isTimerPending: Bool = false
+    var timerCommand: TimerCommand?
+    var timerLimit: Date?
     var task: TaskItem?
 
     init(start: Date, end: Date, isPomodoro: Bool = true) {
@@ -190,6 +198,9 @@ final class TimeEntry {
 /// diese Aufgabe. Anders als ein Zeiteintrag ist er keine Aufzeichnung und darf deshalb auch in der Zukunft liegen.
 @Model
 final class Timebox {
+    var theoID: UUID?
+    var theoEditCommands: Data?
+    var theoCommandID: UUID?
     var start: Date = Date.now
     var end: Date = Date.now
     var quest: Quest?
@@ -207,7 +218,7 @@ final class Timebox {
     /// Verpasst: Plan-Block einer Aufgabe, dessen Ende vorbei ist und in dessen Zeitraum nichts erfasst wurde.
     func isMissed(now: Date) -> Bool {
         guard let task, end <= now else { return false }
-        return !(task.entries ?? []).contains { $0.start < end && $0.end > start }
+        return !(task.entries ?? []).contains { !$0.isTimerPending && $0.start < end && $0.end > start }
     }
 }
 

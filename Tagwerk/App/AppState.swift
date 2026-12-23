@@ -49,25 +49,26 @@ final class AppState {
 
     /// Mehrfachauswahl: Aufgaben (über `uid`), auf die „Datum“ und „Löschen“ der Auswahlleiste wirken.
     var selecting = false
-    var selected: Set<UUID> = []
+    var selected: Dictionary<UUID, TaskItem>.Keys { tray.selection.keys }
 
     func beginSelection(with task: TaskItem) {
         selecting = true
-        selected.insert(task.uid)
+        tray.selection[task.uid] = task
     }
 
     func toggleSelection(_ task: TaskItem) {
-        if selected.contains(task.uid) { selected.remove(task.uid) } else { selected.insert(task.uid) }
+        tray.selection[task.uid] = selected.contains(task.uid) ? nil : task
     }
 
     func endSelection() {
         selecting = false
-        selected = []
+        tray.selection.removeAll()
     }
 
     var isFiltering: Bool { effectiveQuestFilter != nil }
 
     func shows(_ task: TaskItem) -> Bool {
+        if !SystemFocusFilter.shared.shows(task.quest) { return false }
         if hideOther && task.quest == nil { return false }
         if let filter = effectiveQuestFilter { return task.quest?.persistentModelID == filter }
         return true

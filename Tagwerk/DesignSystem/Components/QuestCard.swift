@@ -38,7 +38,7 @@ struct QuestCard: View {
             ForEach(quest.sortedDeliverables) { d in
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     HStack {
-                        Text(d.name).font(.subheadline).lineLimit(1)
+                        Text(d.name).font(.twSubheadline).lineLimit(1)
                         Spacer()
                         Text("\(d.doneCount) von \(d.totalCount)").font(.twMeta).monospacedDigit()
                     }
@@ -50,6 +50,7 @@ struct QuestCard: View {
         .padding(TW.Space.m)
         .frame(maxWidth: .infinity, minHeight: TW.Size.statTileMinHeight * 2, alignment: .topLeading)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+        .twCardLift(TW.Radius.card)
         .contentShape(RoundedRectangle.tw(TW.Radius.card))
         .accessibilityElement(children: .combine)
     }

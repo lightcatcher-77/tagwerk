@@ -8,7 +8,7 @@ import Charts
 /// Dazu (fehlt in Quest): die erledigten Aufgaben der Woche nach Tag (Plan und Kalender zeigen nur
 /// gestern bis in sieben Tagen), Deliverables und die drei Reflexionsfragen.
 struct ReviewView: View {
-    @Query private var entries: [TimeEntry]
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     @Query private var reflections: [WeekReflection]
     @Query(filter: #Predicate<TaskItem> { $0.isDone }) private var doneTasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
@@ -38,8 +38,8 @@ struct ReviewView: View {
     }
 
     private var weekEntries: [TimeEntry] {
-        let end = Day.adding(7, to: weekStart)
-        return entries.filter { $0.start >= weekStart && $0.start < end }
+        let end = Day.start(of: Day.adding(7, to: weekStart))
+        return entries.filter { $0.start >= Day.start(of: weekStart) && $0.start < end }
     }
     private func questTime(of list: [TimeEntry]) -> TimeInterval {
         list.filter { $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
@@ -51,8 +51,7 @@ struct ReviewView: View {
     /// Quest-Stunden pro Tag (wie Quest; Sonstiges zählt hier nicht).
     private var perDay: [DayValue] {
         Day.days(ofWeek: weekStart).map { day in
-            let end = Day.adding(1, to: day)
-            let seconds = questTime(of: weekEntries.filter { $0.start >= day && $0.start < end })
+            let seconds = questTime(of: weekEntries.filter { Day.contains($0.start, in: day) })
             return DayValue(day: day, hours: seconds / 3600)
         }
     }
@@ -69,16 +68,15 @@ struct ReviewView: View {
     private var lastWeeks: [DayValue] {
         (0..<8).reversed().map { offset in
             let start = Day.adding(-7 * offset, to: weekStart)
-            let end = Day.adding(7, to: start)
-            return DayValue(day: start, hours: questTime(of: entries.filter { $0.start >= start && $0.start < end }) / 3600)
+            let end = Day.start(of: Day.adding(7, to: start))
+            return DayValue(day: start, hours: questTime(of: entries.filter { $0.start >= Day.start(of: start) && $0.start < end }) / 3600)
         }
     }
     /// Erledigte Aufgaben der Woche, nach dem Tag des Erledigens; Tage ohne Aufgaben fehlen.
     private var donePerDay: [DoneDay] {
         Day.days(ofWeek: weekStart).compactMap { day in
-            let end = Day.adding(1, to: day)
             let list = doneTasks
-                .filter { ($0.doneAt ?? .distantPast) >= day && ($0.doneAt ?? .distantPast) < end }
+                .filter { Day.contains($0.doneAt ?? .distantPast, in: day) }
                 .sorted { ($0.doneAt ?? .distantPast) < ($1.doneAt ?? .distantPast) }
             return list.isEmpty ? nil : DoneDay(day: day, tasks: list)
         }
@@ -95,7 +93,7 @@ struct ReviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TW.Space.m) {
-                PageHeader(title: "Wochenrückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.") {
+                PageHeader(title: "Wochenrückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.", sidebarSpacing: nil) {
                     WeekSwitcher(weekStart: $weekStart)
                 }
                 tiles
@@ -121,6 +119,7 @@ struct ReviewView: View {
                 }
                 Button("Woche planen", systemImage: Icon.week) { app.section = .plan }
                     .buttonStyle(.glassProminent)
+                    .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
@@ -129,7 +128,10 @@ struct ReviewView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
             isWideWindow = $0
         }
-        .background(Color.twBackground)
+        .background {
+            Color.twBackground
+            PageGlow(placement: .review)
+        }
         .navigationTitle("Rückblick")
         .task(id: weekStart) { loadReflection() }
     }
@@ -168,7 +170,7 @@ struct ReviewView: View {
             CardTitle("Quest-Stunden · pro Tag")
             Chart(perDay) { value in
                 BarMark(x: .value("Tag", value.day, unit: .day), y: .value("Stunden", value.hours))
-                    .foregroundStyle(Calendar.current.isDateInToday(value.day) ? Color.twAccent : Color.twTextSecondary)
+                    .foregroundStyle(Calendar.current.isDateInToday(value.day) ? Color.twAccentText : Color.twTextSecondary)
                     .cornerRadius(TW.Radius.xs)
                     .annotation(position: .top) {
                         Text(TWFormat.duration(value.hours * 3600))
@@ -215,7 +217,7 @@ struct ReviewView: View {
             ProgressBarTW(value: totalSeconds > 0 ? questSeconds / totalSeconds : 0, color: .twAccent)
             HStack(spacing: TW.Space.m) {
                 Label("Quest-Arbeit · \(TWFormat.duration(questSeconds))", systemImage: "circle.fill")
-                    .foregroundStyle(Color.twAccent)
+                    .foregroundStyle(Color.twAccentText)
                 Label("Sonstiges · \(TWFormat.duration(otherSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twTextSecondary)
             }
@@ -237,7 +239,7 @@ struct ReviewView: View {
             Chart {
                 ForEach(lastWeeks) { value in
                     BarMark(x: .value("Woche", value.day.formatted(.dateTime.day().month(.abbreviated))), y: .value("Stunden", value.hours))
-                        .foregroundStyle(value.day == weekStart ? Color.twAccent : Color.twTextSecondary)
+                        .foregroundStyle(value.day == weekStart ? Color.twAccentText : Color.twTextSecondary)
                         .cornerRadius(TW.Radius.xs)
                 }
                 RuleMark(y: .value("Durchschnitt", average))
@@ -296,6 +298,7 @@ struct ReviewView: View {
             }
             .padding(TW.Space.m)
             .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+            .twCardLift(TW.Radius.m)
         }
     }
 
@@ -324,6 +327,7 @@ private struct ReflectionForm: View {
         }
         .padding(TW.Space.m)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+        .twCardLift(TW.Radius.m)
     }
 
     private func field(_ question: String, text: Binding<String>) -> some View {
@@ -354,5 +358,6 @@ private extension View {
         frame(maxWidth: .infinity, alignment: .leading)
             .padding(TW.Space.m)
             .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+            .twCardLift(TW.Radius.m)
     }
 }

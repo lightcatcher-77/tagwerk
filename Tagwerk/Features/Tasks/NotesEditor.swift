@@ -1,10 +1,16 @@
 import SwiftUI
+import CoreText
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 /// Formatierbare Notiz zur Aufgabe (Fokus), gleich auf Mac und iPhone:
 /// Überschrift, fett, kursiv, unterstrichen, Stichpunkte, nummerierte Liste, Checkliste, Ein-/Ausrücken.
 /// Checkboxen sind die Zeichen „☐ “ / „☑ “; Tippen auf das Kästchen hakt ab.
 /// Die Kopfzeile klappt die Notizen ein und aus. Am iPhone sitzt die Formatleiste über der
-/// Tastatur (wie in Apple Notizen) mit Fertig-Knopf; am Mac steht sie über dem Text.
+/// Tastatur mit einem Knopf zum Ausblenden; am Mac steht sie über dem Text.
 /// Listen und Einzüge stehen als Zeichen im Text („• “, „1. “, Tabulator), weil der
 /// SwiftUI-TextEditor keine eigenen Listen kennt. Enter setzt eine Liste fort, Enter in
 /// einem leeren Punkt beendet sie.
@@ -17,23 +23,47 @@ struct NotesEditor: View {
     @Binding var isExpanded: Bool
     /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
     var showsHeader = true
+    /// Fokus im Obsidian-Design: Notizen als Karte (Fläche, Rand, Fraunces-Überschrift).
+    var focusCard = false
+    /// Fokus im Querformat: Der Editor füllt die angebotene Höhe, auch bei wenig Text.
+    var fillsHeight = false
     /// Meldet Fokuswechsel, damit ein umgebendes Sheet Platz für die Tastatur machen kann.
     var onEditingChange: ((Bool) -> Void)? = nil
     /// Meldet eine andere Cursor-Zeile an die umgebende, scrollbare Ansicht.
     var onCaretChange: (() -> Void)? = nil
+    var onCaretFrameChange: ((CGRect) -> Void)? = nil
+    var onToolbarChange: ((AnyView?) -> Void)? = nil
     @State private var text = AttributedString()
     @State private var selection = AttributedTextSelection()
     /// Text bei der letzten Cursor-Bewegung: Nur wenn er gleich blieb, war es ein Tippen ins Kästchen.
     @State private var textAtLastSelection = AttributedString()
+    @State private var restoringCheckboxSelection = false
+    #if os(iOS)
+    @State private var observesCheckboxTaps = false
+    #endif
     @FocusState private var editing: Bool
-    /// Gemessene Texthöhe und Unterkante der Cursor-Zeile (Spiegeltext), damit der Editor mitwächst
-    /// und die äußere Ansicht der aktuellen Zeile folgt.
+    #if os(macOS)
+    @State private var tabMonitor: Any?
+    #endif
+    /// Gemessene Texthöhe (Spiegeltext und Textfeld), damit der Editor mitwächst, und Unterkante des
+    /// Cursors im Textfeld, damit die äußere Ansicht der aktuellen Zeile folgt.
     @State private var contentHeight: CGFloat = 0
     @State private var caretBottom: CGFloat = 0
+    @State private var realHeight: CGFloat = 0
 
     private static let caretID = "notesCaret"
+    /// iPhone/iPad: Cursor-Zeile direkt über die Tastatur. Mac: nur so weit scrollen, dass sie sichtbar ist.
+    #if os(iOS)
+    static let caretAnchor: UnitPoint? = .bottom
+    #else
+    static let caretAnchor: UnitPoint? = nil
+    #endif
     private static let verticalInset: CGFloat = 8
     private static let horizontalInset: CGFloat = 5
+    private static let checkboxFontRegistered: Void = {
+        guard let url = Bundle.main.url(forResource: "TagwerkCheckbox", withExtension: "ttf") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }()
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
@@ -45,14 +75,50 @@ struct NotesEditor: View {
                 editor
             }
         }
-        .padding(TW.Space.s)
-        .background(Color.twTextPrimary.opacity(0.07), in: RoundedRectangle.tw(TW.Radius.field))
-        .onAppear(perform: load)
+        .padding(obsidianCard ? EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18) : EdgeInsets(top: TW.Space.s, leading: TW.Space.s, bottom: TW.Space.s, trailing: TW.Space.s))
+        .background(surface)
+        .onAppear { load() }
         .onChange(of: text) { old, new in
             continueList(old: old, new: new)
             save()
+            DispatchQueue.main.async {
+                applyHangingIndent()
+                // Auch wenn der Cursor gleich hoch bleibt: Die äußere Ansicht darf nicht wegspringen.
+                if editing { onCaretChange?() }
+            }
         }
-        .onChange(of: selectedOffsets()) { toggleCheckboxAtCursor() }
+        .onChange(of: selectedOffsets()) { previous, _ in
+            DispatchQueue.main.async { applyHangingIndent() }
+            #if os(iOS)
+            if observesCheckboxTaps { textAtLastSelection = text; return }
+            #endif
+            if restoringCheckboxSelection {
+                restoringCheckboxSelection = false
+                textAtLastSelection = text
+            } else {
+                toggleCheckboxAtCursor(previous: previous)
+            }
+        }
+        .onChange(of: editing) { _, isEditing in
+            DispatchQueue.main.async { applyHangingIndent() }
+        }
+        #if os(macOS)
+        .onChange(of: editing) { _, isEditing in
+            if isEditing { installTabMonitor() } else { removeTabMonitor() }
+        }
+        .onDisappear { removeTabMonitor() }
+        #endif
+    }
+
+    private var obsidianCard: Bool { focusCard && DesignStyle.current == .obsidian }
+
+    @ViewBuilder private var surface: some View {
+        if obsidianCard {
+            RoundedRectangle.tw(22).fill(Color.twSurface1.opacity(0.82))
+                .overlay(RoundedRectangle.tw(22).strokeBorder(Color.twHairline, lineWidth: 1))
+        } else {
+            RoundedRectangle.tw(TW.Radius.field).fill(Color.twTextPrimary.opacity(0.07))
+        }
     }
 
     private var header: some View {
@@ -66,7 +132,7 @@ struct NotesEditor: View {
                         .rotationEffect(.degrees(isExpanded ? 0 : -90))
                         .foregroundStyle(Color.twTextSecondary)
                     Text("Notizen")
-                        .font(.twTask)
+                        .font(obsidianCard ? Font.custom("TagwerkFrauncesSoft-ExtraBold", size: 17, relativeTo: .headline) : .twTask)
                     if !isExpanded, let first = notes.split(separator: "\n").first {
                         Text(first)
                             .font(.twBody)
@@ -78,108 +144,183 @@ struct NotesEditor: View {
                 .frame(minHeight: TW.Size.headerButton)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .accessibilityHint(isExpanded ? "Einklappen" : "Ausklappen")
         }
     }
 
     /// Der Editor wächst mit dem Text (kein eigenes Scrollen); die äußere Ansicht scrollt zur Cursor-Zeile.
     private var editor: some View {
-        ScrollViewReader { proxy in
-            TextEditor(text: $text, selection: $selection)
-                .focused($editing)
-                #if os(iOS)
-                .toolbar {
-                    if editing { keyboardBar }
+        TextEditor(text: $text, selection: $selection)
+                // Das Textfeld entsteht erst nach dem Einblenden (Sheet, Aufklappen), je nach Gerät
+                // unterschiedlich spät: so lange versuchen, bis es da ist.
+                .task {
+                    for _ in 0..<50 {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        if Task.isCancelled || applyHangingIndent() { return }
+                    }
                 }
-                #endif
+                .focused($editing)
+                .scrollDisabled(true)
                 .font(.twBody)
                 .scrollContentBackground(.hidden)
-                .scrollDisabled(true)
-                .frame(height: max(TW.Size.focusNotesMin - TW.Size.headerButton,
-                                   contentHeight + 2 * Self.verticalInset + 28))
+                .frame(minHeight: editorHeight, maxHeight: fillsHeight ? .infinity : editorHeight)
                 .overlay(alignment: .topLeading) {
-                    if text.characters.isEmpty {
+                    if text.characters.isEmpty && !editing {
                         Text("Notizen")
                             .font(.twBody)
                             .foregroundStyle(Color.twTextSecondary)
                             .padding(.leading, TW.Space.dot)
+                            .padding(.top, TW.Space.xxs)
                             .allowsHitTesting(false)
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    Color.clear
-                        .frame(width: 1, height: 44)
-                        .offset(y: caretBottom - 16)
-                        .id(Self.caretID)
-                        .allowsHitTesting(false)
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: max(0, caretBottom))
+                        Color.clear.frame(width: 1, height: TW.Space.s)
+                            .id(Self.caretID)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                onCaretFrameChange?(frame)
+                            }
+                    }
+                    .allowsHitTesting(false)
                 }
                 .background(alignment: .topLeading) { mirror }
+                #if os(iOS)
+                .overlay {
+                    CheckboxTapObserver(isActive: $observesCheckboxTaps) { offset, previous in
+                        toggleCheckbox(at: offset, previous: previous)
+                    }
+                }
+                #endif
                 .onChange(of: caretBottom) {
-                    scrollToCaret(proxy, after: 0)
                     if editing { onCaretChange?() }
                 }
-                .onChange(of: contentHeight) { scrollToCaret(proxy, after: 0) }
                 .onChange(of: editing) { _, isEditing in
                     onEditingChange?(isEditing)
-                    scrollToCaret(proxy, after: 0.35)
                 }
-        }
+                #if os(iOS)
+                .onChange(of: editing ? activeFormats : nil) { _, formats in
+                    onToolbarChange?(formats.map { AnyView(keyboardControls(active: $0)) })
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    if editing { onCaretChange?() }
+                }
+                #endif
     }
 
-    /// Unsichtbarer Text in derselben Schrift: liefert Gesamthöhe und Höhe bis zum Cursor.
+    private var editorHeight: CGFloat {
+        max(TW.Size.focusNotesMin - TW.Size.headerButton,
+            max(contentHeight, realHeight) + 2 * Self.verticalInset + 28)
+    }
+
+    /// Unsichtbarer Text in derselben Schrift: liefert die Gesamthöhe.
     private var mirror: some View {
-        let characters = text.characters
-        let cursor = min(selectedOffsets().upperBound, characters.count)
-        var untilCursor = AttributedString(text[..<characters.index(characters.startIndex, offsetBy: cursor)])
-        untilCursor.append(AttributedString("\u{200B}"))
-        return ZStack(alignment: .topLeading) {
-            Text(text)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-            Text(untilCursor)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { caretBottom = $0 }
-        }
-        .font(.twBody)
-        .padding(.horizontal, Self.horizontalInset)
-        .padding(.top, Self.verticalInset)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .fixedSize(horizontal: false, vertical: true)
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func scrollToCaret(_ proxy: ScrollViewProxy, after delay: Double) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard editing else { return }
-            withAnimation(TW.Motion.quick) { proxy.scrollTo(Self.caretID) }
-        }
+        Text(text)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .font(.twBody)
+            .padding(.horizontal, Self.horizontalInset)
+            .padding(.top, Self.verticalInset)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     #if os(iOS)
-    /// Glasleiste über der Tastatur: alle Formate einzeln (seitlich wischbar), Fertig fest rechts.
-    @ToolbarContentBuilder
-    private var keyboardBar: some ToolbarContent {
-        ToolbarItemGroup(placement: .keyboard) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: TW.Space.xs) {
-                    Button("Überschrift", systemImage: Icon.heading) { toggleHeading(); editing = true }
-                    Button("Fett", systemImage: Icon.bold) { toggleInline(\.bold); editing = true }
-                    Button("Kursiv", systemImage: Icon.italic) { toggleInline(\.italic); editing = true }
-                    Button("Unterstrichen", systemImage: Icon.underline) { toggleUnderline(); editing = true }
-                    Button("Checkliste", systemImage: Icon.checklist) { toggleList(.check); editing = true }
-                    Button("Stichpunkte", systemImage: Icon.bulletList) { toggleList(.bullet); editing = true }
-                    Button("Nummerierte Liste", systemImage: Icon.numberList) { toggleList(.number); editing = true }
-                    Button("Ausrücken", systemImage: Icon.outdent) { shiftIndent(by: -1); editing = true }
-                    Button("Einrücken", systemImage: Icon.indent) { shiftIndent(by: 1); editing = true }
+    /// Die Leiste liegt außerhalb des Editors. Nur bei einem Formatwechsel aktualisieren.
+    private var activeFormats: Set<String> {
+        let attributes = selection.typingAttributes(in: text)
+        let font: Font? = attributes.font
+        let style = Self.style(of: font)
+        var active: Set<String> = []
+        if style.bold { active.insert(Icon.bold) }
+        if style.italic { active.insert(Icon.italic) }
+        if style.heading { active.insert(Icon.heading) }
+        if attributes.underlineStyle != nil { active.insert(Icon.underline) }
+
+        let chars = text.characters
+        let cursor = chars.index(chars.startIndex, offsetBy: selectedOffsets().lowerBound)
+        let start = chars[..<cursor].lastIndex(of: "\n").map { chars.index(after: $0) } ?? chars.startIndex
+        let end = chars[cursor...].firstIndex(of: "\n") ?? chars.endIndex
+        let marker = Self.prefix(of: AttributedString(text[start..<end])).marker
+        switch Self.listKind(of: marker) {
+        case .bullet: active.insert(Icon.bulletList)
+        case .check: active.insert(Icon.checklist)
+        case .number: active.insert(Icon.numberList)
+        case nil: break
+        }
+        return active
+    }
+
+    private func keyboardControls(active: Set<String>) -> some View {
+        func formatButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+            Button {
+                action()
+                editing = true
+            } label: {
+                switch symbol {
+                case Icon.heading: Text("H").fontWeight(.semibold)
+                case Icon.checklist: Icon.formatCheckbox
+                case Icon.indent, Icon.outdent: Icon.formatIndent(increase: symbol == Icon.indent)
+                default: Image(systemName: symbol)
                 }
-                .labelStyle(.iconOnly)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(maxWidth: .infinity)
-            Button("Fertig", systemImage: Icon.done) { editing = false }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.twAccent)
+            .accessibilityLabel(title)
+            .buttonStyle(KeyboardFormatButtonStyle(active: active.contains(symbol)))
+        }
+
+        return GlassEffectContainer(spacing: TW.Space.xs) {
+            HStack(spacing: TW.Space.xs) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        formatButton("Stichpunkte", Icon.bulletList) { toggleList(.bullet) }
+                        formatButton("Checkliste", Icon.checklist) { toggleList(.check) }
+                        formatButton("Ausrücken", Icon.outdent) { shiftIndent(by: -1) }
+                        formatButton("Einrücken", Icon.indent) { shiftIndent(by: 1) }
+                        formatButton("Zeile nach oben", "arrow.up") { moveLines(by: -1) }
+                        formatButton("Zeile nach unten", "arrow.down") { moveLines(by: 1) }
+                        formatButton("Fett", Icon.bold) { toggleInline(\.bold) }
+                        formatButton("Überschrift", Icon.heading) { toggleHeading() }
+                        formatButton("Kursiv", Icon.italic) { toggleInline(\.italic) }
+                        formatButton("Nummerierte Liste", Icon.numberList) { toggleList(.number) }
+                        formatButton("Unterstrichen", Icon.underline) { toggleUnderline() }
+                    }
+                    .padding(.horizontal, TW.Space.xxs)
+                }
+                .frame(maxWidth: .infinity)
+                .clipShape(Capsule())
+                .twGlass()
+
+                Button { editing = false } label: {
+                    Image(systemName: Icon.hideKeyboard)
+                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .contentShape(Circle())
+                }
+                .twPlainButtonStyle(in: Circle())
+                .accessibilityLabel("Tastatur ausblenden")
+                .twGlass(in: Circle(), interactive: true)
+            }
+            .font(.twFormatIcon)
+            .foregroundStyle(Color.twTextPrimary)
+            .frame(height: TW.Size.tapTarget)
+        }
+        .padding([.horizontal, .bottom], TW.Space.xs)
+    }
+
+    private struct KeyboardFormatButtonStyle: ButtonStyle {
+        let active: Bool
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(width: TW.Size.formatButtonWidth, height: TW.Size.tapTarget - 2 * TW.Space.xxs)
+                .background(Color.twAccentText.opacity(active || configuration.isPressed ? TW.Size.accentTint : 0),
+                            in: RoundedRectangle.tw(TW.Radius.tile))
+                .frame(height: TW.Size.tapTarget)
+                .contentShape(Rectangle())
+                .accessibilityAddTraits(active ? .isSelected : [])
         }
     }
     #endif
@@ -208,11 +349,14 @@ struct NotesEditor: View {
     private func formatButton(_ title: String, _ symbol: String, key: KeyEquivalent? = nil,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            Group {
+                if symbol == Icon.heading { Text("H").font(.body.weight(.semibold)) }
+                else { Image(systemName: symbol) }
+            }
                 .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .command) })
         .accessibilityLabel(title)
         .help(title)
@@ -330,7 +474,7 @@ struct NotesEditor: View {
 
     /// Steht der Cursor nach einem Tippen (Text unverändert) direkt vor oder hinter einem
     /// Kästchen, wird es ab- bzw. wieder angehakt.
-    private func toggleCheckboxAtCursor() {
+    private func toggleCheckboxAtCursor(previous: Range<Int>) {
         defer { textAtLastSelection = text }
         let selected = selectedOffsets()
         guard text == textAtLastSelection, selected.isEmpty else { return }
@@ -344,23 +488,299 @@ struct NotesEditor: View {
         // Nur das Kästchen selbst zählt. Hinter dem Leerzeichen steht der Cursor nach Enter;
         // diese Position darf die neue, leere Checkbox nicht sofort wieder abhaken.
         guard (box...box + 1).contains(offset) else { return }
-        editLines { lines, range in
-            Self.setPrefix(&lines[range.lowerBound], tabs: prefix.tabs,
-                           marker: prefix.marker == Self.checked ? Self.unchecked : Self.checked)
-        }
+        toggleCheckbox(at: box, previous: previous)
     }
 
-    private func shiftIndent(by delta: Int) {
-        editLines { lines, range in
-            for index in range {
-                let prefix = Self.prefix(of: lines[index])
-                Self.setPrefix(&lines[index], tabs: max(0, prefix.tabs + delta), marker: prefix.marker)
+    private func toggleCheckbox(at box: Int, previous: Range<Int>) {
+        guard box < text.characters.count, previous.upperBound <= text.characters.count else { return }
+        var updated = text
+        let start = updated.characters.index(updated.startIndex, offsetBy: box)
+        let end = updated.characters.index(after: start)
+        let marker = String(updated[start..<end].characters)
+        guard marker == "☐" || marker == "☑" else { return }
+        let attributes = updated[start..<end].runs.first?.attributes ?? AttributeContainer()
+        updated.replaceSubrange(start..<end, with: AttributedString(marker == "☐" ? "☑" : "☐",
+                                                                    attributes: attributes))
+        text = Self.restyled(updated)
+        let lower = text.characters.index(text.startIndex, offsetBy: previous.lowerBound)
+        let upper = text.characters.index(text.startIndex, offsetBy: previous.upperBound)
+        #if os(macOS)
+        restoringCheckboxSelection = previous != selectedOffsets()
+        #endif
+        selection = previous.isEmpty ? AttributedTextSelection(insertionPoint: lower)
+                                     : AttributedTextSelection(range: lower..<upper)
+        textAtLastSelection = text
+    }
+
+    #if os(iOS)
+    /// Erfasst einen echten Tipp auf das Listenzeichen, auch wenn sich der Cursor nicht bewegt.
+    private struct CheckboxTapObserver: UIViewRepresentable {
+        @Binding var isActive: Bool
+        let toggle: (Int, Range<Int>) -> Void
+
+        func makeCoordinator() -> Coordinator { Coordinator(isActive: $isActive, toggle: toggle) }
+        func makeUIView(context: Context) -> HitLayer {
+            let view = HitLayer()
+            view.attach = { [weak coordinator = context.coordinator] view in coordinator?.attach(from: view) }
+            return view
+        }
+        func updateUIView(_ view: HitLayer, context: Context) {
+            context.coordinator.toggle = toggle
+            DispatchQueue.main.async { context.coordinator.attach(from: view) }
+        }
+
+        /// Nur die Kästchen fangen Berührungen ab; alle anderen gehen an den Texteditor.
+        final class HitLayer: UIView {
+            weak var editor: UITextView?
+            var attach: ((UIView) -> Void)?
+            override func didMoveToWindow() { super.didMoveToWindow(); attach?(self) }
+            override func layoutSubviews() { super.layoutSubviews(); attach?(self) }
+            var toggle: ((Int, Range<Int>) -> Void)?
+            private var pressedBox: Int?
+            private var previousSelection = NSRange(location: 0, length: 0)
+
+            override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+                guard !isHidden, alpha > 0.01, box(at: point) != nil else { return nil }
+                return self
+            }
+
+            override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+                guard let editor, let touch = touches.first else { return }
+                previousSelection = editor.selectedRange
+                pressedBox = box(at: touch.location(in: self))
+            }
+
+            override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+                defer { pressedBox = nil }
+                guard let editor, let touch = touches.first, let pressedBox,
+                      box(at: touch.location(in: self)) == pressedBox,
+                      let oldRange = Range(previousSelection, in: editor.text),
+                      let boxIndex = Range(NSRange(location: pressedBox, length: 1), in: editor.text)?.lowerBound else { return }
+                let plain = editor.text ?? ""
+                let previous = plain.distance(from: plain.startIndex, to: oldRange.lowerBound)
+                    ..< plain.distance(from: plain.startIndex, to: oldRange.upperBound)
+                toggle?(plain.distance(from: plain.startIndex, to: boxIndex), previous)
+            }
+
+            override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+                pressedBox = nil
+            }
+
+            private func box(at point: CGPoint) -> Int? {
+                guard let editor else { return nil }
+                let location = convert(point, to: editor)
+                guard let position = editor.closestPosition(to: location) else { return nil }
+                let plain = editor.text ?? ""
+                let offset = editor.offset(from: editor.beginningOfDocument, to: position)
+                let ns = plain as NSString
+                let line = ns.lineRange(for: NSRange(location: min(offset, ns.length), length: 0))
+                let tabs = ns.substring(with: line).prefix { $0 == "\t" }.count
+                let boxOffset = line.location + tabs
+                guard boxOffset < ns.length,
+                      ["☐", "☑"].contains(ns.substring(with: NSRange(location: boxOffset, length: 1))),
+                      let start = editor.position(from: editor.beginningOfDocument, offset: boxOffset),
+                      let end = editor.position(from: start, offset: 1),
+                      let range = editor.textRange(from: start, to: end),
+                      editor.firstRect(for: range).insetBy(dx: -3, dy: -3).contains(location) else { return nil }
+                return boxOffset
+            }
+        }
+
+        final class Coordinator {
+            @Binding var isActive: Bool
+            var toggle: (Int, Range<Int>) -> Void {
+                didSet { layer?.toggle = toggle }
+            }
+            weak var editor: UITextView?
+            private var layer: HitLayer?
+
+            init(isActive: Binding<Bool>, toggle: @escaping (Int, Range<Int>) -> Void) {
+                _isActive = isActive
+                self.toggle = toggle
+            }
+
+            func attach(from view: UIView) {
+                guard let window = view.window, let hitLayer = view as? HitLayer,
+                      view.bounds.width > 0, view.bounds.height > 0 else { return }
+                var candidates: [UITextView] = []
+                func collect(_ node: UIView) {
+                    if let textView = node as? UITextView { candidates.append(textView) }
+                    node.subviews.forEach(collect)
+                }
+                collect(window)
+                let found = candidates.max { first, second in
+                    func overlap(_ textView: UITextView) -> CGFloat {
+                        let rect = textView.convert(textView.bounds, to: view).intersection(view.bounds)
+                        return rect.isNull ? 0 : rect.width * rect.height
+                    }
+                    return overlap(first) < overlap(second)
+                }
+                guard let found,
+                      found.convert(found.bounds, to: view).intersects(view.bounds),
+                      editor !== found else { return }
+                hitLayer.backgroundColor = .clear
+                hitLayer.editor = found
+                hitLayer.toggle = toggle
+                editor = found
+                layer = hitLayer
+                DispatchQueue.main.async { self.isActive = true }
             }
         }
     }
+    #endif
 
-    /// Listenzeichen separat färben; Kästchen bleiben in der Textgröße, damit Zeilenhöhe,
-    /// Grundlinie und Cursor zu ihrem Text passen.
+    /// Hängender Einzug und Zeilenabstände: Die Absatzformatierung wird nicht in den Text geschrieben
+    /// (SwiftUI überschreibt das), sondern beim Darstellen jedes Absatzes vom Textspeicher abgefragt.
+    /// Danach wird die echte Texthöhe gemessen, weil der unsichtbare Spiegeltext den Einzug nicht kennt.
+    @discardableResult
+    private func applyHangingIndent() -> Bool {
+        guard let view = Self.textView(showing: String(text.characters)) else { return false }
+        ListParagraphStyler.install(on: view)
+        guard let layout = view.textLayoutManager else { return false }
+        layout.ensureLayout(for: layout.documentRange)
+        let height = layout.usageBoundsForTextContainer.height
+        if abs(height - realHeight) > 0.5 { realHeight = height }
+        if let bottom = Self.caretBottom(in: view), abs(bottom - caretBottom) > 0.5 { caretBottom = bottom }
+        return true
+    }
+
+    /// Unterkante des Cursors im Textfeld. Nur das Textfeld selbst kennt Einzug und Zeilenabstände.
+    private static func caretBottom(in view: PlatformTextView) -> CGFloat? {
+        #if os(iOS)
+        return view.selectedTextRange.map { view.caretRect(for: $0.end).maxY }
+        #else
+        // Nicht `firstRect`: Das liefert für weggescrollte Zeilen ein leeres Rechteck.
+        guard let layout = view.textLayoutManager,
+              let end = layout.textSelections.first?.textRanges.last?.endLocation else { return nil }
+        var bottom: CGFloat?
+        layout.enumerateTextSegments(in: NSTextRange(location: end), type: .selection,
+                                     options: .rangeNotRequired) { _, frame, _, _ in
+            bottom = frame.maxY + view.textContainerOrigin.y
+            return false
+        }
+        return bottom
+        #endif
+    }
+
+    // Bewusst Schleifen statt `lazy.compactMap(...).first`: Letzteres wertet jede Ebene doppelt aus
+    // (exponentiell in der Tiefe der Ansichtshierarchie) und fror die App ein.
+    #if os(iOS)
+    private static func textView(showing plain: String) -> PlatformTextView? {
+        func find(_ view: UIView) -> PlatformTextView? {
+            if let text = view as? UITextView, text.text == plain { return text }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            guard let scene = scene as? UIWindowScene else { continue }
+            for window in scene.windows { if let found = find(window) { return found } }
+        }
+        return nil
+    }
+    #else
+    private static func textView(showing plain: String) -> PlatformTextView? {
+        func find(_ view: NSView) -> PlatformTextView? {
+            if let text = view as? NSTextView, text.string == plain { return text }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        for window in NSApp.windows { if let content = window.contentView, let found = find(content) { return found } }
+        return nil
+    }
+    #endif
+
+    private func shiftIndent(by delta: Int) {
+        let selected = selectedOffsets()
+        let original = Self.lines(of: text)
+        let first = String(text.characters).prefix(selected.lowerBound).filter { $0 == "\n" }.count
+        // A selection ending at the start of the next line does not include that line.
+        let end = selected.isEmpty ? selected.upperBound : selected.upperBound - 1
+        let last = String(text.characters).prefix(end).filter { $0 == "\n" }.count
+        var lines = original
+        for index in first...last {
+            let prefix = Self.prefix(of: lines[index])
+            Self.setPrefix(&lines[index], tabs: max(0, prefix.tabs + delta), marker: prefix.marker)
+        }
+        func adjusted(_ offset: Int) -> Int {
+            var oldStart = 0
+            var newStart = 0
+            for index in lines.indices {
+                let oldLength = original[index].characters.count
+                let newLength = lines[index].characters.count
+                if offset <= oldStart + oldLength || index == lines.count - 1 {
+                    let change = newLength - oldLength
+                    return newStart + max(0, min(newLength, offset - oldStart + change))
+                }
+                oldStart += oldLength + 1
+                newStart += newLength + 1
+            }
+            return newStart
+        }
+        let lower = adjusted(selected.lowerBound)
+        let upper = adjusted(selected.upperBound)
+        var joined = AttributedString()
+        for (index, line) in lines.enumerated() {
+            if index > 0 { joined.append(AttributedString("\n")) }
+            joined.append(line)
+        }
+        text = Self.restyled(joined)
+        let start = text.characters.index(text.startIndex, offsetBy: lower)
+        let finish = text.characters.index(text.startIndex, offsetBy: upper)
+        selection = selected.isEmpty ? AttributedTextSelection(insertionPoint: start)
+                                     : AttributedTextSelection(range: start..<finish)
+    }
+
+    /// Verschiebt die ausgewählten Zeilen als Block und erhält ihre Formatierung und Auswahl.
+    private func moveLines(by delta: Int) {
+        let selected = selectedOffsets()
+        let plain = String(text.characters)
+        let first = plain.prefix(selected.lowerBound).filter { $0 == "\n" }.count
+        let end = selected.isEmpty ? selected.upperBound : selected.upperBound - 1
+        let last = plain.prefix(end).filter { $0 == "\n" }.count
+        var lines = Self.lines(of: text)
+        guard (delta < 0 && first > 0) || (delta > 0 && last < lines.count - 1) else { return }
+        let displacement = delta < 0 ? -(lines[first - 1].characters.count + 1)
+                                     : lines[last + 1].characters.count + 1
+        if delta < 0 {
+            let neighbor = lines.remove(at: first - 1)
+            lines.insert(neighbor, at: last)
+        } else {
+            let neighbor = lines.remove(at: last + 1)
+            lines.insert(neighbor, at: first)
+        }
+        var joined = AttributedString()
+        for (index, line) in lines.enumerated() {
+            if index > 0 { joined.append(AttributedString("\n")) }
+            joined.append(line)
+        }
+        text = Self.restyled(joined)
+        let start = text.characters.index(text.startIndex, offsetBy: selected.lowerBound + displacement)
+        let finish = text.characters.index(text.startIndex,
+                                           offsetBy: min(text.characters.count, selected.upperBound + displacement))
+        selection = selected.isEmpty ? AttributedTextSelection(insertionPoint: start)
+                                     : AttributedTextSelection(range: start..<finish)
+        textAtLastSelection = text
+    }
+
+    #if os(macOS)
+    private func installTabMonitor() {
+        guard tabMonitor == nil else { return }
+        tabMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard editing, NSApp.keyWindow?.firstResponder is NSTextView,
+                  event.keyCode == 48, modifiers.isEmpty || modifiers == .shift else { return event }
+            shiftIndent(by: modifiers.contains(.shift) ? -1 : 1)
+            return nil
+        }
+    }
+
+    private func removeTabMonitor() {
+        if let tabMonitor { NSEvent.removeMonitor(tabMonitor) }
+        tabMonitor = nil
+    }
+    #endif
+
+    /// Listenzeichen separat färben; größere Kästchen lassen sich leichter antippen.
     private static func restyled(_ text: AttributedString) -> AttributedString {
         var result = AttributedString()
         for (index, var line) in lines(of: text).enumerated() {
@@ -369,11 +789,26 @@ struct NotesEditor: View {
                 let start = line.characters.index(line.startIndex, offsetBy: marker.tabs)
                 let range = start..<line.characters.index(after: start)
                 if marker.marker == bullet {
-                    line[range].font = Font.system(.title2, weight: .bold)
+                    line[range].font = Font.system(.body, weight: .black)
                 } else {
-                    line[range].font = Font.system(.body, weight: .regular)
+                    line[range].font = Font.custom("TagwerkCheckbox-Regular", size: 17, relativeTo: .body)
                     line[range].baselineOffset = 0
-                    line[range].foregroundColor = Color.twAccent
+                    if DesignStyle.current == .obsidian {
+                        // Offen gedämpft, erledigt Akzent; Text erledigter Zeilen gedämpft statt durchgestrichen.
+                        line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
+                    } else {
+                        line[range].foregroundColor = Color.twAccent
+                    }
+                    // Offene Zeilen behalten die normale Eingabefarbe, auch nach Enter und erneutem Öffnen.
+                    line[range.upperBound..<line.endIndex].foregroundColor =
+                        marker.marker == checked ? Color.twCheckedNoteText : nil
+                    // Der Cursor hinter dem Marker übernimmt die Schrift des Leerzeichens.
+                    let space = range.upperBound
+                    if space < line.endIndex {
+                        let spaceEnd = line.characters.index(after: space)
+                        line[space..<spaceEnd].font = .twBody
+                        line[space..<spaceEnd].baselineOffset = 0
+                    }
                 }
             }
             if index > 0 { result.append(AttributedString("\n")) }
@@ -402,6 +837,9 @@ struct NotesEditor: View {
     private static func setPrefix(_ line: inout AttributedString, tabs: Int, marker: String) {
         let old = prefix(of: line)
         let end = line.characters.index(line.startIndex, offsetBy: old.tabs + old.marker.count)
+        if old.marker == checked && marker != checked {
+            line[end..<line.endIndex].foregroundColor = nil
+        }
         let attributes = end < line.endIndex
             ? line[end..<line.characters.index(after: end)].runs.first?.attributes ?? AttributeContainer()
             : AttributeContainer()
@@ -466,8 +904,12 @@ struct NotesEditor: View {
         let before = Array(old.characters)
         let after = Array(new.characters)
         guard after.count == before.count + 1 else { return }
-        let changed = before.indices.first { before[$0] != after[$0] } ?? before.count
+        var changed = before.indices.first { before[$0] != after[$0] } ?? before.count
         guard after[changed] == "\n" else { return }
+        // Folgen Leerzeilen, ist die erste Abweichung der letzte Umbruch der Reihe. Welcher neu ist,
+        // sagt der Cursor: Er steht direkt dahinter.
+        let cursor = selectedOffsets().lowerBound - 1
+        if cursor >= 0, cursor < changed, after[cursor..<changed].allSatisfy({ $0 == "\n" }) { changed = cursor }
 
         let lines = Self.lines(of: new)
         let lineIndex = after[..<changed].filter { $0 == "\n" }.count
@@ -476,8 +918,7 @@ struct NotesEditor: View {
 
         var updated = new
         let breakIndex = updated.characters.index(updated.startIndex, offsetBy: changed)
-        if lines[lineIndex].characters.count == previous.tabs + previous.marker.count,
-           previous.marker != Self.unchecked && previous.marker != Self.checked {
+        if lines[lineIndex].characters.count == previous.tabs + previous.marker.count {
             // Leerer Punkt: Zeichen und den neuen Umbruch entfernen.
             let lineLength = lines[lineIndex].characters.count
             let lineStart = updated.characters.index(breakIndex, offsetBy: -lineLength)
@@ -510,6 +951,7 @@ struct NotesEditor: View {
     }
 
     private func load() {
+        _ = Self.checkboxFontRegistered
         if let data = format,
            let runs = try? JSONDecoder().decode([Run].self, from: data),
            runs.map(\.text).joined() == notes {
@@ -539,5 +981,67 @@ struct NotesEditor: View {
         let format = runs.allSatisfy(\.isPlain) ? nil : try? JSONEncoder().encode(runs)
         if notes != plain { notes = plain }
         if self.format != format { self.format = format }
+    }
+}
+
+#if os(iOS)
+private typealias PlatformTextView = UITextView
+#else
+private typealias PlatformTextView = NSTextView
+#endif
+
+/// Setzt Einzug und Abstände für Listenzeilen beim Darstellen, ohne den Text zu verändern.
+private final class ListParagraphStyler: NSObject, NSTextContentStorageDelegate {
+    private static var associationKey = 0
+    private static let tabWidth: CGFloat = 28
+    private static let markers = ["• ", "☐ ", "☑ "]
+
+    static func install(on view: PlatformTextView) {
+        guard let layout = view.textLayoutManager,
+              let storage = layout.textContentManager as? NSTextContentStorage,
+              !(storage.delegate is ListParagraphStyler) else { return }
+        let styler = ListParagraphStyler()
+        storage.delegate = styler
+        objc_setAssociatedObject(storage, &associationKey, styler, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        // Schon gezeichnete Absätze neu aufbauen, sonst bleibt die Anzeige ohne Einzug.
+        if let textStorage = storage.textStorage {
+            storage.performEditingTransaction {
+                // Ein Hilfsattribut setzen und wieder entfernen; `edited` direkt aufzurufen bringt
+                // den Textspeicher von SwiftUI zum Absturz.
+                let range = NSRange(location: 0, length: textStorage.length)
+                let key = NSAttributedString.Key("twRelayout")
+                textStorage.addAttribute(key, value: true, range: range)
+                textStorage.removeAttribute(key, range: range)
+            }
+        }
+        layout.invalidateLayout(for: layout.documentRange)
+    }
+
+    func textContentStorage(_ storage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+        guard let source = storage.attributedString, range.upperBound <= source.length else { return nil }
+        let paragraph = NSMutableAttributedString(attributedString: source.attributedSubstring(from: range))
+        let line = paragraph.string
+        let tabs = line.prefix { $0 == "\t" }.count
+        let rest = line.dropFirst(tabs)
+        var markerLength = 0
+        if let marker = Self.markers.first(where: { rest.hasPrefix($0) }) {
+            markerLength = marker.utf16.count
+        } else {
+            let digits = rest.prefix { $0.isNumber }
+            if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(". ") { markerLength = digits.utf16.count + 2 }
+        }
+        let style = NSMutableParagraphStyle()
+        // Umbrochene Zeilen eng beieinander, zwischen Absätzen und Listenpunkten mehr Luft.
+        style.lineSpacing = 2
+        style.paragraphSpacing = 4
+        style.defaultTabInterval = Self.tabWidth
+        if markerLength > 0 {
+            let markerRange = NSRange(location: tabs, length: markerLength)
+            style.headIndent = CGFloat(tabs) * Self.tabWidth + paragraph.attributedSubstring(from: markerRange).size().width
+        } else {
+            style.headIndent = CGFloat(tabs) * Self.tabWidth
+        }
+        paragraph.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: paragraph.length))
+        return NSTextParagraph(attributedString: paragraph)
     }
 }

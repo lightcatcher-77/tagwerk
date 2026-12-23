@@ -27,12 +27,12 @@ struct MonthView: View {
 
     /// Erfasste Zeit je Tagesanfang.
     private var totals: [Date: TimeInterval] {
-        entries.reduce(into: [:]) { $0[Calendar.current.startOfDay(for: $1.start), default: 0] += TWFormat.span(from: $1.start, to: $1.end) }
+        entries.reduce(into: [:]) { $0[Day.label(for: $1.start), default: 0] += TWFormat.span(from: $1.start, to: $1.end) }
     }
 
     /// Tage mit mindestens einer geplanten Aufgabe (Tagesanfang).
     private var plannedDays: Set<Date> {
-        Set(plannedTasks.compactMap { $0.day.map(Calendar.current.startOfDay(for:)) })
+        Set(plannedTasks.filter { SystemFocusFilter.shared.shows($0.quest) }.compactMap { $0.day.map(Calendar.current.startOfDay(for:)) })
     }
 
     /// Tage des Monats, vorne mit Lücken bis zum ersten Wochentag aufgefüllt.
@@ -73,10 +73,13 @@ struct MonthView: View {
                     // Navigation in einer Glas-Kapsel.
                     HStack(spacing: TW.Space.s) {
                         Button { month = shifted(by: -1) } label: { Image(systemName: "chevron.left") }
+                            .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                             .accessibilityLabel("Voriger Monat")
                         Button("Heute") { month = Self.monthStart(.now) }
+                            .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                             .disabled(month == Self.monthStart(.now))
                         Button { month = shifted(by: 1) } label: { Image(systemName: "chevron.right") }
+                            .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                             .accessibilityLabel("Nächster Monat")
                     }
                     .buttonStyle(.borderless)
@@ -124,13 +127,13 @@ struct MonthView: View {
     }
 
     private func dayCell(_ day: Date, total: TimeInterval, planned: Bool) -> some View {
-        let isToday = Calendar.current.isDateInToday(day)
+        let isToday = Calendar.current.isDate(day, inSameDayAs: Day.today)
         let isSelected = day == selectedDay
         return Button { onSelect(day) } label: {
             VStack(spacing: TW.Space.xxs) {
                 Text(day.formatted(.dateTime.day()))
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(isToday ? Color.twAccent : Color.twTextPrimary)
+                    .foregroundStyle(isToday ? Color.twAccentText : Color.twTextPrimary)
                 Text(total > 0 ? TWFormat.duration(total) : " ")
                     .font(.system(size: 10.5, weight: .medium, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -145,7 +148,7 @@ struct MonthView: View {
             }
             .contentShape(RoundedRectangle.tw(TW.Radius.s))
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst") + (planned ? ", Aufgaben geplant" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 /// Aufgabenkarte mit Gesten, Kontextmenü und Detail-Sheet (5.3, 5.14).
 /// Als Listenzeile (Start, Quest-Detail) und als Karte im Wochen-Board.
@@ -12,6 +15,10 @@ struct TaskRow: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
+    #if os(iOS)
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
+    private var menuQuests: [Quest]
+    #endif
     @State private var editing = false
     @State private var pickingDate = false
     #if os(macOS)
@@ -43,7 +50,7 @@ struct TaskRow: View {
                 return lhs.start < rhs.start
             })
         else { return nil }
-        let day = Calendar.current.startOfDay(for: next.start)
+        let day = Day.label(for: next.start)
         let dayPrefix = task.day.map { Calendar.current.isDate($0, inSameDayAs: day) } == true
             ? ""
             : "\(TWFormat.planDay(day)), "
@@ -51,6 +58,40 @@ struct TaskRow: View {
     }
 
     private func dismissDatePicker() { pickingDate = false }
+
+    private var cardMenuContent: AnyView? {
+        #if os(iOS)
+        if showsDragHandle { return nil }
+        #endif
+        return AnyView(TaskMenu(task: task) { pickingDate = true })
+    }
+
+    #if os(iOS)
+    private func nativeMenu() -> UIMenu {
+        var items: [UIMenuElement] = [UIAction(title: "Auswählen", image: UIImage(systemName: Icon.select)) { _ in
+            app.beginSelection(with: task)
+        }]
+        if !task.isDone {
+            items.append(UIAction(title: "Timer starten", image: UIImage(systemName: Icon.play)) { _ in
+                TaskActions.startTimer(task, timer: timer, toasts: toasts)
+            })
+            items.append(UIAction(title: "Datum", image: UIImage(systemName: Icon.week)) { _ in pickingDate = true })
+        }
+        let choices: [UIMenuElement] = [UIAction(title: "Sonstiges") { _ in
+            task.quest = nil; task.deliverable = nil
+        }] + menuQuests.map { quest in
+            UIAction(title: quest.name, image: UIImage(systemName: "circle.fill")) { _ in
+                task.quest = quest; task.deliverable = nil
+            }
+        }
+        items.append(UIMenu(title: "Quest ändern", image: UIImage(systemName: Icon.changeQuest), children: choices))
+        let delete = UIAction(title: "Löschen", image: UIImage(systemName: Icon.delete), attributes: .destructive) { _ in
+            TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
+        }
+        items.append(UIMenu(options: .displayInline, children: [delete]))
+        return UIMenu(children: items)
+    }
+    #endif
 
     private var card: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
@@ -61,7 +102,7 @@ struct TaskRow: View {
                  showsDate: showsDate, plannedTimebox: nextTimeboxLabel,
                  showsDragHandle: false,
                  drawsSurface: !showsDragHandle,
-                 contextMenuContent: AnyView(TaskMenu(task: task) { pickingDate = true }))
+                 contextMenuContent: cardMenuContent)
         .clipShape(RoundedRectangle.tw(TW.Radius.card))
         .onTapGesture {
             if app.selecting {
@@ -83,7 +124,7 @@ struct TaskRow: View {
     @ViewBuilder private var cardContent: some View {
         #if os(iOS)
         if showsDragHandle {
-            TaskMenuHost(content: card)
+            TaskMenuHost(content: card, menu: nativeMenu)
         } else {
             card
         }
@@ -95,11 +136,12 @@ struct TaskRow: View {
     private var popoverCard: some View {
         cardContent
         .popover(isPresented: $pickingDate) {
-            TWDatePopover(selection: taskDayBinding, onPick: dismissDatePicker)
+            TWDatePopover(selection: taskDayBinding, onSomeday: {
+                TaskActions.move(task, to: nil, toasts: toasts)
+                dismissDatePicker()
+            }, isSomeday: task.day == nil, onPick: dismissDatePicker)
             .presentationCompactAdaptation(.popover)
         }
-        .swipeActions(edge: .leading) { leadingSwipeActions }
-        .swipeActions(edge: .trailing) { trailingSwipeActions }
     }
 
     private var accessibleCard: some View {
@@ -110,8 +152,8 @@ struct TaskRow: View {
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
             TaskActions.toggleDone(task, timer: timer, toasts: toasts)
         }
-        .accessibilityAction(named: task.day.map(Calendar.current.isDateInToday) == true ? "Auf morgen" : "Auf heute") {
-            let isToday = task.day.map(Calendar.current.isDateInToday) == true
+        .accessibilityAction(named: task.day.map { Calendar.current.isDate($0, inSameDayAs: Day.today) } == true ? "Auf morgen" : "Auf heute") {
+            let isToday = task.day.map { Calendar.current.isDate($0, inSameDayAs: Day.today) } == true
             TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
         }
         .accessibilityAction(named: "Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
@@ -130,25 +172,18 @@ struct TaskRow: View {
                     .frame(height: TW.Space.m)
                     .contentShape(Rectangle())
                     .background(Color.clear)
+                    .accessibilityLabel("Aufgabe verschieben")
                     #if os(macOS)
-                    .onDrag {
-                        Task { @MainActor in app.tray.beginTaskDrag(task) }
-                        return NSItemProvider(object: task.uid.uuidString as NSString)
-                    } preview: {
-                        card
-                            .frame(width: cardWidth)
-                            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
-                            .clipShape(RoundedRectangle.tw(TW.Radius.card))
-                            .contentShape(.dragPreview, RoundedRectangle.tw(TW.Radius.card))
-                            .onDisappear { app.tray.dragSessionEnded() }
+                    .overlay {
+                        TaskGripDragSource(task: task, tray: app.tray)
+                            .frame(width: TW.Size.tapTarget * 2)
                     }
                     #endif
-                    .accessibilityLabel("Aufgabe verschieben")
             }
         }
         .background {
             if showsDragHandle {
-                RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1)
+                RoundedRectangle.tw(TW.Radius.card).fill(Color.twSurface1).twCardLift(TW.Radius.card)
                 if task.habit != nil {
                     RoundedRectangle.tw(TW.Radius.card)
                         .fill((task.quest?.color.color ?? Color.twTextSecondary).opacity(0.16))
@@ -165,6 +200,7 @@ struct TaskRow: View {
                 }
             }
         }
+        .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.card))
         #if os(iOS)
         .overlay {
             if showsDragHandle {
@@ -172,6 +208,8 @@ struct TaskRow: View {
             }
         }
         #endif
+        .swipeActions(edge: .leading) { leadingSwipeActions }
+        .swipeActions(edge: .trailing) { trailingSwipeActions }
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: TW.Space.rowGap, leading: TW.Space.m,
@@ -187,18 +225,20 @@ struct TaskRow: View {
 
     var body: some View {
         #if os(macOS)
-        if task.isDone {
+        if task.isDone || showsDragHandle {
             row
         } else {
-            row.draggable(task.uid.uuidString)
-                .onDragSessionUpdated { session in
-                    guard session.draggedItemIDs(for: String.self).contains(task.uid.uuidString) else { return }
-                    switch session.phase {
-                    case .active: app.tray.beginTaskDrag(task)
-                    case .ended: app.tray.dragSessionEnded()
-                    default: break
-                    }
-                }
+            row.onDrag {
+                app.tray.beginTaskDrag(task)
+                return NSItemProvider(object: task.uid.uuidString as NSString)
+            } preview: {
+                card
+                    .frame(width: cardWidth)
+                    .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+                    .clipShape(RoundedRectangle.tw(TW.Radius.card))
+                    .contentShape(.dragPreview, RoundedRectangle.tw(TW.Radius.card))
+                    .onDisappear { app.tray.dragSessionEnded() }
+            }
         }
         #else
         row
@@ -227,7 +267,7 @@ struct TaskRow: View {
             .tint(.twSuccess)
             }
             if !task.isDone && !app.selecting {
-                let isToday = task.day.map(Calendar.current.isDateInToday) == true
+                let isToday = task.day.map { Calendar.current.isDate($0, inSameDayAs: Day.today) } == true
                 Button(isToday ? "Auf morgen" : "Auf heute", systemImage: isToday ? Icon.tomorrow : Icon.today) {
                     TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
                 }

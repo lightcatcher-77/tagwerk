@@ -30,7 +30,7 @@ struct SelectionBar: View {
     private func bar(_ count: Int, iconOnly: Bool) -> some View {
         HStack(spacing: TW.Space.m) {
             Text(count == 0 ? "Nichts gewählt" : "\(count) gewählt")
-                .font(.subheadline).monospacedDigit()
+                .font(.twSubheadline).monospacedDigit()
                 .lineLimit(1).fixedSize()
             Spacer(minLength: TW.Space.xs)
             Menu {
@@ -49,9 +49,10 @@ struct SelectionBar: View {
             }
             .menuIndicator(.hidden)
             .fixedSize()
+            .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
             .disabled(count == 0)
             .popover(isPresented: $picking) {
-                TWDatePopover(selection: $pickedDay) { picking = false; move(to: pickedDay) }
+                TWDatePopover(selection: $pickedDay, onPick: { picking = false; move(to: pickedDay) })
                     .presentationCompactAdaptation(.popover)
             }
             Button {
@@ -62,15 +63,15 @@ struct SelectionBar: View {
                     .labelStyle(BarLabelStyle(iconOnly: iconOnly))
                     .foregroundStyle(Color.twDanger)
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle(outset: TW.Space.xxs)
             .disabled(count == 0)
             Button("Fertig") { app.endSelection() }
-                .buttonStyle(.plain)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.twAccent)
+                .twPlainButtonStyle(outset: TW.Space.xxs)
+                .font(.twSubheadline.weight(.semibold))
+                .foregroundStyle(Color.twAccentText)
                 .keyboardShortcut(.cancelAction)
         }
-        .font(.subheadline)
+        .font(.twSubheadline)
     }
 
     private func move(to day: Date?) {

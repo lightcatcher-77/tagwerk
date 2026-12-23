@@ -8,16 +8,16 @@ struct UndoToast: View {
     var body: some View {
         HStack(spacing: TW.Space.s) {
             Image(systemName: Icon.done).foregroundStyle(Color.twSuccess)
-            Text(message).font(.subheadline).lineLimit(1)
+            Text(message).font(.twSubheadline).lineLimit(1)
             Spacer(minLength: TW.Space.xs)
             if canUndo {
                 Button("Widerrufen", action: onUndo)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.twAccent)
+                    .font(.twSubheadline.weight(.semibold))
+                    .foregroundStyle(Color.twAccentText)
                     .padding(.horizontal, TW.Space.m)
                     .frame(height: TW.Size.toastButton)
                     .background(Color.twAccent.opacity(TW.Size.toastActionTint), in: Capsule())
-                    .buttonStyle(.plain)
+                    .twPlainButtonStyle(outset: TW.Space.xxs)
             }
         }
         .padding(.leading, TW.Space.m).padding(.trailing, TW.Space.xs)

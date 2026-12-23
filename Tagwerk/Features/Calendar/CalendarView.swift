@@ -1,17 +1,23 @@
 import SwiftUI
 import SwiftData
 import EventKit
+#if os(macOS)
+import AppKit
+#endif
 
-/// Kalender wie bei Quest: Raster über sieben Tage (anfangs ab gestern, unbegrenzt blätterbar) mit Stundenachse und
+/// Kalender mit Tagesraster (iPad/Mac ab heute, unbegrenzt blätterbar), Stundenachse und
 /// erfassten Zeitblöcken, Tagessummen im Kopf, Quest-Zeit dieser Woche gegen das Ziel und „Arbeit erfassen“.
-/// Mac: ‹ › blättert um sieben Tage. iPhone: Toolbar, Ebenen-Schalter, wischbare Tagesleiste zum Antippen eines Tages,
+/// Mac/iPad: ‹ › blättert wochenweise. iPhone: Toolbar, Ebenen-Schalter, wischbare Tagesleiste zum Antippen eines Tages,
 /// Kopfkarte des Tages (erfasst, Ganztägig, Geplant, Wochensumme), darunter die Zeitleiste dieses einen Tages.
 /// Logbuch und Rückblick öffnen sich dort über das Menü „…“ (am Mac ist der Rückblick ein eigener Tab).
 /// Die Monatsansicht zeigt die erfasste Zeit je Tag.
 struct CalendarView: View {
-    @Query private var entries: [TimeEntry]
-    @Query private var timeboxes: [Timebox]
-    @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var plannedTasks: [TaskItem]
+    var phoneLandscape: Bool = false
+    init(phoneLandscape: Bool = false) { self.phoneLandscape = phoneLandscape }
+    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var allEntries: [TimeEntry]
+    @Query private var allTimeboxes: [Timebox]
+    @Query(filter: #Predicate<TaskItem> { $0.day != nil }, sort: \TaskItem.sortIndex) private var allPlannedTasks: [TaskItem]
+    @Query(filter: #Predicate<TaskItem> { $0.day == nil }, sort: \TaskItem.sortIndex) private var allUnscheduledTasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
@@ -25,11 +31,16 @@ struct CalendarView: View {
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
     private let deviceCalendars = DeviceCalendarStore.shared
+    private let reminders = DeviceReminderStore.shared
     /// Aufgaben (erfasste Zeit) oder Quests (Timeboxen): bestimmt, was sich bearbeiten und neu anlegen lässt.
     @AppStorage(SettingKey.calendarMode) private var mode = CalendarMode.tasks
     @State private var selectedDay = Day.today
-    /// Angezeigte sieben Tage: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
+    /// iPhone-Wochenleiste: 0 = ab gestern, ±1 = sieben Tage später bzw. früher.
     @State private var page: Int? = 0
+    @State private var firstVisibleDay = Day.today
+    @State private var fitsWeek = true
+    @AppStorage(SettingKey.calendarDayCount) private var chosenDayCount: Int?
+    @State private var editingDays: Set<Date> = []
     /// iPhone: Versatz der Wochenleiste während des Wischens.
     @State private var weekDrag: CGFloat = 0
     /// Richtung der letzten Kalendergeste: +1 vorwärts, -1 rückwärts.
@@ -37,15 +48,23 @@ struct CalendarView: View {
     @State private var showMonth = false
     @State private var showManual = false
     @State private var showLogbook = false
-    @State private var showReview = false
     @State private var showWeekRingDetails = false
     @State private var dayBarDetails: Date?
     @ScaledMetric private var dayCircle: CGFloat = 36
 
-    private var isCompact: Bool { sizeClass == .compact }
+    private var isCompact: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone && !phoneLandscape
+        #else
+        false
+        #endif
+    }
 
     private func days(ofPage page: Int) -> [Date] { (0..<7).map { Day.adding(page * 7 - 1 + $0) } }
-    private var days: [Date] { days(ofPage: page ?? 0) }
+    private var visibleDayCount: Int { phoneLandscape ? 5 : (chosenDayCount ?? (fitsWeek ? 7 : 2)) }
+    private var days: [Date] {
+        isCompact ? days(ofPage: page ?? 0) : (0..<visibleDayCount).map { Day.adding($0, to: firstVisibleDay) }
+    }
 
     private func page(of day: Date) -> Int {
         let offset = Calendar.current.dateComponents([.day], from: Day.adding(-1), to: day).day ?? 0
@@ -55,28 +74,50 @@ struct CalendarView: View {
     /// Springt zu einem Tag (aus der Monatsansicht oder „Heute“).
     private func jump(to day: Date) {
         selectedDay = day
+        if !isCompact { firstVisibleDay = day }
         page = page(of: day)
         showMonth = false
     }
 
+    // Der Fokusfilter des Systems gilt für alle Tagwerk-Einträge im Raster; die Wochensumme zählt weiter alles.
+    private let focusFilter = SystemFocusFilter.shared
+    private var entries: [TimeEntry] { allEntries.filter { focusFilter.shows($0.task?.quest) } }
+    private var timeboxes: [Timebox] { allTimeboxes.filter { focusFilter.shows($0.quest ?? $0.task?.quest) } }
+    private var plannedTasks: [TaskItem] { allPlannedTasks.filter { focusFilter.shows($0.quest) } }
+    private var unscheduledTasks: [TaskItem] { allUnscheduledTasks.filter { focusFilter.shows($0.quest) } }
+
     private func entries(on day: Date) -> [TimeEntry] {
-        let end = Day.adding(1, to: day)
-        return entries.filter { $0.start >= day && $0.start < end }
+        return entries.filter { Day.contains($0.start, in: day) }
     }
     private func timeboxes(on day: Date) -> [Timebox] {
-        let end = Day.adding(1, to: day)
-        return timeboxes.filter { $0.start >= day && $0.start < end }
+        return timeboxes.filter { Day.contains($0.start, in: day) }
     }
     private func total(_ list: [TimeEntry]) -> TimeInterval { list.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) } }
 
     private var weekQuestTime: TimeInterval {
-        let start = Day.weekStart()
-        return total(entries.filter { $0.start >= start && $0.task?.quest != nil })
+        let start = Day.start(of: Day.weekStart())
+        return total(allEntries.filter { $0.start >= start && $0.task?.quest != nil })
     }
 
     var body: some View {
+        GeometryReader { _ in calendarContent }
+            .onGeometryChange(for: Bool.self) {
+                let size = $0.size
+                let enoughWidth = size.width >= 7 * TW.Size.calendarDayWidth + TW.Size.hourLabelWidth + 2 * TW.Space.l
+                #if os(iOS)
+                return enoughWidth && size.width > size.height
+                #else
+                return enoughWidth
+                #endif
+            } action: { fitsWeek = $0 }
+    }
+
+    private var calendarContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isCompact {
+            if phoneLandscape {
+                dayHeaders
+                allDayRow
+            } else if isCompact {
                 compactHeader
             } else {
                 regularHeader
@@ -85,28 +126,32 @@ struct CalendarView: View {
             if showMonth {
                 MonthView(entries: entries, selectedDay: selectedDay, onSelect: jump(to:))
                     .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
+                    .twCardLift(TW.Radius.m)
                     .padding(.bottom, isCompact ? TW.Space.s : TW.Space.m)
             } else {
                 timeline
             }
         }
-        .padding(.horizontal, isCompact ? TW.Space.m : TW.Space.l)
+        .padding(.horizontal, phoneLandscape ? 0 : (isCompact ? TW.Space.m : TW.Space.l))
         .background(Color.twBackground)
         .navigationTitle("Kalender")
         .onAppear(perform: syncTray)
-        .onChange(of: plannedForSelectedDay.map(\.uid)) { syncTray() }
+        .onChange(of: phoneLandscape) { _, landscape in
+            if landscape {
+                firstVisibleDay = selectedDay
+                showMonth = false
+            }
+        }
+        .onChange(of: trayTasks.map(\.uid)) { syncTray() }
         .onChange(of: mode) { syncTray() }
         .onChange(of: app.section) { syncTray() }
-        .onChange(of: selectedDay) { app.tray.state = .closed }
+        .onChange(of: selectedDay) { syncTray() }
+        .onChange(of: reminders.reminders.map { "\($0.id):\($0.due.timeIntervalSince1970)" }) { syncTray() }
         .onDisappear { app.tray.release("Geplant") }
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
             LogbookView().navigationBarTitleDisplayMode(.inline)
-                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
-        }
-        .navigationDestination(isPresented: $showReview) {
-            ReviewView().navigationBarTitleDisplayMode(.inline)
                 .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
         }
         #endif
@@ -116,11 +161,14 @@ struct CalendarView: View {
     /// „Arbeit erfassen“ rechts. Wird es zu eng, laufen die Elemente in einer waagerechten Zeile unter dem Titel.
     private var regularHeader: some View {
         let title = Text("Kalender").font(.twLargeTitle).lineLimit(1).fixedSize()
-        let left = HStack(spacing: TW.Space.m) {
-            if !showMonth { pageSwitcher }
+        let controls = HStack(spacing: TW.Space.m) {
+            if !showMonth {
+                pageSwitcher
+                dayCountPicker
+            }
             modePicker.fixedSize()
             DeviceCalendarMenu(store: deviceCalendars)
-            weekTotal
+            SystemFocusChip()
         }
         let right = HStack(spacing: TW.Space.m) {
             viewPicker
@@ -132,32 +180,51 @@ struct CalendarView: View {
             #endif
         }
         #if os(iOS)
-        // iPad: immer zwei feste Zeilen (Titel + rechte Knöpfe, darunter links). Kein ViewThatFits/ScrollView, damit die Kopfhöhe
-        // deterministisch bleibt und die Zeitleiste den Rest bekommt.
+        // Neben der iPad-Ablage können Titel und Aktionen eine eigene Zeile benötigen.
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            HStack(alignment: .center, spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
-            left
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+                VStack(alignment: .leading, spacing: TW.Space.xs) {
+                    title
+                    ScrollView(.horizontal) { right }
+                }
+            }
+            .padding(.leading, sizeClass == .regular ? TW.Size.headerButton + TW.Space.l : 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: TW.Space.s) {
+                    controls.fixedSize()
+                    weekRow.frame(maxWidth: TW.Size.weekSumWidth)
+                }
+                VStack(alignment: .leading, spacing: TW.Space.xs) {
+                    ScrollView(.horizontal) { controls }
+                    weekRow
+                }
+            }
         }
+        .contentMargins(.bottom, 0, for: .scrollContent)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, TW.Space.l)
+        .padding(.top, TW.Space.s)
         .padding(.bottom, TW.Space.m)
         #else
+        let left = HStack(spacing: TW.Space.m) { controls; weekTotal }
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: TW.Space.m) { title; left; Spacer(minLength: TW.Space.s); right }
             VStack(alignment: .leading, spacing: TW.Space.s) {
-                title
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: TW.Space.m) { left; right } }
-                    // Sonst teilt sich die waagerechte ScrollView den Platz mit der Zeitleiste und bläht sich auf (Lücke unter der Toolbar).
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
+                    VStack(alignment: .leading, spacing: TW.Space.s) {
+                        title
+                        ScrollView(.horizontal, showsIndicators: true) { right }
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                ScrollView(.horizontal, showsIndicators: true) { left }
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.top, TW.Space.l)
         .padding(.bottom, TW.Space.m)
         #endif
-    }
-
-    private var plannedForSelectedDay: [TaskItem] {
-        plannedTasks.filter { !$0.isDone && $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
     }
 
     /// Stufenloses Zoomen der Zeitachse (iPhone: Pinch, Mac: Trackpad). Die Uhrzeit unter den Fingern bleibt stehen.
@@ -190,39 +257,55 @@ struct CalendarView: View {
             }
     }
 
-    /// Auf dem iPhone wechselt ein horizontaler Wisch auf der Zeitachse genau einen Kalendertag.
+    /// Horizontaler Wisch auf der Zeitachse blättert um einen Kalendertag.
     private var daySwipe: some Gesture {
         DragGesture(minimumDistance: 36)
             .onEnded { value in
-                guard isCompact, abs(value.translation.width) > 60,
+                guard !app.tray.isDragging, editingDays.isEmpty, abs(value.translation.width) > 60,
                       abs(value.translation.width) > abs(value.translation.height) * 1.4 else { return }
                 let offset = value.translation.width < 0 ? 1 : -1
                 swipeDirection = offset
-                withAnimation(TW.Motion.quick) { jump(to: Day.adding(offset, to: selectedDay)) }
+                withAnimation(TW.Motion.quick) {
+                    jump(to: Day.adding(offset, to: isCompact ? selectedDay : firstVisibleDay))
+                }
             }
     }
 
     private var timeline: some View {
-        ScrollViewReader { proxy in
+        let showsToday = isCompact ? selectedDay == Day.today : days.contains(Day.today)
+        return ScrollViewReader { proxy in
             ScrollView {
                 HStack(alignment: .top, spacing: 0) {
-                    HourLabels(hidesNearNow: isCompact && selectedDay == Day.today)
+                    HourLabels(hidesNearNow: isCompact && showsToday, hasGlow: showsToday)
                     ForEach(isCompact ? [selectedDay] : days, id: \.self) { day in
                         DayTimeline(day: day, entries: entries(on: day), timeboxes: timeboxes(on: day),
                                     mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:),
-                                    nowLabelInGutter: isCompact, tray: app.tray)
+                                    onEditingChange: { day, editing in
+                                        if editing { editingDays.insert(day) } else { editingDays.remove(day) }
+                                    }, nowLabelInGutter: isCompact, tray: app.tray)
                             .transition(calendarSwipeTransition)
-                            .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
-                            .background(Calendar.current.isDateInToday(day)
+                            .frame(minWidth: 0, maxWidth: .infinity)
+                            .background(Calendar.current.isDate(day, inSameDayAs: Day.today)
                                         ? Color.twAccent.opacity(TW.Size.accentTint / 2) : Color.clear)
                             .overlay(alignment: .leading) {
-                                Rectangle().fill(Color.twHairline).frame(width: 1)
+                                Rectangle().fill(Color.twTextSecondary.opacity(0.45)).frame(width: 1)
                             }
                     }
                 }
                 .padding(.vertical, TW.Space.xs)
+                .padding(.horizontal, isCompact ? TW.Space.m : 0)
+                .background {
+                    if showsToday {
+                        TimelineView(.everyMinute) { clock in
+                            let minutes = CGFloat(clock.date.timeIntervalSince(Day.start(of: Day.today)) / 60)
+                            PageGlow(placement: .calendar((isCompact ? TW.Space.m : 0) + TW.Size.hourLabelWidth / 2,
+                                                          minutes / 60 * hourHeight + TW.Space.xs))
+                        }
+                    }
+                }
             }
             .environment(\.hourHeight, hourHeight)
+            .scrollEdgeEffectHidden(isCompact, for: .bottom)
             .simultaneousGesture(pinchZoom)
             .simultaneousGesture(daySwipe)
             .scrollPosition($scrollPos)
@@ -237,8 +320,8 @@ struct CalendarView: View {
             }
             .task(id: app.tray.state == .dragging) { await autoScroll() }
             .onAppear { scrollToStart(proxy) }
-            .onChange(of: selectedDay) { scrollToStart(proxy) }
-            .onChange(of: page) { scrollToStart(proxy) }
+            .onChange(of: selectedDay) { if isCompact { scrollToStart(proxy) } }
+            .onChange(of: page) { if isCompact { scrollToStart(proxy) } }
         }
         // iPhone: Zeitachse direkt auf dem Hintergrund, unten weich ausgeblendet (Tab-Leiste und Plus liegen darüber).
         // Mac/iPad: gerahmte Karte um die Spalten.
@@ -251,10 +334,19 @@ struct CalendarView: View {
                 }
             }
         }
-        .overlay(alignment: .topTrailing) { resetZoomButton }
-        .padding(.bottom, isCompact ? 0 : TW.Space.m)
+        .overlay(alignment: .topTrailing) { if !phoneLandscape { resetZoomButton } }
+        .padding(.bottom, phoneLandscape || isCompact ? 0 : TW.Space.m)
         .frame(maxHeight: .infinity)
+        .padding(.horizontal, isCompact ? -TW.Space.m : 0)
         .layoutPriority(1)
+        #if os(macOS)
+        .background {
+            CalendarHorizontalScroll { direction in
+                guard app.section == .calendar, !showMonth, !app.tray.isDragging, editingDays.isEmpty else { return }
+                withAnimation(TW.Motion.quick) { jump(to: Day.adding(direction, to: firstVisibleDay)) }
+            }
+        }
+        #endif
         .onAppear { app.tray.hourHeight = hourHeight }
     }
 
@@ -279,9 +371,10 @@ struct CalendarView: View {
         if mode == .quests {
             let quarter: TimeInterval = 15 * 60
             let start = Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / quarter).rounded(.up) * quarter)
-            ManualEntrySheet(start: start, end: start.addingTimeInterval(3600), kind: .quest)
+            ManualEntrySheet(start: start, end: start.addingTimeInterval(3600), kind: .quest,
+                             limitsTasksToStartDay: true)
         } else {
-            ManualEntrySheet()
+            ManualEntrySheet(limitsTasksToStartDay: true)
         }
     }
 
@@ -298,7 +391,7 @@ struct CalendarView: View {
     /// Wechsel zwischen Tages- bzw. Wochenraster und Monatsansicht.
     private var viewPicker: some View {
         Picker("Ansicht", selection: $showMonth) {
-            Text("Woche").tag(false)
+            Text(visibleDayCount == 7 ? "Woche" : (visibleDayCount == 1 ? "Tag" : "Tage")).tag(false)
             Text("Monat").tag(true)
         }
         .pickerStyle(.segmented)
@@ -306,19 +399,43 @@ struct CalendarView: View {
         .fixedSize()
     }
 
-    /// Mac: ‹ Heute › blättert um sieben Tage.
+    private var dayCountPicker: some View {
+        Picker("Sichtbare Tage", selection: Binding(get: { visibleDayCount }, set: { chosenDayCount = $0 })) {
+            ForEach(1...7, id: \.self) { count in
+                Text(count == 1 ? "1 Tag" : "\(count) Tage").tag(count)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    /// iPad/Mac: ‹ Heute › blättert zwischen Kalenderwochen.
     private var pageSwitcher: some View {
         HStack(spacing: TW.Space.xs) {
-            Button { page = (page ?? 0) - 1 } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Vorige sieben Tage")
-            Button("Heute") { jump(to: Day.today) }
-                .disabled(page == 0)
-                .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xxs)
-                .background(Color.twSurface2, in: Capsule())
-            Button { page = (page ?? 0) + 1 } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Nächste sieben Tage")
+            Button { jump(to: Day.monday(of: Day.adding(-1, to: firstVisibleDay))) } label: {
+                Image(systemName: "chevron.left")
+                    .frame(width: TW.Size.chipLarge, height: TW.Size.chipLarge)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Vorherige Woche")
+            Button { jump(to: Day.today) } label: {
+                Text("Heute")
+                    .foregroundStyle(firstVisibleDay == Day.today ? Color.twTextSecondary : Color.twAccentText)
+                    .padding(.horizontal, TW.Space.s)
+                    .frame(height: TW.Size.chipLarge)
+                    .background(Color.twSurface2, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .disabled(firstVisibleDay == Day.today)
+            Button { jump(to: Day.adding(7, to: Day.monday(of: firstVisibleDay))) } label: {
+                Image(systemName: "chevron.right")
+                    .frame(width: TW.Size.chipLarge, height: TW.Size.chipLarge)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Nächste Woche")
         }
-        .buttonStyle(.borderless)
+        .twPlainButtonStyle(in: Capsule())
         .padding(.horizontal, TW.Space.s).padding(.vertical, TW.Space.xxs)
         .twGlass()
     }
@@ -327,7 +444,7 @@ struct CalendarView: View {
     /// Logbuch und Rückblick (iPhone/iPad), am Mac stattdessen eigener Tab bzw. nicht vorhanden.
     @ViewBuilder private var pageLinks: some View {
         HeaderIconButton(title: "Logbuch", systemImage: Icon.logbook) { showLogbook = true }
-        HeaderIconButton(title: "Rückblick", systemImage: Icon.review) { showReview = true }
+        HeaderIconButton(title: "Rückblick", systemImage: Icon.review) { app.section = .review }
     }
     #endif
 
@@ -352,6 +469,7 @@ struct CalendarView: View {
         HStack(alignment: .center, spacing: TW.Space.xs) {
             Text("Kalender").font(.twLargeTitle).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: TW.Space.s)
+            SystemFocusChip()
             DeviceCalendarMenu(store: deviceCalendars)
             HStack(spacing: 0) {
                 if selectedDay != Day.today {
@@ -371,7 +489,7 @@ struct CalendarView: View {
                 .menuIndicator(.hidden)
                 .accessibilityLabel("Mehr")
             }
-            .buttonStyle(.plain)
+            .twPlainButtonStyle()
             .foregroundStyle(Color.twTextPrimary)
             .twGlass(interactive: true)
         }
@@ -379,9 +497,9 @@ struct CalendarView: View {
 
     /// Weitere Aktionen: Zeit erfassen bzw. Quest planen, Logbuch und Rückblick.
     @ViewBuilder private var moreMenu: some View {
-        Button(mode == .quests ? "Quest planen" : "Zeit erfassen", systemImage: Icon.add) { showManual = true }
+        Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
         Button("Logbuch", systemImage: Icon.logbook) { showLogbook = true }
-        Button("Rückblick", systemImage: Icon.review) { showReview = true }
+        Button("Rückblick", systemImage: Icon.review) { app.section = .review }
     }
 
     /// „So 06.12“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
@@ -405,10 +523,15 @@ struct CalendarView: View {
     /// Ganztägige Gerätetermine des gewählten Tages als Kapseln, nur wenn es welche gibt.
     @ViewBuilder private var compactAllDay: some View {
         let allDay = deviceCalendars.events(on: selectedDay).filter(\.isAllDay)
-        if !allDay.isEmpty {
+        let due = reminders.onDay(selectedDay).filter { !$0.hasTime }
+        if !allDay.isEmpty || !due.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: TW.Space.xs) { ForEach(allDay) { DeviceEventLabel(event: $0) } }
+                HStack(spacing: TW.Space.xs) {
+                    ForEach(allDay) { DeviceEventLabel(event: $0) }
+                    ForEach(due) { DeviceReminderRow(reminder: $0, calendarHeight: TW.Size.tapTarget).fixedSize() }
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, TW.Space.xxs)
         }
     }
@@ -437,8 +560,8 @@ struct CalendarView: View {
 
     /// Noch bevorstehende geplante Zeit mit Quest (Quest-Timeboxen und Plan-Blöcke) in der Woche ab `weekStart`.
     private func plannedQuestSeconds(inWeekOf weekStart: Date) -> TimeInterval {
-        let end = Day.adding(7, to: weekStart)
-        return timeboxes.filter { $0.quest != nil && $0.end > .now && $0.start >= weekStart && $0.start < end }
+        let end = Day.start(of: Day.adding(7, to: weekStart))
+        return allTimeboxes.filter { $0.quest != nil && $0.end > .now && $0.start >= Day.start(of: weekStart) && $0.start < end }
             .reduce(0) { $0 + TWFormat.span(from: max($1.start, .now), to: $1.end) }
     }
 
@@ -513,7 +636,7 @@ struct CalendarView: View {
     /// Wochentag, Zahl im Kreis, darunter Plan-Punkt (geplante Aufgaben) und erfasste Zeit (nur wenn > 0).
     private func dayButton(_ day: Date) -> some View {
         let isSelected = day == selectedDay
-        let isToday = Calendar.current.isDateInToday(day)
+        let isToday = Calendar.current.isDate(day, inSameDayAs: Day.today)
         let tracked = total(entries(on: day))
         let planned = plannedSeconds(on: day)
         return Button { selectedDay = day } label: {
@@ -522,10 +645,10 @@ struct CalendarView: View {
                     .font(.twCaption)
                     .fontWeight(isSelected ? .bold : .medium)
                     .lineLimit(1)
-                    .foregroundStyle(isSelected ? Color.twAccent : Color.twTextSecondary)
+                    .foregroundStyle(isSelected ? Color.twAccentText : Color.twTextSecondary)
                 Text(day.formatted(.dateTime.day()))
                     .font(.system(.body, design: .rounded, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccent : Color.twTextPrimary))
+                    .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccentText : Color.twTextPrimary))
                     .frame(width: dayCircle, height: dayCircle)
                     .background(Circle().fill(isSelected ? Color.twAccent : Color.clear))
                 DayBar(tracked: tracked / Self.dayCapacity, planned: planned / Self.dayCapacity)
@@ -534,7 +657,7 @@ struct CalendarView: View {
             .frame(maxWidth: .infinity, minHeight: TW.Size.weekStripHeight - 4)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .transition(calendarSwipeTransition)
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((tracked > 0 ? "\(TWFormat.duration(tracked)) erfasst" : "Keine Zeit erfasst")
@@ -578,31 +701,51 @@ struct CalendarView: View {
         if shown.contains(where: { deviceCalendars.events(on: $0).contains(where: \.isAllDay) }) {
             AllDayRow(days: shown, events: { deviceCalendars.events(on: $0) })
         }
+        if shown.contains(where: { reminders.onDay($0).contains { !$0.hasTime } }) {
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: TW.Size.hourLabelWidth, height: 1)
+                ForEach(shown, id: \.self) { day in
+                    VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                        ForEach(reminders.onDay(day).filter { !$0.hasTime }) { DeviceReminderRow(reminder: $0, calendarHeight: TW.Size.tapTarget) }
+                    }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
     }
 
     private var dayHeaders: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: TW.Size.hourLabelWidth, height: 1)
             ForEach(days, id: \.self) { day in
-                let isToday = Calendar.current.isDateInToday(day)
+                let isToday = Calendar.current.isDate(day, inSameDayAs: Day.today)
                 let tracked = total(entries(on: day))
                 HStack(spacing: TW.Space.xxs) {
                     Text(day.formatted(.dateTime.weekday(.abbreviated).day()))
                         .font(.twMeta.weight(.semibold))
-                        .foregroundStyle(isToday ? Color.twAccent : Color.twTextPrimary)
+                        .foregroundStyle(isToday ? Color.twAccentText : Color.twTextPrimary)
                     Spacer(minLength: 0)
-                    if tracked > 0 {
-                        Text(TWFormat.hmm(tracked))
-                            .font(.twCaption).monospacedDigit()
-                            .foregroundStyle(isToday ? Color.twAccent : Color.twTextSecondary)
+                    if tracked > 0 && !phoneLandscape {
+                        ViewThatFits(in: .horizontal) {
+                            Text(TWFormat.hmm(tracked))
+                                .font(.twCaption).monospacedDigit()
+                                .foregroundStyle(isToday ? Color.twAccentText : Color.twTextSecondary)
+                            Color.clear.frame(width: 0, height: 0)
+                        }
+                        .layoutPriority(-1)
                     }
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, TW.Space.xs)
-                .frame(minWidth: TW.Size.calendarDayMinWidth, maxWidth: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .padding(.vertical, TW.Space.xs)
             }
         }
+    }
+
+    /// Aufgaben des gewählten Tages plus Aufgaben ohne Datum; Erinnerungen stehen schon im Tag und bleiben draußen.
+    private var trayTasks: [TaskItem] {
+        let day = plannedTasks.filter { !$0.isDone && $0.day.map { Calendar.current.isDate($0, inSameDayAs: selectedDay) } == true }
+        return day + unscheduledTasks.filter { !$0.isDone }
     }
 
     /// Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene; Habits und Quests liefert sie selbst).
@@ -610,7 +753,9 @@ struct CalendarView: View {
         // Verdeckte Tabs leben weiter; nur die sichtbare Ansicht darf die gemeinsame Ablage füllen.
         guard app.section == .calendar else { return }
         if mode == .tasks {
-            app.tray.configure(title: "Geplant", tracksHover: true, tasks: plannedForSelectedDay)
+            app.tray.configure(title: "Geplant", tracksHover: true, tasks: trayTasks)
+            // Erinnerungen haben immer ein Datum und stehen schon im Tag; sie gehören nicht in die Ablage.
+            app.tray.reminders = []
         } else {
             app.tray.release("Geplant")
         }
@@ -642,11 +787,11 @@ struct CalendarView: View {
         let shown = isCompact ? [selectedDay] : days
         let hour: Int
         if shown.contains(Day.today) {
-            hour = Calendar.current.component(.hour, from: .now) - 3
+            hour = Int(Date.now.timeIntervalSince(Day.start(of: Day.today)) / 3600) - 3
         } else if let first = shown.flatMap(entries(on:)).map(\.start).min() {
-            hour = Calendar.current.component(.hour, from: first) - 1
+            hour = Int(first.timeIntervalSince(Day.start(of: Day.label(for: first))) / 3600) - 1
         } else {
-            hour = 8
+            hour = max(0, (8 * 60 - Day.startMinutes) / 60)
         }
         timelineOffset = max(0, CGFloat(hour) * hourHeight + PlannedTrayModel.topInset)
         proxy.scrollTo(max(0, hour), anchor: .top)
@@ -701,3 +846,41 @@ struct WeekRing: View {
         .frame(width: 20, height: 20)
     }
 }
+
+#if os(macOS)
+/// Horizontale Trackpad-Bewegungen blättern den sichtbaren Zeitraum, vertikales Scrollen bleibt erhalten.
+private struct CalendarHorizontalScroll: NSViewRepresentable {
+    var onSwipe: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.view = view
+        context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak coordinator = context.coordinator] event in
+            guard let coordinator, let view = coordinator.view, let window = view.window,
+                  event.window === window, view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
+                  event.momentumPhase.isEmpty else { return event }
+            if event.phase == .began { coordinator.delta = 0 }
+            if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+                coordinator.delta += event.scrollingDeltaX
+            }
+            if event.phase == .ended || (!event.hasPreciseScrollingDeltas && event.phase.isEmpty) {
+                if abs(coordinator.delta) > 25 { coordinator.onSwipe(coordinator.delta < 0 ? 1 : -1) }
+                coordinator.delta = 0
+            }
+            return event
+        }
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { context.coordinator.onSwipe = onSwipe }
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+    }
+    final class Coordinator {
+        weak var view: NSView?
+        var monitor: Any?
+        var delta: CGFloat = 0
+        var onSwipe: (Int) -> Void = { _ in }
+    }
+}
+#endif

@@ -8,13 +8,17 @@ struct TWDatePopover: View {
     @Binding var selection: Date
     var range: ClosedRange<Date>? = nil
     var onPick: () -> Void = {}
+    var onSomeday: (() -> Void)? = nil
+    var isSomeday = false
     @State private var month: Date
     private let cal = Calendar.current
 
-    init(selection: Binding<Date>, range: ClosedRange<Date>? = nil, onPick: @escaping () -> Void = {}) {
+    init(selection: Binding<Date>, range: ClosedRange<Date>? = nil, onSomeday: (() -> Void)? = nil, isSomeday: Bool = false, onPick: @escaping () -> Void = {}) {
         _selection = selection
         self.range = range
         self.onPick = onPick
+        self.onSomeday = onSomeday
+        self.isSomeday = isSomeday
         let start = Calendar.current.dateInterval(of: .month, for: selection.wrappedValue)?.start
         _month = State(initialValue: start ?? selection.wrappedValue)
     }
@@ -22,7 +26,7 @@ struct TWDatePopover: View {
     var body: some View {
         VStack(spacing: TW.Space.s) {
             HStack {
-                Text(selection.formatted(.dateTime.day().month(.abbreviated).year()))
+                Text(isSomeday ? "Irgendwann" : selection.formatted(.dateTime.day().month(.abbreviated).year()))
                     .font(.twBody)
                     .foregroundStyle(Color.twTextPrimary)
                 Spacer()
@@ -42,7 +46,7 @@ struct TWDatePopover: View {
                 Button("Nächster Monat", systemImage: "chevron.right") { shiftMonth(1) }
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(.plain)
+            .twPlainButtonStyle(outset: TW.Space.xxs)
             .foregroundStyle(Color.twTextSecondary)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 2) {
@@ -57,11 +61,17 @@ struct TWDatePopover: View {
             }
 
             HStack {
+                if let onSomeday {
+                    Button("Irgendwann", action: onSomeday)
+                        .font(.twMeta)
+                        .twPlainButtonStyle(outset: TW.Space.xxs)
+                        .foregroundStyle(Color.twAccentText)
+                }
                 Spacer()
                 Button("Heute") { pick(Day.today) }
                     .font(.twMeta)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.twAccent)
+                    .twPlainButtonStyle(outset: TW.Space.xxs)
+                    .foregroundStyle(Color.twAccentText)
                     .disabled(!isAllowed(Day.today))
             }
         }
@@ -70,7 +80,7 @@ struct TWDatePopover: View {
     }
 
     private func dayCell(_ day: Date) -> some View {
-        let isSelected = cal.isDate(day, inSameDayAs: selection)
+        let isSelected = !isSomeday && cal.isDate(day, inSameDayAs: selection)
         let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
         let isToday = cal.isDateInToday(day)
         return Button { pick(day) } label: {
@@ -79,14 +89,14 @@ struct TWDatePopover: View {
                 .fontWeight(isToday || isSelected ? .semibold : .regular)
                 .foregroundStyle(isSelected ? Color.twBackground
                                  : isToday ? Color.twAccent
-                                 : inMonth ? Color.twTextPrimary : Color.twTextSecondary.opacity(0.6))
+                                 : inMonth ? Color.twTextPrimary : Color.twTextSecondary)
                 .frame(maxWidth: .infinity, minHeight: 34)
                 .background { if isSelected { RoundedRectangle.tw(TW.Radius.s).fill(Color.twTextPrimary) } }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .disabled(!isAllowed(day))
-        .opacity(isAllowed(day) ? 1 : 0.35)
+        .opacity(isAllowed(day) ? 1 : 0.7)
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide).year()))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -137,7 +147,7 @@ struct TWDateField: View {
             .font(.twMeta)
             .buttonStyle(.glass)
             .popover(isPresented: $open) {
-                TWDatePopover(selection: $date, range: range) { open = false }
+                TWDatePopover(selection: $date, range: range, onPick: { open = false })
                     .presentationCompactAdaptation(.popover)
             }
         }

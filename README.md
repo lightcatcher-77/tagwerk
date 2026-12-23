@@ -11,12 +11,17 @@ Persönliche Aufgaben- und Fokus-App für Mac, iPhone und iPad. Entwickelt mit S
 - **Rückblick und Logbuch:** Wochenübersicht, erledigte Aufgaben und Reflexion.
 - **Mac-Kürzel:** `H P C F Q R` für Bereiche, `N` für eine Aufgabe, `V` für Sonstiges; auf der Aufgabe unter dem Mauszeiger: Leertaste für Timer, `X` erledigt, `T/D/W` für heute/morgen/nächste Woche, `⌘⌫` löschen.
 
-Die Daten liegen lokal in SwiftData. Die Modelle sind für eine spätere iCloud-Synchronisierung vorbereitet; dafür ist ein Apple-Developer-Account erforderlich. Beim ersten Start werden Beispieldaten angelegt.
+## iCloud auf Mac, iPhone und iPad
+
+Tagwerk behält die vorhandene lokale Datenbank und synchronisiert sie über die private CloudKit-Datenbank des angemeldeten Apple Accounts. Auf allen drei Geräten muss derselbe iCloud-Account für Tagwerk aktiviert sein. Beim ersten Abgleich kommen die bisherigen Aufgaben der Geräte zusammen. Neue Installationen legen keine zusätzlichen Beispieldaten an.
+
+Start, Pause, Fortsetzen, Aufgabenwechsel und Stopp gelten geräteübergreifend. Auch die Rundenzahl und Phasendauer eines gestarteten Pomodoros werden mitgegeben. Beim Öffnen berechnet Tagwerk den Stand aus den ursprünglichen Zeitstempeln. Änderungen treffen ein, sobald iCloud sie zustellt. Offline erstellte Timerbefehle werden beim Wiederverbinden zeitlich eingeordnet.
+
+Das App-Target verwendet den Container `iCloud.com.lightcatcher77.tagwerk` mit automatischer Signierung. Für TestFlight oder den App Store muss das CloudKit-Schema nach den Entwicklungstests in die Produktionsumgebung übernommen werden.
 
 ## Noch offen
 
 - Wiederkehrende Aufgaben, `⌘K`-Befehlsleiste und Kürzelübersicht (`?`).
-- iCloud-Synchronisierung und Prüfung der SwiftData-Migration für Habit und Timebox.
 - Ziehen-und-Planen: universelles Anheben auf allen Ansichten, Ziel-Dock und Spring-Loading; die vorhandene Ablage und Kalender-Drops decken Teile des Entwurfs ab.
 - Xcode-Build und Prüfung auf Mac sowie iPhone/iPad-Simulator für Änderungen, die in der Cloud entstanden sind.
 

@@ -1,28 +1,6 @@
 import SwiftUI
 import SwiftData
 
-/// Knopf für Habits (Start, Plan, Quest-Detail): öffnet die Liste der Habits.
-/// Unten links gegenüber vom Plus (ControlLayer), auf iPhone und Mac.
-struct HabitButton: View {
-    var mode: HabitPanel.Mode
-    @State private var open = false
-
-    var body: some View {
-        Button { open = true } label: {
-            Image(systemName: Icon.habit)
-                .font(.twSection)
-                .frame(width: TW.Size.addButton, height: TW.Size.addButton)
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel("Habits")
-        .popover(isPresented: $open) {
-            HabitPanel(mode: mode) { open = false }
-                .presentationCompactAdaptation(.popover)
-        }
-    }
-}
-
 /// Liste der Habits. Start: Habits für heute wählen (oben/unten in die Liste). Plan: zusätzlich
 /// Wochentage wählen, die Habits kommen in jeden gewählten Tag. Quest: neue Habits anlegen und
 /// vorhandene der Quest zuordnen.
@@ -42,7 +20,7 @@ struct HabitPanel: View {
     @State private var days: Set<Date> = [Day.today]
     @State private var atTop = false
     @State private var newName = ""
-    @State private var newMinutes = 30
+    @State private var newMinutes = "30"
     @State private var editingHabit: Habit?
     @FocusState private var newFocused: Bool
 
@@ -71,30 +49,39 @@ struct HabitPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            if case .week = mode { dayChips }
-            if !isQuestMode { positionToggle }
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(listed) { habit in row(habit) }
+                VStack(alignment: .leading, spacing: TW.Space.m) {
+                    newField
+                    if case .week = mode { dayChips }
+                    if !listed.isEmpty {
+                        Text(isQuestMode ? "Habits zuordnen" : "Habits auswählen")
+                            .font(.twSection)
+                        VStack(spacing: TW.Space.xs) {
+                            ForEach(listed) { habit in row(habit) }
+                        }
+                    }
                 }
             }
-            .frame(maxHeight: 260)
-            if listed.isEmpty {
-                Text(isQuestMode ? "Keine weiteren Habits." : "Noch keine Habits. Lege unten den ersten an.")
-                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            }
-            newField
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
             if !isQuestMode {
+                positionToggle
                 Button(action: add) {
                     Text(addTitle).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
+                .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                 .tint(.twAccent)
                 .disabled(selected.isEmpty || targetDays.isEmpty)
             }
         }
         .padding(TW.Space.m)
-        .frame(width: 300)
+        #if os(macOS)
+        .frame(width: TW.Size.sheetMinWidth, height: TW.Size.sheetMinHeight)
+        #else
+        .frame(idealWidth: TW.Size.sheetMinWidth, maxWidth: .infinity,
+               idealHeight: TW.Size.sheetMinHeight, maxHeight: .infinity, alignment: .top)
+        #endif
         .sheet(item: $editingHabit) { HabitEditSheet(habit: $0) }
     }
 
@@ -119,7 +106,7 @@ struct HabitPanel: View {
                     .foregroundStyle(on ? Color.twOnAccent : Color.twTextPrimary)
                     .background(on ? Color.twAccent : Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -139,7 +126,7 @@ struct HabitPanel: View {
                         .background(on ? Color.twSurface2 : Color.clear, in: RoundedRectangle.tw(TW.Radius.xs))
                         .foregroundStyle(on ? Color.twTextPrimary : Color.twTextSecondary)
                 }
-                .buttonStyle(.plain)
+                .twPlainButtonStyle()
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -164,17 +151,27 @@ struct HabitPanel: View {
                     Image(systemName: on ? Icon.selected : Icon.unselected)
                         .foregroundStyle(on ? Color.twAccent : Color.twTextSecondary)
                 }
-                Text(habit.name).font(.twTask).foregroundStyle(Color.twTextPrimary)
-                Spacer(minLength: 0)
-                if let quest = habit.quest {
-                    Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-                    Text(quest.name).font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    Text(habit.name).font(.twTask).foregroundStyle(Color.twTextPrimary)
+                    if let quest = habit.quest {
+                        HStack(spacing: TW.Space.dot) {
+                            Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                            Text(quest.name).font(.twCaption).foregroundStyle(Color.twTextSecondary)
+                        }
+                    }
                 }
+                Spacer(minLength: 0)
+                Text("\(habit.durationMinutes) Min.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .fixedSize()
             }
+            .multilineTextAlignment(.leading)
             .frame(minHeight: TW.Size.tapTarget)
+            .padding(.horizontal, TW.Space.s)
+            .padding(.vertical, TW.Space.xs)
+            .background(on ? Color.twAccent.opacity(0.16) : Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.s))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .twPlainButtonStyle()
         .contextMenu {
             Button("Habit bearbeiten", systemImage: Icon.edit) { editingHabit = habit }
         }
@@ -186,46 +183,38 @@ struct HabitPanel: View {
     }
 
     private var newField: some View {
-        VStack(spacing: TW.Space.xs) {
-        HStack(spacing: TW.Space.xs) {
-            TextField("Neuer Habit …", text: $newName)
+        VStack(alignment: .leading, spacing: TW.Space.xs) {
+            Text("Neuer Habit").font(.twSection)
+            TextField("Name des Habits", text: $newName)
                 .font(.twTask).textFieldStyle(.plain)
                 .focused($newFocused)
                 .onSubmit(create)
-            Button(action: create) {
-                Image(systemName: Icon.add)
-                    .font(.twCaption.weight(.semibold))
-                    .foregroundStyle(Color.twOnAccent)
-                    .frame(width: TW.Size.chipSmall, height: TW.Size.chipSmall)
-                    .background(Color.twAccent, in: Circle())
+                .frame(minHeight: TW.Size.tapTarget)
+            Divider()
+            HStack(spacing: TW.Space.s) {
+                HabitDurationField(text: $newMinutes)
+                Spacer(minLength: 0)
+                Button("Anlegen", action: create)
+                    .buttonStyle(.glassProminent)
+                    .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
+                    .tint(.twAccent)
+                    .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              HabitDurationField.minutes(newMinutes) == nil)
             }
-            .buttonStyle(.plain)
-            .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            .accessibilityLabel("Habit anlegen")
         }
-        .padding(.leading, TW.Space.s)
-        .padding(.trailing, TW.Space.xxs)
-        .frame(minHeight: TW.Size.inputHeight)
-        .overlay {
-            RoundedRectangle.tw(TW.Radius.s)
-                .strokeBorder(Color.twHairline, style: StrokeStyle(lineWidth: 1, dash: TW.Size.inputDash))
-        }
-        Stepper(value: $newMinutes, in: 5...480, step: 5) {
-            LabeledContent("Kalenderdauer", value: TWFormat.duration(TimeInterval(newMinutes * 60)))
-                .font(.twMeta)
-        }
-        }
+        .padding(TW.Space.s)
+        .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
     }
 
     private func create() {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
-        let habit = Habit(name: name, quest: presetQuest, deliverable: presetDeliverable, durationMinutes: newMinutes)
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let minutes = HabitDurationField.minutes(newMinutes) else { return }
+        let habit = Habit(name: name, quest: presetQuest, deliverable: presetDeliverable, durationMinutes: minutes)
         context.insert(habit)
         try? context.save()
         if !isQuestMode { selected.insert(habit.persistentModelID) }
         newName = ""
-        newFocused = true
+        newFocused = false
     }
 
     /// Legt je Habit und Tag eine Aufgabe an; ein Habit, das an dem Tag schon steht (auch erledigt), wird übersprungen.
@@ -258,25 +247,55 @@ struct HabitPanel: View {
     }
 }
 
+private struct HabitDurationField: View {
+    @Binding var text: String
+
+    static func minutes(_ text: String) -> Int? {
+        guard text.allSatisfy(\.isNumber), let value = Int(text), (5...480).contains(value) else { return nil }
+        return value
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TW.Space.xxs) {
+            HStack(spacing: TW.Space.xs) {
+                Text("Dauer")
+                TextField("30", text: $text)
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                    .textFieldStyle(.plain)
+                    .multilineTextAlignment(.center)
+                    .monospacedDigit()
+                    .frame(width: TW.Size.tapTarget + TW.Space.m, height: TW.Size.tapTarget)
+                    .background(Color.twSurface2, in: RoundedRectangle.tw(TW.Radius.s))
+                    .accessibilityLabel("Dauer in Minuten")
+                Text("Min.")
+            }
+            .font(.twBody)
+            if Self.minutes(text) == nil {
+                Text("5 bis 480 Minuten eingeben").font(.twCaption).foregroundStyle(Color.twTextSecondary)
+            }
+        }
+    }
+}
+
 struct HabitEditSheet: View {
     let habit: Habit
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
-    @State private var minutes: Int
+    @State private var minutes: String
 
     init(habit: Habit) {
         self.habit = habit
         _name = State(initialValue: habit.name)
-        _minutes = State(initialValue: habit.durationMinutes)
+        _minutes = State(initialValue: String(habit.durationMinutes))
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
-                Stepper(value: $minutes, in: 5...480, step: 5) {
-                    LabeledContent("Kalenderdauer", value: TWFormat.duration(TimeInterval(minutes * 60)))
-                }
+                HabitDurationField(text: $minutes)
             }
             .navigationTitle("Habit bearbeiten")
             .toolbar {
@@ -284,12 +303,12 @@ struct HabitEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sichern") {
                         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !trimmed.isEmpty else { return }
+                        guard !trimmed.isEmpty, let minutes = HabitDurationField.minutes(minutes) else { return }
                         habit.name = trimmed
                         habit.durationMinutes = minutes
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || HabitDurationField.minutes(minutes) == nil)
                 }
             }
         }

@@ -7,33 +7,45 @@ struct TagwerkApp: App {
     @State private var timer: TimerStore
     @State private var app = AppState()
     private let container: ModelContainer
+    static private(set) var cloudSync: CloudSync?
+    /// App und Siri verwenden denselben lokalen Kontext und dieselbe Store-Datei.
+    static let sharedContainer: ModelContainer = {
+        let config = ModelConfiguration("Tagwerk-v2", cloudKitDatabase: .private("iCloud.com.lightcatcher77.tagwerk"))
+        do {
+            let schema = Schema([Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self,
+                                 Timebox.self, Habit.self, WeekReflection.self, TimerCommand.self])
+            let local = ModelConfiguration(config.name, url: config.url, cloudKitDatabase: .none)
+            let container = try ModelContainer(for: schema, configurations: [local])
+            cloudSync = CloudSync {
+                try ModelContainer(for: schema, configurations: [config])
+            }
+            return container
+        } catch {
+            fatalError("Datenbank konnte nicht geöffnet werden: \(error)")
+        }
+    }()
     #if os(macOS)
     @NSApplicationDelegateAdaptor private var appDelegate: TagwerkAppDelegate
+    #else
+    @UIApplicationDelegateAdaptor private var appDelegate: TagwerkAppDelegate
     #endif
 
+    /// Beim Umschalten des Designs wird die Ansicht neu aufgebaut, damit alle Tokens neu gelesen werden.
+    @AppStorage(SettingKey.designStyle) private var designStyle = DesignStyle.classic.rawValue
+    @AppStorage(SettingKey.dayStartMinutes) private var dayStartMinutes = 0
+
     init() {
+        #if DEBUG
+        TheoSync.importDebugPairing()
+        #endif
+        Font.registerTagwerkFonts()
         let toasts = ToastCenter()
         _toasts = State(initialValue: toasts)
         let timer = TimerStore(toasts: toasts)
         _timer = State(initialValue: timer)
 
-        // Prototyp: Daten nur lokal auf dem Gerät. Für iCloud-Sync später
-        // `cloudKitDatabase: .automatic` setzen und die iCloud-Fähigkeit aktivieren.
-        // Neuer Name, weil sich das Schema geändert hat (Tag optional, Reflexion):
-        // So startet die App mit frischer Datenbank statt an einer Migration zu scheitern.
-        let config = ModelConfiguration("Tagwerk-v2", cloudKitDatabase: .none)
-        do {
-            container = try ModelContainer(for: Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self,
-                                           Timebox.self, Habit.self, WeekReflection.self, configurations: config)
-        } catch {
-            fatalError("Datenbank konnte nicht geöffnet werden: \(error)")
-        }
+        container = Self.sharedContainer
 
-        let sampleKey = "didInsertSampleData-v2"
-        if !UserDefaults.standard.bool(forKey: sampleKey) {
-            SampleData.insert(into: container.mainContext)
-            UserDefaults.standard.set(true, forKey: sampleKey)
-        }
         timer.restore(from: container.mainContext)
         #if os(macOS)
         TagwerkAppDelegate.timer = timer
@@ -62,11 +74,20 @@ struct TagwerkApp: App {
                 .environment(timer)
                 .environment(app)
                 .tint(.twAccent)
+                .font(.twBody) // Standard für Texte ohne eigene Schrift (Obsidian: Nunito Sans)
+                .id("\(designStyle)-\(dayStartMinutes)")
         }
         .modelContainer(container)
+        #if os(macOS)
+        .commands { KeyboardShortcutsCommands(app: app) }
+        #endif
 
         #if os(macOS)
         Settings { SettingsView() }
+        Window("Tastaturkurzbefehle", id: "keyboard-shortcuts") {
+            KeyboardShortcutsView()
+        }
+        .defaultSize(width: 560, height: 680)
         #endif
     }
 }
@@ -77,15 +98,78 @@ struct TagwerkApp: App {
 final class TagwerkAppDelegate: NSObject, NSApplicationDelegate {
     static weak var timer: TimerStore?
 
-    func application(_ application: NSApplication, open urls: [URL]) {
-        urls.forEach { Self.timer?.handle($0) }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.registerForRemoteNotifications()
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // SwiftUI würde für den Link zusätzlich ein Fenster der WindowGroup öffnen.
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleLink(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    @objc private func handleLink(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        guard let link = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: link) else { return }
+        Self.timer?.handle(url)
+    }
+}
+#else
+final class TagwerkAppDelegate: NSObject, UIApplicationDelegate {
+    static var phoneOrientations: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .phone ? Self.phoneOrientations : .all
+    }
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.registerForRemoteNotifications()
+        return true
     }
 }
 #endif
 
 /// Wählt die Navigation je Plattform; Inhalte und Komponenten sind identisch.
 struct RootView: View {
+    @Query(sort: [SortDescriptor(\TimerCommand.issuedAt), SortDescriptor(\TimerCommand.tieBreaker)])
+    private var timerCommands: [TimerCommand]
+    @Query private var timerTasks: [TaskItem]
     @Environment(TimerStore.self) private var timer
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var modelContext
+    private let deviceCalendars = DeviceCalendarStore.shared
+
+    /// CloudKit kann Befehl und zugehörige Aufgabe in getrennten Änderungen liefern.
+    private struct TimerSyncState: Equatable {
+        var id: String?
+        var issuedAt: Date?
+        var taskUID: UUID?
+        var taskPresent: Bool
+        var taskDone: Bool
+        var running: Bool
+        var pomodoro: Bool
+        var rest: Bool
+        var round: Int
+        var rounds: Int
+        var focusLength: Double
+        var restLength: Double
+        var remaining: Double?
+    }
+
+    private var timerSyncState: TimerSyncState {
+        let command = timerCommands.last
+        let item = command?.taskUID.flatMap { uid in timerTasks.first { $0.uid == uid } }
+        return TimerSyncState(id: command?.tieBreaker, issuedAt: command?.issuedAt,
+                              taskUID: command?.taskUID, taskPresent: item != nil,
+                              taskDone: item?.isDone ?? false, running: command?.running ?? false,
+                              pomodoro: command?.pomodoro ?? false, rest: command?.rest ?? false,
+                              round: command?.round ?? 0, rounds: command?.rounds ?? 0,
+                              focusLength: command?.focusLength ?? 0, restLength: command?.restLength ?? 0,
+                              remaining: command?.remaining)
+    }
 
     var body: some View {
         Group {
@@ -98,7 +182,43 @@ struct RootView: View {
         .sensoryFeedback(trigger: timer.task?.persistentModelID) { _, new in
             new == nil ? .stop : .start
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                do {
+                    try await TheoSync.shared.sync(context: modelContext)
+                    if TheoSync.secret() != nil && UserDefaults.standard.string(forKey: TheoSync.urlKey)?.isEmpty == false {
+                        TheoSync.shared.lastSuccess = .now
+                        TheoSync.shared.hasError = false
+                    }
+                } catch {
+                    TheoSync.shared.hasError = true
+                    print("Theo-Abgleich fehlgeschlagen: \(error)")
+                }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: scenePhase == .background) {
+            guard scenePhase != .background else { return }
+            await TagwerkApp.cloudSync?.watchTimer(in: modelContext)
+        }
         .modifier(ActiveQuestSync())
+        .modifier(SiriQuestSync())
+        .modifier(PastCaptureSheet())
+        // Auch nachträglich eingetroffene Befehlsfelder und Aufgabenänderungen übernehmen.
+        .onChange(of: timerSyncState, initial: true) { timer.refresh() }
+        .task(id: scenePhase) {
+            guard scenePhase != .background else { return }
+            if scenePhase == .active {
+                timer.refresh()
+                DeviceReminderStore.shared.refresh()
+                await SystemFocusFilter.shared.refresh()
+            }
+            while !Task.isCancelled {
+                deviceCalendars.refreshIfNeeded()
+                try? await Task.sleep(for: .seconds(max(1, deviceCalendars.secondsUntilRefresh)))
+            }
+        }
     }
 }
 
@@ -111,7 +231,7 @@ private struct ActiveQuestSync: ViewModifier {
     /// Ändert sich bei neuer Timebox, verschobenen Zeiten oder anderem Timer-Ziel.
     private var key: [Double] {
         timeboxes.flatMap { [$0.start.timeIntervalSince1970, $0.end.timeIntervalSince1970] }
-            + [Double(timer.task?.uid.hashValue ?? 0)]
+            + [Double(timer.task?.uid.hashValue ?? 0), timer.isRunning ? 1 : 0]
     }
 
     func body(content: Content) -> some View {
@@ -121,19 +241,29 @@ private struct ActiveQuestSync: ViewModifier {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        // Startet ein Timer (auch auf einem anderen Gerät), gilt wieder der Filter auf seine Quest.
+        .onChange(of: timer.isRunning ? timer.task?.uid : nil) { _, started in
+            guard started != nil else { return }
+            app.questFilter = nil
+            app.autoFilterOff = false
+        }
     }
 
     private func update() {
         let now = Date.now
         let running = timeboxes.first { $0.start <= now && now < $0.end }?.quest
-        app.activeQuest = (timer.task?.quest ?? running)?.persistentModelID
+        app.activeQuest = ((timer.isRunning ? timer.task?.quest : nil) ?? running)?.persistentModelID
     }
 }
 
 /// Steuerebene unten: Schnelleingabe, Undo-Toast und Timer-Pille (Glas über soliden Inhalten).
 struct ControlLayer: View {
     var showPill = true
+    @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Namespace private var dockGlassSpace
+    #if os(iOS)
+    @State private var keyboardVisible = false
+    #endif
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -154,7 +284,8 @@ struct ControlLayer: View {
                 (sizeClass == .compact && app.focusedTaskInput != nil && !app.showQuickInput) {
                 // Mehrfachauswahl und Fokus-Ansicht (Mac) ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
-                QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last : nil) { app.showQuickInput = false }
+                QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last :
+                    (app.section == .today ? quests.first { $0.persistentModelID == app.effectiveQuestFilter } : nil)) { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else {
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille.
@@ -166,8 +297,6 @@ struct ControlLayer: View {
                                             (app.tray.state == .dragging && app.tray.dragStartedInTray)
                                             ? AblageTray.openHeight : AblageTray.chipSize.height)
                     }
-                    if app.section == .today { HabitButton(mode: .today) }
-                    if app.section == .plan { HabitButton(mode: .week) }
                     Spacer(minLength: 0)
                     // Bei offener Ablage weicht das Plus (skaliert und blendet aus).
                     let trayOpen = app.tray.isShown && app.tray.state == .open
@@ -178,11 +307,13 @@ struct ControlLayer: View {
                     }
                     .buttonStyle(.glassProminent)
                     .buttonBorderShape(.circle)
+                    .twHoverHighlight(in: Circle())
                     .tint(.twAccent)
                     .scaleEffect(trayOpen ? 0.6 : 1)
                     .opacity(trayOpen ? 0 : 1)
                     .allowsHitTesting(!trayOpen)
-                    .accessibilityLabel("Neu")
+                    .accessibilityHidden(trayOpen)
+                    .accessibilityLabel("Aufgabe oder Habit hinzufügen")
                 }
                 .overlay(alignment: .bottomLeading) {
                     if app.tray.isShown && !usesSideTray {
@@ -190,14 +321,14 @@ struct ControlLayer: View {
                     }
                 }
             }
-            if let toast = toasts.current {
+            if let toast = toasts.current, !app.tray.isDragging {
                 UndoToast(message: toast.message, canUndo: toast.undo != nil) { toasts.undoCurrent() }
             }
             if app.selecting {
                 SelectionBar()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if showPill && timer.isActive && !app.selecting {
+            if showPill && timer.isActive && app.section != .focus && !app.selecting && !isKeyboardVisible {
                 TimerPill { app.showFocus = true }
                     .transition(.scale.combined(with: .opacity))
             }
@@ -208,6 +339,22 @@ struct ControlLayer: View {
         .animation(TW.Motion.standard, value: app.showQuickInput)
         .animation(TW.Motion.standard, value: app.selecting)
         .animation(TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion), value: app.tray.state)
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
+        #endif
+    }
+
+    private var isKeyboardVisible: Bool {
+        #if os(iOS)
+        keyboardVisible
+        #else
+        false
+        #endif
     }
 }
 
@@ -242,7 +389,7 @@ struct TargetDock: View {
                 .font(.twCaption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
-                .foregroundStyle(targetedDay == offset ? Color.white : Color.twTextPrimary)
+                .foregroundStyle(targetedDay == offset ? Color.twOnAccent : Color.twTextPrimary)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(targetedDay == offset ? Color.twAccent : Color.twSurface1, in: Capsule())
                 .overlay(Capsule().strokeBorder(targetedDay == offset ? Color.twAccent : Color.twHairline))
@@ -290,7 +437,7 @@ struct TargetDock: View {
         }
         guard let task = app.tray.draggedTask ?? task(uid: raw) else { return false }
         guard !task.isDone else { return false }
-        TaskActions.move(task, to: day, toasts: toasts)
+        app.tray.moveTasks(task, to: day, toasts: toasts)
         return true
     }
 
