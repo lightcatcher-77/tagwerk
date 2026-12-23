@@ -139,6 +139,9 @@ struct RootView: View {
     @Query private var timerTasks: [TaskItem]
     @Environment(TimerStore.self) private var timer
     @Environment(\.scenePhase) private var scenePhase
+    #if os(macOS)
+    @Environment(\.appearsActive) private var appearsActive
+    #endif
     @Environment(\.modelContext) private var modelContext
     private let deviceCalendars = DeviceCalendarStore.shared
 
@@ -171,6 +174,15 @@ struct RootView: View {
                               remaining: command?.remaining)
     }
 
+    /// Am Mac bleibt `scenePhase` auch hinter anderen Apps auf `.active`.
+    private var isInFront: Bool {
+        #if os(macOS)
+        scenePhase == .active && appearsActive
+        #else
+        scenePhase == .active
+        #endif
+    }
+
     var body: some View {
         Group {
             #if os(iOS)
@@ -198,9 +210,11 @@ struct RootView: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task(id: scenePhase == .background) {
+        // Startet bei Rückkehr in die App und bei jedem neuen Timer-Befehl neu und fragt dann sofort nach.
+        .task(id: "\(scenePhase) \(isInFront) \(timerCommands.last?.tieBreaker ?? "")") {
             guard scenePhase != .background else { return }
-            await TagwerkApp.cloudSync?.watchTimer(in: modelContext)
+            await TagwerkApp.cloudSync?.watchTimer(in: modelContext, lastCommand: timerCommands.last?.issuedAt,
+                                                   active: isInFront)
         }
         .modifier(ActiveQuestSync())
         .modifier(SiriQuestSync())

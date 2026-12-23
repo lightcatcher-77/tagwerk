@@ -66,6 +66,11 @@ private struct Probe: View {
         try await Task.sleep(for: .seconds(1))
         view.layoutSubtreeIfNeeded()
         precondition(Probe.titles == ["Bearbeitet", "iPhone"] && first.title == "Bearbeitet")
+        precondition(CloudSync.pollInterval(lastCommand: .now, active: true) == .seconds(5))
+        precondition(CloudSync.pollInterval(lastCommand: .now - 299, active: true) == .seconds(5))
+        precondition(CloudSync.pollInterval(lastCommand: .now - 301, active: true) == .seconds(30))
+        precondition(CloudSync.pollInterval(lastCommand: nil, active: true) == .seconds(30))
+        precondition(CloudSync.pollInterval(lastCommand: .now, active: false) == .seconds(60))
         print("CloudSyncRegression OK")
     }
 }
