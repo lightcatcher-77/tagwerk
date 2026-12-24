@@ -269,32 +269,27 @@ struct AblageTray: View {
             chipLabel
 
             // Reiter hängen an der rechten Kante der Fläche, Karten an der oberen; beide fahren mit ihr auf und zu.
-            // Die ZStacks bleiben stehen, sonst rutscht der Inhalt beim Zuklappen hinter das Glas.
-            ZStack(alignment: .bottomLeading) {
-                if isOpen {
-                    Picker("Ablage", selection: $tab) {
-                        ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                    .frame(width: Self.openWidth - Self.chipSize.width, height: 32)
-                    .transition(reveal(from: CGSize(width: 0, height: 32),
-                                       to: CGSize(width: Self.openWidth - Self.chipSize.width, height: 32),
-                                       alignment: .trailing))
-                }
+            // Sie bleiben auch zu in der Hierarchie, sonst sind sie beim Zuklappen sofort weg statt mitzufahren.
+            Picker("Ablage", selection: $tab) {
+                ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented).labelsHidden()
+            .frame(width: Self.openWidth - Self.chipSize.width, height: 32)
+            .frame(width: isOpen ? Self.openWidth - Self.chipSize.width : 0, alignment: .trailing)
+            .clipped()
             .padding(.leading, Self.chipSize.width)
             .padding(.bottom, (Self.chipSize.height - 32) / 2)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
 
-            ZStack(alignment: .bottomLeading) {
-                if isOpen {
-                    cards
-                        .frame(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height)
-                        .transition(reveal(from: CGSize(width: Self.chipSize.width, height: 0),
-                                           to: CGSize(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height),
-                                           alignment: .topLeading))
-                }
-            }
-            .padding(.bottom, Self.chipSize.height)
+            cards
+                .frame(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height)
+                .frame(width: isOpen ? Self.openWidth : Self.chipSize.width,
+                       height: isOpen ? Self.openHeight - Self.chipSize.height : 0, alignment: .topLeading)
+                .clipped()
+                .padding(.bottom, Self.chipSize.height)
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
         }
         .background(isDropTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear,
                     in: RoundedRectangle.tw(TW.Radius.panel))
@@ -326,11 +321,6 @@ struct AblageTray: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
         .sensoryFeedback(.selection, trigger: isDropTargeted) { _, targeted in targeted }
-    }
-
-    private func reveal(from closed: CGSize, to open: CGSize, alignment: Alignment) -> AnyTransition {
-        reduceMotion ? .opacity : .modifier(active: TrayReveal(size: closed, alignment: alignment),
-                                            identity: TrayReveal(size: open, alignment: alignment))
     }
 
     private func acceptDrop() -> Bool {
@@ -457,18 +447,6 @@ struct AblageTray: View {
     /// Text beim Ziehen eines Habits bzw. einer Quest; die Karte selbst steht in `PlannedTrayModel.draggedHabit/draggedQuest`.
     static let habitPayload = "tagwerk-habit"
     static let questPayload = "tagwerk-quest"
-}
-
-/// Schneidet den Inhalt auf den gerade sichtbaren Teil der Ablage zu; er haftet an der Kante, die sich bewegt.
-private struct TrayReveal: ViewModifier {
-    let size: CGSize
-    let alignment: Alignment
-
-    func body(content: Content) -> some View {
-        content
-            .frame(width: size.width, height: size.height, alignment: alignment)
-            .clipped()
-    }
 }
 
 private struct TrayDropDelegate: DropDelegate {
