@@ -73,6 +73,10 @@ struct QuestsView: View {
             }
             .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
+            #if os(macOS)
+            // Platz für Plus und Timer-Pille, die über dem Inhalt liegen.
+            .padding(.bottom, TW.Size.addButton + TW.Space.m)
+            #endif
         }
         .background {
             Color.twBackground
