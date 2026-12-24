@@ -24,7 +24,7 @@ enum AblageTab: String, CaseIterable {
     var tasks: [TaskItem] = []
     var reminders: [DeviceReminder] = []
     var draggedReminder: DeviceReminder?
-    /// Ablage vorhanden (Kalender-Aufgabenebene, Start, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
+    /// Ablage vorhanden (Kalender, Start, iPhone-Plan), auch ohne Aufgaben: Habits und Quests gibt es immer.
     private(set) var enabled = false
     var draggedTaskID: UUID?
     var selection: [UUID: TaskItem] = [:]

@@ -143,7 +143,6 @@ struct CalendarView: View {
             }
         }
         .onChange(of: trayTasks.map(\.uid)) { syncTray() }
-        .onChange(of: mode) { syncTray() }
         .onChange(of: app.section) { syncTray() }
         .onChange(of: selectedDay) { syncTray() }
         .onChange(of: reminders.reminders.map { "\($0.id):\($0.due.timeIntervalSince1970)" }) { syncTray() }
@@ -748,17 +747,13 @@ struct CalendarView: View {
         return day + unscheduledTasks.filter { !$0.isDone }
     }
 
-    /// Ablage mit den Aufgaben des gewählten Tages füttern (nur Aufgaben-Ebene; Habits und Quests liefert sie selbst).
+    /// Ablage mit den Aufgaben des gewählten Tages füttern (in beiden Ebenen; Habits und Quests liefert sie selbst).
     private func syncTray() {
         // Verdeckte Tabs leben weiter; nur die sichtbare Ansicht darf die gemeinsame Ablage füllen.
         guard app.section == .calendar else { return }
-        if mode == .tasks {
-            app.tray.configure(title: "Geplant", tracksHover: true, tasks: trayTasks)
-            // Erinnerungen haben immer ein Datum und stehen schon im Tag; sie gehören nicht in die Ablage.
-            app.tray.reminders = []
-        } else {
-            app.tray.release("Geplant")
-        }
+        app.tray.configure(title: "Geplant", tracksHover: true, tasks: trayTasks)
+        // Erinnerungen haben immer ein Datum und stehen schon im Tag; sie gehören nicht in die Ablage.
+        app.tray.reminders = []
     }
 
     /// Beim Ziehen aus der Ablage: Zonen von 56 pt am oberen und unteren Rand der Zeitachse scrollen, Tempo steigt zum Rand.
