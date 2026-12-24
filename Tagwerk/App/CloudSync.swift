@@ -165,8 +165,10 @@ final class CloudSync {
     }
 
     static func gap(before: [String: MirrorRecord], local: [String: MirrorRecord], cloud: [String: String]) -> Gap {
-        // Ohne Änderungsmarke wurde der Datensatz noch nie hochgeladen.
-        let deleted = local.filter { cloud[$0.key] == nil && $0.value.changeTag != nil && before[$0.key]?.changeTag != nil }
+        // Ohne Änderungsmarke wurde der Datensatz noch nie hochgeladen; auch was noch hochgeladen wird, bleibt.
+        let deleted = local.filter { name, record in
+            cloud[name] == nil && record.changeTag != nil && !record.needsUpload && before[name]?.changeTag != nil
+        }
         let outdated = cloud.filter { name, tag in
             guard let record = local[name] else { return true }
             return !tag.isEmpty && record.changeTag != tag && !record.needsUpload

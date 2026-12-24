@@ -80,7 +80,8 @@ private struct Probe: View {
         func record(_ tag: String?, upload: Bool = false) -> MirrorRecord {
             MirrorRecord(entity: "TaskItem", primaryKey: 1, changeTag: tag, needsUpload: upload)
         }
-        let before = ["gleich": record("1"), "gelöscht": record("1"), "neu": record(nil), "alt": record("1")]
+        let before = ["gleich": record("1"), "gelöscht": record("1"), "neu": record(nil), "alt": record("1"),
+                      "offline": record(nil), "offline geändert": record("1", upload: true)]
         // „neu“ und „spät“ wurden erst nach der Nachfrage hochgeladen und dürfen nicht als gelöscht gelten.
         var local = before
         local["neu"] = record("1")
