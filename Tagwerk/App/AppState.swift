@@ -12,6 +12,10 @@ final class AppState {
     var section: Section = .today { didSet { endSelection() } }
     /// Geöffnete Quest-Detailseite; leer = Quests-Übersicht. Erneutes Wählen des Tabs „Quests“ leert ihn.
     var questPath: [Quest] = []
+    /// Geöffnete Habit-Unterseiten im Rückblick; leer = Rückblick.
+    var habitPath: [HabitRoute] = []
+    /// Quest-Filter der Habit-Ansichten, gilt für Karten, Kalender und Auswertung.
+    var habitFilter: HabitFilter = .all
     var showQuickInput = false
     /// Aufgabeneingabe mit aktiver Tastatur (iPhone: schwebende Knöpfe ausblenden).
     var focusedTaskInput: UUID?

@@ -97,6 +97,7 @@ struct ReviewView: View {
                     WeekSwitcher(weekStart: $weekStart)
                 }
                 tiles
+                HabitReviewCard(isWide: isWide)
                 if totalSeconds == 0 {
                     EmptyStateView(symbol: Icon.review, title: "Keine Zeit in dieser Woche",
                                    message: "Starte einen Timer oder erfasse Arbeit im Kalender.")
@@ -124,6 +125,10 @@ struct ReviewView: View {
             }
             .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
+            #if os(macOS)
+            // Platz für Plus und Timer-Pille, die über dem Inhalt liegen.
+            .padding(.bottom, TW.Size.addButton + TW.Space.m)
+            #endif
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
             isWideWindow = $0
@@ -133,6 +138,13 @@ struct ReviewView: View {
             PageGlow(placement: .review)
         }
         .navigationTitle("Rückblick")
+        .navigationDestination(for: HabitRoute.self) { route in
+            switch route {
+            case .overview: HabitsView()
+            case .habit(let habit): HabitDetailView(habit: habit)
+            case .month(let month): HabitMonthView(month: month)
+            }
+        }
         .task(id: weekStart) { loadReflection() }
     }
 

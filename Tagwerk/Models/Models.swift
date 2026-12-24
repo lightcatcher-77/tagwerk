@@ -154,6 +154,8 @@ final class Habit {
     var name: String = ""
     /// Standarddauer für einen Kalenderblock; Tagesinstanzen bleiben ohne Schätzung.
     var durationMinutes: Int = 30
+    /// SF-Symbol; Standard ist das Habit-Zeichen.
+    var symbol: String = "repeat"
     var createdAt: Date = Date.now
     var sortIndex: Int = 0
     var quest: Quest?
