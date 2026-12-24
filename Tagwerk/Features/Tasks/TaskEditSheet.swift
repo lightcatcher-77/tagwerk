@@ -569,7 +569,8 @@ private struct TaskPlanCard: View {
     }
 }
 
-private extension View {
+extension View {
+    /// Kapsel in Aufgaben- und Zeiteintrag-Fenster.
     func taskChip() -> some View {
         self.font(.twChip).foregroundStyle(Color.twTextPrimary)
             .padding(.horizontal, TW.Space.s)

@@ -462,6 +462,7 @@ Siehe 5.12. iPhone als `fullScreenCover` (Wischen nach unten minimiert in die Pi
 - Gruppiert nach Tag (`.twSection` „Mittwoch, 2. Dezember“ + Tagessumme rechts).
 - Zeile (solide, `twSurface1`, Radius 16, Höhe ≥ 52): Farbbalken 4 × 28 in Quest-Farbe · Uhrzeit „09:12–09:54“ (`.twMeta`, `monospacedDigit`) · Aufgabentitel · Dauer rechts („42 min“). Pomodoro-Sitzungen mit kleinem `scope`-Symbol.
 - Wischen: Bearbeiten (Zeiten ändern im Sheet) / Löschen. Plus: Eintrag nachtragen.
+- **Zeiteintrag-Fenster** (`ManualEntrySheet`, auch im Kalender; kein System-Formular): Kopfzeile mit „Aufgabe | Quest“ (unterstrichen) und Schließen; Titel in `.twLargeTitle` mit Quest-Farbbalken, Tippen klappt die Auswahl darunter auf; Kapseln für Quest und Tag; Zeitkarte mit Beginn und Ende groß nebeneinander (SF Pro Semibold 40 pt), Tippen öffnet Rad (iPhone/iPad) bzw. Eingabefeld (Mac), darunter „Erfasst“ oder „Geplant“ mit Dauer; unten „Entfernen“ und „Sichern“.
 - Kopf: Segment „Tag | Woche | Monat“ und Summe des Zeitraums; Filter nach Quest (Chips, horizontal scrollend).
 - Leer: `book.closed`, „Noch keine Zeit erfasst“, „Starte einen Timer an einer Aufgabe.“
 
