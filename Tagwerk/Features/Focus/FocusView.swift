@@ -79,6 +79,17 @@ struct FocusView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(iOS)
+        // Notizen laufen beim Scrollen unter der Kopfzeile aus, statt durch ihren Text zu scheinen.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: verticalInset)
+                Color.black
+            }
+            .ignoresSafeArea(edges: [.horizontal, .bottom])
+        }
+        #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             if onClose == nil { topBar }
         }
