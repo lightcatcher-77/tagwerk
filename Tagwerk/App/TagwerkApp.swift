@@ -5,7 +5,7 @@ import SwiftData
 struct TagwerkApp: App {
     @State private var toasts: ToastCenter
     @State private var timer: TimerStore
-    @State private var app = AppState()
+    @State private var app: AppState
     private let container: ModelContainer
     static private(set) var cloudSync: CloudSync?
     /// App und Siri verwenden denselben lokalen Kontext und dieselbe Store-Datei.
@@ -43,12 +43,15 @@ struct TagwerkApp: App {
         _toasts = State(initialValue: toasts)
         let timer = TimerStore(toasts: toasts)
         _timer = State(initialValue: timer)
+        let app = AppState()
+        _app = State(initialValue: app)
 
         container = Self.sharedContainer
 
         timer.restore(from: container.mainContext)
         #if os(macOS)
         TagwerkAppDelegate.timer = timer
+        TagwerkAppDelegate.appState = app
         #endif
 
         #if os(iOS)
@@ -98,9 +101,43 @@ struct TagwerkApp: App {
 @MainActor
 final class TagwerkAppDelegate: NSObject, NSApplicationDelegate {
     static weak var timer: TimerStore?
+    static weak var appState: AppState?
+
+    // KI-Deck rechnet zwischen Änderungen ab diesem Zeitpunkt selbst weiter.
+    private func publishDeckFocus() {
+        guard let timer = Self.timer else { return }
+        let status: [String: Any] = withObservationTracking {
+            let now = Date.now
+            let elapsed = timer.elapsedToday(at: now)
+            let countdown = timer.usesPomodoro
+            let state = timer.isRunning ? "running" : !timer.isActive ? "idle" : elapsed > 0 ? "paused" : "ready"
+            return ["title": timer.task?.title ?? "", "state": state,
+                    "seconds": countdown ? timer.remaining(at: now) : elapsed,
+                    "timestamp": now.timeIntervalSince1970, "countdown": countdown,
+                    "rest": countdown && timer.phase == .rest]
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.publishDeckFocus() }
+        }
+        let name = "com.lightcatcher77.tagwerk.focus.\(ProcessInfo.processInfo.processIdentifier)"
+        let board = NSPasteboard(name: .init(name))
+        board.clearContents()
+        board.setPropertyList(status, forType: .init("com.lightcatcher77.tagwerk.focus"))
+    }
+
+    private func openDeckFocus() {
+        Self.appState?.section = .focus
+        NSApp.activate()
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet && $0.isVisible }) {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            NSApp.sendAction(#selector(NSDocumentController.newDocument(_:)), to: nil, from: nil)
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.registerForRemoteNotifications()
+        publishDeckFocus()
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -114,6 +151,18 @@ final class TagwerkAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func handleLink(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
         guard let link = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
               let url = URL(string: link) else { return }
+        if url.scheme == "tagwerk", url.host == "focus" {
+            switch url.path {
+            case "/show": openDeckFocus(); return
+            case "/toggle":
+                Self.timer?.handle(url)
+                if Self.timer?.isActive == false { openDeckFocus() }
+                return
+            case "/stop" where Self.appState?.section == .focus:
+                Self.appState?.section = .today
+            default: break
+            }
+        }
         Self.timer?.handle(url)
     }
 }
