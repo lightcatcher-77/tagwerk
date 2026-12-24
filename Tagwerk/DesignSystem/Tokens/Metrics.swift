@@ -151,7 +151,8 @@ enum TW {
         static let toastActionTint: Double = 0.14
         static let pillButtonTint: Double  = 0.10
         /// Rand der runden Filter-Knöpfe (Textfarbe), damit sie sich in jedem Design vom Grund abheben
-        static let controlBorder:  Double  = 0.50
+        static let controlBorder:  Double  = 0.75
+        static let controlBorderDark: Double = 0.50
         static let dragHandleOpacity: Double = 0.45
     }
     enum Motion {

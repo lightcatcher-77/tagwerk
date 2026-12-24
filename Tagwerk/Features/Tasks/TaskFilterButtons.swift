@@ -122,8 +122,11 @@ private struct TaskFilterControlBody: View {
             .background((isActive ? Color.twAccent : (scheme == .dark ? Color.twSurface2 : .twSurface1))
                 .opacity(configuration.isPressed ? 0.85 : 1), in: Circle())
             .overlay {
-                Circle().strokeBorder(Color.twTextPrimary.opacity(isActive ? 0 : TW.Size.controlBorder), lineWidth: 1)
-                    .allowsHitTesting(false)
+                if !isActive {
+                    Circle().strokeBorder(Color.twTextPrimary.opacity(scheme == .dark ? TW.Size.controlBorderDark : TW.Size.controlBorder),
+                                          lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
             }
             .overlay {
                 Circle().fill(Color.twTextPrimary.opacity(isEnabled && hovered ? 0.10 : 0))
