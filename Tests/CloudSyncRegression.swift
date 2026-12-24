@@ -71,6 +71,45 @@ private struct Probe: View {
         precondition(CloudSync.pollInterval(lastCommand: .now - 301, active: true) == .seconds(30))
         precondition(CloudSync.pollInterval(lastCommand: nil, active: true) == .seconds(30))
         precondition(CloudSync.pollInterval(lastCommand: .now, active: false) == .seconds(60))
+        testGap()
+        try testRemove(in: directory)
         print("CloudSyncRegression OK")
+    }
+
+    @MainActor static func testGap() {
+        func record(_ tag: String?, upload: Bool = false) -> MirrorRecord {
+            MirrorRecord(entity: "TaskItem", primaryKey: 1, changeTag: tag, needsUpload: upload)
+        }
+        let before = ["gleich": record("1"), "gelöscht": record("1"), "neu": record(nil), "alt": record("1")]
+        // „neu“ und „spät“ wurden erst nach der Nachfrage hochgeladen und dürfen nicht als gelöscht gelten.
+        var local = before
+        local["neu"] = record("1")
+        local["spät"] = record("1")
+        local["bearbeitet"] = record("1", upload: true)
+        let gap = CloudSync.gap(before: before, local: local, cloud: [
+            "gleich": "1", "alt": "2", "bearbeitet": "2", "fehlt": "1"])
+        precondition(Set(gap.deleted.keys) == ["gelöscht"])
+        precondition(gap.outdated == ["alt", "fehlt"])
+        precondition(CloudSync.gap(before: ["a": record("1")], local: ["a": record("1")], cloud: ["a": ""]).isEmpty)
+    }
+
+    /// Entfernt genau die Aufgabe mit der gemeldeten Zeilennummer samt ihren Zeiteinträgen.
+    @MainActor static func testRemove(in directory: URL) throws {
+        let config = ModelConfiguration("Remove", url: directory.appending(path: "Remove.store"), cloudKitDatabase: .none)
+        let container = try ModelContainer(for: Quest.self, Deliverable.self, TaskItem.self, TimeEntry.self, Timebox.self,
+                                           Habit.self, WeekReflection.self, TimerCommand.self, configurations: config)
+        let context = container.mainContext
+        let keep = TaskItem(title: "Bleibt", day: .now), old = TaskItem(title: "Weg", day: .now)
+        context.insert(keep)
+        context.insert(old)
+        let entry = TimeEntry(start: .now, end: .now)
+        context.insert(entry)
+        entry.task = old
+        try context.save()
+        let key = try MirrorRecord.primaryKey(of: old.persistentModelID)
+        try CloudSync.remove([MirrorRecord(entity: "TaskItem", primaryKey: key!, changeTag: "1", needsUpload: false)],
+                             in: context)
+        precondition(try context.fetch(FetchDescriptor<TaskItem>()).map(\.title) == ["Bleibt"])
+        precondition(try context.fetchCount(FetchDescriptor<TimeEntry>()) == 0)
     }
 }
