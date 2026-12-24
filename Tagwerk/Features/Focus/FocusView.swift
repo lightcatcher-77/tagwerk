@@ -100,6 +100,10 @@ struct FocusView: View {
         .onAppear {
             if timer.task == nil, let first = openToday.first { timer.select(first) }
         }
+        // Fokus anderswo beendet (anderes Gerät, Live-Aktivität, Notch): schließen wie beim Stopp-Knopf hier.
+        .onChange(of: timer.task == nil && !openToday.isEmpty) { _, ended in
+            if ended { close() }
+        }
         #if os(iOS)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
