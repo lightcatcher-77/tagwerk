@@ -74,8 +74,9 @@ struct FocusView: View {
             if let task = timer.task {
                 content(task)
             } else {
-                EmptyStateView(symbol: Icon.done, title: "Alles erledigt",
-                               message: "Für heute ist nichts mehr offen.",
+                EmptyStateView(symbol: Icon.done, title: openToday.isEmpty ? "Alles erledigt" : "Aufgabe erledigt",
+                               message: openToday.isEmpty ? "Für heute ist nichts mehr offen."
+                                                          : "Heute noch offen: \(openToday.count)",
                                titleFont: .twFocusTitle, messageFont: .twFocusMeta)
             }
         }
@@ -101,8 +102,8 @@ struct FocusView: View {
             if timer.task == nil, let first = openToday.first { timer.select(first) }
         }
         // Fokus anderswo beendet (anderes Gerät, Live-Aktivität, Notch): schließen wie beim Stopp-Knopf hier.
-        .onChange(of: timer.task == nil && !openToday.isEmpty) { _, ended in
-            if ended { close() }
+        .onChange(of: timer.wasStopped) { _, stopped in
+            if stopped { close() }
         }
         #if os(iOS)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }

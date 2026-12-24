@@ -19,6 +19,8 @@ final class TimerStore {
     private(set) var task: TaskItem?
     /// Beginn des laufenden, noch nicht gebuchten Blocks; nil = pausiert oder Pomodoro-Pause.
     private(set) var segmentStart: Date?
+    /// Letzter Befehl war ein Stopp, auch von einem anderen Gerät; Abschließen einer Aufgabe zählt nicht.
+    private(set) var wasStopped = false
 
     // Pomodoro
     private(set) var usesPomodoro = false
@@ -189,6 +191,7 @@ final class TimerStore {
                 if let item { command.reserveEntries(for: item, in: context) }
                 latest?.settleEntries(until: command.issuedAt, now: max(.now, command.issuedAt), in: context)
             }
+            wasStopped = try isStop(command, after: latest)
             display(command, task: item, now: .now)
             return true
         } catch {
@@ -225,6 +228,11 @@ final class TimerStore {
         try context?.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })).first
     }
 
+    private func isStop(_ command: TimerCommand?, after previous: TimerCommand?) throws -> Bool {
+        guard let command, command.taskUID == nil else { return false }
+        return try previous?.taskUID.flatMap { try findTask($0) }?.isDone != true
+    }
+
     /// Ein später importierter Offline-Befehl kann auch einen älteren Block verkürzen.
     func refresh() {
         guard let context else { return }
@@ -239,6 +247,7 @@ final class TimerStore {
             if context.hasChanges { try context.save() }
             let command = history.last
             let item = try command?.taskUID.flatMap { try findTask($0) }
+            wasStopped = try isStop(command, after: history.dropLast().last)
             display(command, task: item?.isDone == false ? item : nil, now: now)
         } catch { toasts.show("Timer konnte nicht geladen werden") }
     }

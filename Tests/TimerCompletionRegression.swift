@@ -39,6 +39,20 @@ struct TimerCompletionRegression {
         let receiver = TimerStore(toasts: toasts)
         receiver.restore(from: reader)
         assert(!receiver.isActive)
+        guard !timer.wasStopped, !receiver.wasStopped else {
+            print("Abschließen darf nicht als Stopp gelten.")
+            exit(1)
+        }
+
+        // Stopp auf einem anderen Gerät: kommt hier nur als Befehl ohne Aufgabe an.
+        let open = TaskItem(title: "Stopp-Test", day: .now)
+        context.insert(open)
+        timer.start(open)
+        guard timer.isRunning, !timer.wasStopped else { print("Neuer Fokus läuft nicht."); exit(1) }
+        context.insert(TimerCommand(at: .now.addingTimeInterval(1), task: nil))
+        try context.save()
+        timer.refresh()
+        guard !timer.isActive, timer.wasStopped else { print("Stopp nicht erkannt."); exit(1) }
         print("Timer beendet, Zeit gebucht und Aufgabe erledigt.")
     }
 }
