@@ -206,6 +206,10 @@ private struct HabitPage<Trailing: View, Content: View>: View {
             }
             .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
+            #if os(macOS)
+            // Platz für die Timer-Pille, die über dem Inhalt liegt.
+            .padding(.bottom, TW.Size.addButton + TW.Space.m)
+            #endif
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: { isWide = $0 }
         .background { PageGlow(placement: .review) }

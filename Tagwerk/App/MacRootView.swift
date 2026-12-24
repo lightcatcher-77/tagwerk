@@ -194,7 +194,8 @@ struct MacRootView: View {
     }
 
     private var detailWithMargin: some View {
-        detail.contentMargins(.bottom, app.section == .calendar || app.section == .focus ? 0 : TW.Size.addButton + TW.Space.m,
+        // Der Rückblick hält den Platz selbst frei: Im Rand der ScrollView kommen am Mac keine Klicks an.
+        detail.contentMargins(.bottom, [.calendar, .focus, .review].contains(app.section) ? 0 : TW.Size.addButton + TW.Space.m,
                               for: .scrollContent)
     }
 

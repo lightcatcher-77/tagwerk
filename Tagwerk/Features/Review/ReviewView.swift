@@ -125,6 +125,10 @@ struct ReviewView: View {
             }
             .padding(.horizontal, sizeClass == .compact ? TW.Space.m : TW.Space.l)
             .padding(.bottom, TW.Space.l)
+            #if os(macOS)
+            // Platz für Plus und Timer-Pille, die über dem Inhalt liegen.
+            .padding(.bottom, TW.Size.addButton + TW.Space.m)
+            #endif
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= TW.Size.wideLayoutMinWidth } action: {
             isWideWindow = $0
