@@ -23,6 +23,11 @@ struct TimerCompletionRegression {
         let timer = TimerStore(toasts: toasts)
         timer.restore(from: context)
         assert(timer.isRunning)
+        // Wie RootView: jedes Speichern lädt den Timer sofort neu, noch bevor commit() fertig ist.
+        let observer = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: context, queue: nil) { _ in
+            MainActor.assumeIsolated { timer.refresh() }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
         TaskActions.toggleDone(item, timer: timer, toasts: toasts)
 
         // Nur den bereits gespeicherten Stand prüfen, ohne auf Autosave zu warten.

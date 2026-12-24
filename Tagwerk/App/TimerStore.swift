@@ -185,13 +185,15 @@ final class TimerStore {
     @discardableResult
     private func commit(_ command: TimerCommand, task item: TaskItem?) -> Bool {
         guard let context else { return false }
+        // Das Speichern löst über RootView sofort refresh() aus; danach ist `latest` schon dieser Befehl.
+        let previous = latest
         do {
             try context.transaction {
                 context.insert(command)
                 if let item { command.reserveEntries(for: item, in: context) }
                 latest?.settleEntries(until: command.issuedAt, now: max(.now, command.issuedAt), in: context)
             }
-            wasStopped = try isStop(command, after: latest)
+            wasStopped = try isStop(command, after: previous)
             display(command, task: item, now: .now)
             return true
         } catch {
