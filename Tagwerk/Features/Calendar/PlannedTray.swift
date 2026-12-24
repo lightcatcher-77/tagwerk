@@ -268,21 +268,28 @@ struct AblageTray: View {
 
             chipLabel
 
-            if isOpen {
-                Picker("Ablage", selection: $tab) {
-                    ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                .frame(width: Self.openWidth - Self.chipSize.width, height: 32)
-                .padding(.leading, Self.chipSize.width)
-                .padding(.bottom, (Self.chipSize.height - 32) / 2)
-                .transition(.opacity)
-
-                cards
-                    .frame(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height)
-                    .padding(.bottom, Self.chipSize.height)
-                    .transition(.opacity)
+            // Reiter hängen an der rechten Kante der Fläche, Karten an der oberen; beide fahren mit ihr auf und zu.
+            // Sie bleiben auch zu in der Hierarchie, sonst sind sie beim Zuklappen sofort weg statt mitzufahren.
+            Picker("Ablage", selection: $tab) {
+                ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented).labelsHidden()
+            .frame(width: Self.openWidth - Self.chipSize.width, height: 32)
+            .frame(width: isOpen ? Self.openWidth - Self.chipSize.width : 0, alignment: .trailing)
+            .clipped()
+            .padding(.leading, Self.chipSize.width)
+            .padding(.bottom, (Self.chipSize.height - 32) / 2)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
+
+            cards
+                .frame(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height)
+                .frame(width: isOpen ? Self.openWidth : Self.chipSize.width,
+                       height: isOpen ? Self.openHeight - Self.chipSize.height : 0, alignment: .topLeading)
+                .clipped()
+                .padding(.bottom, Self.chipSize.height)
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
         }
         .background(isDropTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear,
                     in: RoundedRectangle.tw(TW.Radius.panel))
