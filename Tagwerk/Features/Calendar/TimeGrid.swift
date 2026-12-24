@@ -517,7 +517,7 @@ struct DayTimeline: View {
 
     /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen. Beginn = Ablegeposition (15-Minuten-Raster),
     /// Dauer = Schätzung der Aufgabe, sonst 30 Minuten. Vor „jetzt“: nachgetragener Zeiteintrag (nie über „jetzt“
-    /// hinaus); ab „jetzt“: Plan-Block (Umriss). Nur im Aufgaben-Modus.
+    /// hinaus); ab „jetzt“: Plan-Block (Umriss).
     private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
         guard let raw = items.first else { return false }
         let seconds = Double(dropY / hourHeight) * 3600
@@ -532,7 +532,6 @@ struct DayTimeline: View {
             toasts.show("Fällig um \(TWFormat.clock(start))")
             return true
         }
-        guard mode == .tasks else { return false }
         if raw == AblageTray.questPayload { return dropQuest(start: start) }
 
         var created: TaskItem?
