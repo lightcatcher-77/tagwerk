@@ -214,8 +214,8 @@ struct RootView: View {
         // Startet bei Rückkehr in die App und bei jedem neuen Timer-Befehl neu und fragt dann sofort nach.
         .task(id: "\(scenePhase) \(isInFront) \(timerCommands.last?.tieBreaker ?? "")") {
             guard scenePhase != .background else { return }
-            await TagwerkApp.cloudSync?.watchTimer(in: modelContext, lastCommand: timerCommands.last?.issuedAt,
-                                                   active: isInFront)
+            await TagwerkApp.cloudSync?.watch(in: modelContext, lastCommand: timerCommands.last?.issuedAt,
+                                              active: isInFront)
         }
         .modifier(ActiveQuestSync())
         .modifier(SiriQuestSync())

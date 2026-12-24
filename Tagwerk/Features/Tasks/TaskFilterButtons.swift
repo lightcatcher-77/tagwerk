@@ -112,14 +112,22 @@ private struct TaskFilterControlBody: View {
     let configuration: ButtonStyleConfiguration
     let isActive: Bool
     @State private var hovered = false
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         configuration.label
             .padding(TW.Space.xxs)
-            .background((isActive ? Color.twAccent : Color.twSurface2)
+            .background((isActive ? Color.twAccent : (scheme == .dark ? Color.twSurface2 : .twSurface1))
                 .opacity(configuration.isPressed ? 0.85 : 1), in: Circle())
+            .overlay {
+                if !isActive {
+                    Circle().strokeBorder(Color.twTextPrimary.opacity(scheme == .dark ? TW.Size.controlBorderDark : TW.Size.controlBorder),
+                                          lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 Circle().fill(Color.twTextPrimary.opacity(isEnabled && hovered ? 0.10 : 0))
                     .allowsHitTesting(false)
