@@ -398,9 +398,9 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 ### 5.18 Live Activity und Dynamic Island (iOS)
 
-- **Compact leading:** Live-Punkt in `#0A84FF` + „Fokus“ (13 pt Semibold Weiß). **Compact trailing:** Zeit `Text(timerInterval:countsDown:)`, 15 pt Semibold, `#0A84FF`.
+- **Compact leading:** Live-Punkt in `#0A84FF` + Aufgabentitel (13 pt Semibold Weiß, bis zu zwei Zeilen, verkleinert sich bis 70 %). **Compact trailing:** Zeit `Text(timerInterval:countsDown:)`, 15 pt Semibold, `#0A84FF`.
 - **Minimal:** Fortschritts-Kreis in Quest-Farbe (Dunkel-Variante).
-- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt, 65 % Weiß); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold), Fortschrittsbalken, runde Knöpfe (App Intent) 40 pt, `#2A2A2C`. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
+- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt, 65 % Weiß); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold, eine Zeile, verkleinert sich bis 70 %), Fortschrittsbalken, runde Knöpfe (App Intent) 40 pt, `#2A2A2C`. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
 - **Sperrbildschirm:** Glas-Karte (Radius 26, Innenabstand 16): QuestChip + „Fokus 2 von 4“ · Titel · Fortschrittsbalken (Quest-Farbe) · Zeit 40 pt Semibold rechts.
 - Die Island ist immer schwarz; immer die **Dunkel**-Werte von Akzent und Quest-Farbe verwenden.
 
