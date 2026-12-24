@@ -31,7 +31,7 @@ struct TimerLiveActivity: Widget {
                         TimerProgress(state: state)
                     }
                     TimerText(state: state)
-                        .font(.system(size: 40, weight: .thin))
+                        .font(.system(size: 40, weight: .semibold))
                         .frame(width: 150, alignment: .trailing)
                 }
                 ControlButtons(state: state)
@@ -49,7 +49,7 @@ struct TimerLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
-                        .font(.system(size: 34, weight: .thin))
+                        .font(.system(size: 34, weight: .semibold))
                         .frame(width: 130, alignment: .trailing)
                         .padding(.trailing, 6)
                 }
@@ -72,7 +72,7 @@ struct TimerLiveActivity: Widget {
                 }
             } compactTrailing: {
                 TimerText(state: state)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(accent)
                     .frame(width: 64)
             } minimal: {

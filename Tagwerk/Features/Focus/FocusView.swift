@@ -9,7 +9,7 @@ import UIKit
 /// - Die große Zahl zeigt die heute an der Aufgabe erfasste Zeit (springt nie auf 0),
 ///   im Pomodoro-Modus die Restzeit der Phase.
 /// - „Abschließen“ bucht die Zeit, hakt ab und springt pausiert zur nächsten offenen Aufgabe.
-/// - Aufbau wie Quests Fokus: Zurück-Pfeil, „FOKUS · QUEST“, Status „LÄUFT / PAUSIERT“,
+/// - Aufbau wie Quests Fokus: Zurück-Pfeil, „Fokus · Quest“, Status „Läuft / Pausiert“,
 ///   Symbolknöpfe in einer Reihe: Starten/Pausieren, Abschließen, Stopp (beendet den Fokus).
 /// - Mac: Zurück sitzt in der Fensterleiste (MacRootView), iPhone: eigene Kopfzeile oben.
 ///   Darunter beginnt der Inhalt direkt, damit die Notizen möglichst sichtbar bleiben.
@@ -105,13 +105,13 @@ struct FocusView: View {
         #endif
     }
 
-    /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● FOKUS · QUESTNAME“ wie bei Quest.
+    /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● Fokus · Questname“ wie bei Quest.
     private var topBar: some View {
         if DesignStyle.current == .obsidian { return AnyView(obsidianTopBar) }
         return AnyView(classicTopBar)
     }
 
-    /// Obsidian: Schließen links, „FOKUS · QUEST“ in der Mitte, Notizen ein-/ausklappen rechts.
+    /// Obsidian: Schließen links, „Fokus · Quest“ in der Mitte, Notizen ein-/ausklappen rechts.
     private var obsidianTopBar: some View {
         HStack {
             Button { close() } label: {
@@ -125,9 +125,8 @@ struct FocusView: View {
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Fokus schließen")
             Spacer()
-            Text(timer.task?.quest.map { "FOKUS · \($0.name.uppercased())" } ?? "FOKUS")
-                .font(.twFocusKicker)
-                .tracking(1.6)
+            Text(timer.task?.quest.map { "Fokus · \($0.name)" } ?? "Fokus")
+                .font(.twFocusMeta)
                 .lineLimit(1)
                 .foregroundStyle(Color.twTextSecondary)
             Spacer()
@@ -163,10 +162,9 @@ struct FocusView: View {
             if let quest = timer.task?.quest {
                 HStack(spacing: TW.Space.dot) {
                     Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-                    Text("FOKUS · \(quest.name.uppercased())").lineLimit(1)
+                    Text("Fokus · \(quest.name)").lineLimit(1)
                 }
-                .font(.twCaption)
-                .tracking(1)
+                .font(.twFocusMeta)
                 .foregroundStyle(Color.twTextSecondary)
             }
         }
@@ -232,7 +230,7 @@ struct FocusView: View {
                     .onDisappear { TheoSync.shared.endNoteEditing(task.uid) }
 
                 Text("Heute \(TWFormat.duration(trackedToday)) erfasst · \(openToday.count) offen")
-                    .font(.twMeta)
+                    .font(.twFocusMeta)
                     .foregroundStyle(Color.twTextSecondary)
             }
             .padding(.horizontal, TW.Space.l)
@@ -288,9 +286,8 @@ struct FocusView: View {
                 clock(task, at: context.date)
             }
 
-            Text(timer.isRunning ? "LÄUFT" : (timer.elapsedToday() > 0 ? "PAUSIERT" : "BEREIT"))
-                .font(.twCaption)
-                .tracking(1)
+            Text(timer.isRunning ? "Läuft" : (timer.elapsedToday() > 0 ? "Pausiert" : "Bereit"))
+                .font(.twFocusMeta)
                 .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
 
             if timer.usesPomodoro {
@@ -339,7 +336,7 @@ struct FocusView: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
                     .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 Text(caption(task, pomodoro: pomodoro, target: target))
-                    .font(.twMeta)
+                    .font(.twFocusMeta)
                     .foregroundStyle(Color.twTextSecondary)
             }
             .lineLimit(1)
@@ -356,11 +353,11 @@ struct FocusView: View {
     private func caption(_ task: TaskItem, pomodoro: Bool, target: TimeInterval) -> String {
         if pomodoro {
             if DesignStyle.current == .obsidian {
-                return "von \(TWFormat.countdown(timer.phaseLength)) · Runde \(timer.round) von \(timer.rounds)"
+                return "Von \(TWFormat.countdown(timer.phaseLength)) · Runde \(timer.round) von \(timer.rounds)"
             }
             return timer.phase == .rest ? "Pause" : "Fokus \(timer.round) von \(timer.rounds)"
         }
-        return target > 0 ? "heute · geplant \(TWFormat.duration(target))" : "heute an dieser Aufgabe"
+        return target > 0 ? "Heute · geplant \(TWFormat.duration(target))" : "Heute an dieser Aufgabe"
     }
 
     /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.
