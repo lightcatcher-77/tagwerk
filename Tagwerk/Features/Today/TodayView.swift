@@ -857,6 +857,7 @@ private struct RescheduleButtons: View {
         }
         .font(.twMeta)
         .buttonStyle(.glass)
+        .fixedSize()   // „Heute“ bleibt auch im schmalen Fenster lesbar.
     }
 }
 

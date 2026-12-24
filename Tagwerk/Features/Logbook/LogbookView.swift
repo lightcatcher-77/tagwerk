@@ -310,7 +310,12 @@ struct ManualEntrySheet: View {
                             .textFieldStyle(.plain).font(.twLargeTitle)
                             .focused($titleFocused)
                             .taskSuggestionTab(suggestions)
-                            .onSubmit { _ = suggestions.confirmHighlighted() }
+                            .onSubmit {
+                                if suggestions.confirmHighlighted() { return }
+                                #if os(macOS)
+                                if canSave { save() }   // Das Textfeld fängt Return ab, „Sichern“ bekäme es nicht.
+                                #endif
+                            }
                         Button { toggle(.title) } label: {
                             disclosure.frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                                 .contentShape(Rectangle())
