@@ -23,7 +23,7 @@ struct NotesEditor: View {
     @Binding var isExpanded: Bool
     /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
     var showsHeader = true
-    /// Fokus: Schriften des Fokus-Screens, im Obsidian-Design als Karte (Fläche, Rand).
+    /// Fokus: Schriften des Fokus-Screens, als Karte (Fläche, Rand).
     var focusCard = false
     /// Fokus im Querformat: Der Editor füllt die angebotene Höhe, auch bei wenig Text.
     var fillsHeight = false
@@ -75,7 +75,7 @@ struct NotesEditor: View {
                 editor
             }
         }
-        .padding(obsidianCard ? EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18) : EdgeInsets(top: TW.Space.s, leading: TW.Space.s, bottom: TW.Space.s, trailing: TW.Space.s))
+        .padding(TW.Space.s)
         .background(surface)
         .onAppear { load() }
         .onChange(of: text) { old, new in
@@ -110,11 +110,10 @@ struct NotesEditor: View {
         #endif
     }
 
-    private var obsidianCard: Bool { focusCard && DesignStyle.current == .obsidian }
     private var bodyFont: Font { focusCard ? .twFocusBody : .twBody }
 
     @ViewBuilder private var surface: some View {
-        if obsidianCard {
+        if focusCard {
             RoundedRectangle.tw(22).fill(Color.twSurface1.opacity(0.82))
                 .overlay(RoundedRectangle.tw(22).strokeBorder(Color.twHairline, lineWidth: 1))
         } else {

@@ -131,16 +131,16 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 | `.twCaption` | Labels, Hilfetext | `.caption` | 12 / 16 | Medium | Rounded |
 | `.twChip` | Quest-Chip | `.caption` | 12 / 16 | Semibold | Rounded |
 | `.twTimerInline` | Timer in Pille, Karte, Island | `.subheadline` | 15 / 20 | Semibold | Default |
-| `.twTimerHero` | Fokus-Ziffern iPhone | relativ zu `.largeTitle` | **80** | **Semibold** | Default (wie die Uhrzeit in der iPhone-Statusleiste) |
-| `.twTimerHeroMac` | Fokus-Ziffern Mac | relativ zu `.largeTitle` | **104** | **Semibold** | Default |
+| `.twTimerHero` | Fokus-Ziffern iPhone | relativ zu `.largeTitle` | **64** | **Semibold** | Default (wie die Uhrzeit in der iPhone-Statusleiste) |
+| `.twTimerHeroMac` | Fokus-Ziffern Mac | relativ zu `.largeTitle` | **84** | **Semibold** | Default |
 | `.twFocusTitle` | Aufgabentitel im Fokus | `.title2` | 22 / 28 | Semibold | Default |
 | `.twFocusLabel` | „Notizen“ im Fokus | `.body` | 17 / 22 | Semibold | Default |
 | `.twFocusBody` | Notiztext im Fokus | `.body` | 17 / 22 | Regular | Default |
-| `.twFocusMeta` | Kopfzeile, Quest-Chip, Status und Angaben im Fokus | `.footnote` | 13 / 18 | Medium | Default |
+| `.twFocusMeta` | Quest und Angaben im Fokus | `.footnote` | 13 / 18 | Medium | Default |
 
 - Die Timer-Ziffern skalieren über `@ScaledMetric(relativeTo: .largeTitle)` bis höchstens 1,35×, Laufweite −2 pt (iPhone) bzw. −3 pt (Mac).
 - Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Ring im Fokus wird ausgeblendet (nur Ziffern + Fortschrittsbalken).
-- **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („Läuft“, „Heute · geplant 00:30“), keine Versalien, keine gesperrte Laufweite.
+- **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („45 min geplant“), keine Versalien, keine gesperrte Laufweite.
 
 ### 3.3 Abstände (8-pt-Raster)
 
@@ -211,8 +211,8 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Motion.pulse` | 2 s ease-in-out, Deckkraft 1 → 0,35 | Live-Punkt eines laufenden Timers (einzige Daueranimation) |
 | Toast-Dauer | 4 s | Undo-Toast |
 
-- Ziffern: `.contentTransition(.numericText(countsDown: true))`; der Ring läuft linear.
-- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein Pulsieren, Ring springt pro Minute, keine `numericText`-Transition.
+- Ziffern: wechseln ohne Animation (Ruhe, 5.12); der Ring läuft linear.
+- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein Pulsieren, Ring springt pro Minute.
 - **Haptik (iOS):** `.sensoryFeedback(.start, …)` beim Timer-Start, `.stop` bei Stopp, `.success` bei „Aufgabe erledigt“ und Pomodoro-Phase vorbei, `.selection` beim Sortieren/Segmentwechsel. Haptik bleibt auch bei „Bewegung reduzieren“.
 
 ### 3.7 Schatten
@@ -258,8 +258,8 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 - **Zweck:** zeigt die Quest-Zugehörigkeit.
 - **Aufbau:** Kapsel · Punkt 8 pt in Quest-Farbe · Label (`.twChip`) in Quest-Farbe.
-- **Maße:** Höhe 24 (klein) / 30 (groß, `.twMeta` 14 pt); Innenabstand links 8, rechts 10; Abstand Punkt ↔ Text 6.
-- **Fläche:** Quest-Farbe mit 16 % Deckkraft. Im Fokus sitzt der große Chip auf regulärem Glas (`.twGlass()`) statt Tönung.
+- **Maße:** Höhe 24; Innenabstand links 8, rechts 10; Abstand Punkt ↔ Text 6.
+- **Fläche:** Quest-Farbe mit 16 % Deckkraft.
 - **Regeln:** maximal ein Chip pro Karte; Deliverable-Name steht als Metadatum daneben, nicht als zweiter Chip.
 - **A11y:** `accessibilityLabel("Quest: \(name)")`.
 
@@ -354,10 +354,10 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 ### 5.12 FocusTimerView
 
-- **Hintergrund:** `AmbientBackground(quest:)` – `twBackground` plus zwei stark weichgezeichnete Flächen (Blur ~70 pt): Quest-Farbe (links oben, 55 % / Hell 35 %) und eine Nachbarfarbe (rechts unten, 35 % / Hell 22 %). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur `twBackground`.
-- **Aufbau (vertikal, zentriert, Abstände 20):** großer QuestChip auf Glas („Tagwerk v1 · Prototyp“) · Aufgabentitel 22/28 Semibold · Ring 290 pt (Mac 340) in Quest-Farbe, Strich 6 % mit runden Enden, Spur `twSurface2` · in der Mitte Ziffern `.twTimerHero` (Semibold, `monospacedDigit`) und darunter „Fokus 2 von 4“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: Stopp (Glas 60) – Pause/Start (getönt 84) – Überspringen (Glas 60), Abstand 14–18.
-- **Kopfzeile:** links `xmark` (Schließen), rechts `note.text` (Sitzungsnotiz), beide Glas-Kreise 44.
-- **Fußzeile:** „Danach 5 min Pause · heute 1 h 05 erfasst“ (`.twFocusMeta`).
+- **Hintergrund:** `AmbientBackground(quest:)` – `twBackground` plus zwei stark weichgezeichnete Flächen (Blur ~70 pt): Gold (18 % / Hell 20 %) und Blau (18 % / Hell 16 %). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur `twBackground`.
+- **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern wechseln ohne Animation. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
+- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Ring bis 340 pt, Strich 4 pt mit runden Enden, Spur `twTextPrimary` 12 % · in der Mitte Ziffern `.twTimerHero` und darunter nur bei Ziel „45 min geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
+- **Kopfzeile:** nur `xmark` (Schließen) links, Glas-Kreis 44. Mac: Zurück in der Fensterleiste.
 - **Mac:** eigenes Fenster bzw. Vollbild; rechts ein Glas-Panel (Radius 24, Breite 290) mit „Sitzung“ (Notiz) und „Als Nächstes“ (eine TaskCard).
 - **Verhalten:** Ziffern zählen herunter (Pomodoro) bzw. hoch (freier Timer). Phase vorbei → Haptik `.success`, Ziffern wechseln auf Pause-Countdown, Ring färbt sich `twSuccess`.
 - **Bildschirm bleibt an** (`isIdleTimerDisabled`) solange der Fokus-Screen offen ist.
@@ -663,7 +663,7 @@ struct TimerHeroFont: ViewModifier {
     private let tracking: CGFloat
 
     init(_ platform: Platform = .phone) {
-        base = platform == .phone ? 80 : 104
+        base = platform == .phone ? 64 : 84
         tracking = platform == .phone ? -2 : -3
         _size = ScaledMetric(wrappedValue: base, relativeTo: .largeTitle)
     }
@@ -1152,7 +1152,6 @@ struct FocusTimerView: View {
                     VStack(spacing: 8) {
                         Text(Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond)))
                             .twTimerHero(platform)
-                            .contentTransition(.numericText(countsDown: true))
                         Text("Fokus \(round) von \(rounds)").font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
                 }
@@ -1393,8 +1392,8 @@ Für Tools und Tests: dieselben Werte maschinenlesbar.
     "caption":     { "style": "caption",     "size": 12, "weight": "medium",   "design": "rounded" },
     "chip":        { "style": "caption",     "size": 12, "weight": "semibold", "design": "rounded" },
     "timerInline": { "style": "subheadline", "size": 15, "weight": "semibold", "design": "default", "monospacedDigit": true },
-    "timerHero":   { "relativeTo": "largeTitle", "size": 80,  "weight": "semibold", "design": "default", "monospacedDigit": true, "tracking": -2, "maxScale": 1.35 },
-    "timerHeroMac":{ "relativeTo": "largeTitle", "size": 104, "weight": "semibold", "design": "default", "monospacedDigit": true, "tracking": -3, "maxScale": 1.35 }
+    "timerHero":   { "relativeTo": "largeTitle", "size": 64,  "weight": "semibold", "design": "default", "monospacedDigit": true, "tracking": -2, "maxScale": 1.35 },
+    "timerHeroMac":{ "relativeTo": "largeTitle", "size": 84,  "weight": "semibold", "design": "default", "monospacedDigit": true, "tracking": -3, "maxScale": 1.35 }
   },
   "motion": {
     "morph":    { "type": "spring", "duration": 0.45, "bounce": 0.15 },
