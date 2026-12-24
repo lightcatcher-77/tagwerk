@@ -29,7 +29,7 @@ struct ProgressRingTW: View {
     var body: some View {
         let line = lineWidth ?? max(TW.Size.ringMinStroke, size * TW.Size.ringStrokeRatio)
         ZStack {
-            Circle().stroke(Color.twSurface2, lineWidth: line)
+            Circle().stroke(Color.twTextPrimary.opacity(0.12), lineWidth: line)
             Circle().trim(from: 0, to: value.clamped(to: 0...1))
                 .stroke(sunrise ? AnyShapeStyle(AngularGradient(colors: [.twSunriseBlue, .twSunriseBlue, .twSunriseGold], center: .center)) : AnyShapeStyle(color),
                         style: StrokeStyle(lineWidth: line, lineCap: .round))
