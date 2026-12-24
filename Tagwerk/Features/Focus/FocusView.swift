@@ -9,8 +9,8 @@ import UIKit
 /// - Die große Zahl zeigt die heute an der Aufgabe erfasste Zeit (springt nie auf 0),
 ///   im Pomodoro-Modus die Restzeit der Phase.
 /// - „Abschließen“ bucht die Zeit, hakt ab und springt pausiert zur nächsten offenen Aufgabe.
-/// - Aufbau wie Quests Fokus: Zurück-Pfeil, „Fokus · Quest“, Status „Läuft / Pausiert“,
-///   Symbolknöpfe in einer Reihe: Starten/Pausieren, Abschließen, Stopp (beendet den Fokus).
+/// - Aufbau wie Quests Fokus: Zurück-Pfeil, Quest, Titel, Uhr, Symbolknöpfe in einer Reihe: Starten/Pausieren, Abschließen, Stopp (beendet den Fokus).
+/// - Bewusst ruhig: nichts steht doppelt. Ob der Timer läuft, zeigen der Knopf und die Ziffern (pausiert gedämpft).
 /// - Mac: Zurück sitzt in der Fensterleiste (MacRootView), iPhone: eigene Kopfzeile oben.
 ///   Darunter beginnt der Inhalt direkt, damit die Notizen möglichst sichtbar bleiben.
 struct FocusView: View {
@@ -24,7 +24,6 @@ struct FocusView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
-    @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Ring: daraus ergibt sich die Ringgröße,
     /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
     @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
@@ -49,9 +48,6 @@ struct FocusView: View {
         }
     }
     private var questColor: QuestColor { timer.task?.quest?.color ?? .mint }
-    private var trackedToday: TimeInterval {
-        entries.filter { $0.start >= Day.today }.reduce(0) { $0 + $1.duration }
-    }
     /// Fenster deutlich breiter als hoch und Platz für zwei Spalten: Timer links, Notizen rechts.
     private var isLandscape: Bool {
         viewport.width.isFinite && viewport.width >= TW.Size.wideLayoutMinWidth
@@ -113,14 +109,8 @@ struct FocusView: View {
         #endif
     }
 
-    /// Oben links schließen (iPhone: Sheet, auch per Runterwischen; iPad: ganzes Fenster), oben rechts „● Fokus · Questname“ wie bei Quest.
+    /// Oben links schließen (iPhone: Sheet, auch per Runterwischen; iPad: ganzes Fenster).
     private var topBar: some View {
-        if DesignStyle.current == .obsidian { return AnyView(obsidianTopBar) }
-        return AnyView(classicTopBar)
-    }
-
-    /// Obsidian: Schließen links, „Fokus · Quest“ in der Mitte, Notizen ein-/ausklappen rechts.
-    private var obsidianTopBar: some View {
         HStack {
             Button { close() } label: {
                 Image(systemName: Icon.close)
@@ -133,57 +123,23 @@ struct FocusView: View {
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Fokus schließen")
             Spacer()
-            Text(timer.task?.quest.map { "Fokus · \($0.name)" } ?? "Fokus")
-                .font(.twFocusMeta)
-                .lineLimit(1)
-                .foregroundStyle(Color.twTextSecondary)
-            Spacer()
-            Button {
-                noteEditing = false
-                withAnimation(TW.Motion.quick) { notesExpanded.toggle() }
-            } label: {
-                Image(systemName: "note.text")
-                    .font(.body.weight(.semibold))
-                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
-                    .contentShape(Circle())
-            }
-            .twPlainButtonStyle(in: Circle())
-            .twGlass(in: Circle(), interactive: true)
-            .accessibilityLabel(notesExpanded ? "Notizen einklappen" : "Notizen ausklappen")
         }
         .padding(TW.Space.m)
     }
 
-    private var classicTopBar: some View {
-        HStack {
-            Button { close() } label: {
-                Image(systemName: Icon.close)
-                    .font(.body.weight(.semibold))
-                    .frame(width: TW.Size.focusHeader, height: TW.Size.focusHeader)
-                    .contentShape(Circle())
-            }
-            .twPlainButtonStyle(in: Circle())
-            .twGlass(in: Circle(), interactive: true)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("Fokus schließen")
-            Spacer()
-            if let quest = timer.task?.quest {
-                HStack(spacing: TW.Space.dot) {
-                    Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-                    Text("Fokus · \(quest.name)").lineLimit(1)
-                }
-                .font(.twFocusMeta)
-                .foregroundStyle(Color.twTextSecondary)
-            }
-        }
-        .padding(TW.Space.m)
-    }
-
+    /// Quest als leise Zeile: Farbpunkt und Name, ohne Kapsel.
     @ViewBuilder
-    private func questChip(_ task: TaskItem, onGlass: Bool) -> some View {
+    private func questLabel(_ task: TaskItem) -> some View {
         if let quest = task.quest {
-            let label = task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name
-            QuestChip(name: label, color: quest.color, size: .large, onGlass: onGlass)
+            HStack(spacing: TW.Space.dot) {
+                Circle().fill(quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                Text(task.deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name)
+                    .font(.twFocusMeta)
+                    .lineLimit(1)
+                    .foregroundStyle(Color.twTextSecondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Quest: \(quest.name)")
         }
     }
 
@@ -236,10 +192,6 @@ struct FocusView: View {
                     .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusRingMac)
                     .onAppear { TheoSync.shared.beginNoteEditing(task.uid) }
                     .onDisappear { TheoSync.shared.endNoteEditing(task.uid) }
-
-                Text("Heute \(TWFormat.duration(trackedToday)) erfasst · \(openToday.count) offen")
-                    .font(.twFocusMeta)
-                    .foregroundStyle(Color.twTextSecondary)
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
@@ -269,34 +221,21 @@ struct FocusView: View {
         .onChange(of: isLandscape) { _, landscape in notesExpanded = landscape || platform == .mac || noteEditing }
     }
 
-    /// Quest, Titel, Uhr mit Ring, Status und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
+    /// Titel, Quest, Uhr mit Ring und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
     private func timerBlock(_ task: TaskItem) -> some View {
         VStack(spacing: TW.Space.focusStack) {
-            if DesignStyle.current == .obsidian {
-                // Titel zuerst, darunter der Quest-Chip (Abstand 10 pt); ab großen Schriftgrößen umbrechen.
-                VStack(spacing: 10) {
-                    Text(task.title)
-                        .font(.twFocusTitle)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        .foregroundStyle(Color.twTextPrimary)
-                    questChip(task, onGlass: false)
-                }
-            } else {
-                questChip(task, onGlass: true)
+            VStack(spacing: TW.Space.xs) {
                 Text(task.title)
                     .font(.twFocusTitle)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .foregroundStyle(Color.twTextPrimary)
+                questLabel(task)
             }
 
             TimelineView(.periodic(from: tickStart, by: 1)) { context in
                 clock(task, at: context.date)
             }
-
-            Text(timer.isRunning ? "Läuft" : (timer.elapsedToday() > 0 ? "Pausiert" : "Bereit"))
-                .font(.twFocusMeta)
-                .foregroundStyle(timer.isRunning ? Color.twTextSecondary : Color.twWarning)
 
             if timer.usesPomodoro {
                 PomodoroDots(done: timer.phase == .rest ? timer.round : timer.round - 1,
@@ -336,16 +275,17 @@ struct FocusView: View {
         ZStack {
             if let progress, hasRing(task) {
                 ProgressRingTW(value: progress, color: ringColor, size: ringSize,
-                               lineWidth: 6, sunrise: !(pomodoro && timer.phase == .rest))
+                               lineWidth: 4, sunrise: !(pomodoro && timer.phase == .rest))
             }
             VStack(spacing: TW.Space.xs) {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
-                    .twTimerHero(platform, scale: ringSize / ringBase)
-                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
-                    .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
-                Text(caption(task, pomodoro: pomodoro, target: target))
-                    .font(.twFocusMeta)
-                    .foregroundStyle(Color.twTextSecondary)
+                    .twTimerHero(platform, scale: min(1, ringSize / ringBase))
+                    .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
+                if let info = caption(pomodoro: pomodoro, target: target) {
+                    Text(info)
+                        .font(.twFocusMeta)
+                        .foregroundStyle(Color.twTextSecondary)
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
@@ -358,14 +298,10 @@ struct FocusView: View {
             : "Heute \(Int(seconds) / 60) Minuten an dieser Aufgabe")
     }
 
-    private func caption(_ task: TaskItem, pomodoro: Bool, target: TimeInterval) -> String {
-        if pomodoro {
-            if DesignStyle.current == .obsidian {
-                return "Von \(TWFormat.countdown(timer.phaseLength)) · Runde \(timer.round) von \(timer.rounds)"
-            }
-            return timer.phase == .rest ? "Pause" : "Fokus \(timer.round) von \(timer.rounds)"
-        }
-        return target > 0 ? "Heute · geplant \(TWFormat.duration(target))" : "Heute an dieser Aufgabe"
+    /// Pomodoro: Phase (die Runde zeigen die Punkte), sonst die geplante Dauer; ohne Ziel nichts.
+    private func caption(pomodoro: Bool, target: TimeInterval) -> String? {
+        if pomodoro { return timer.phase == .rest ? "Pause" : "Fokus" }
+        return target > 0 ? "\(TWFormat.hm(target)) geplant" : nil
     }
 
     /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.
@@ -380,27 +316,25 @@ struct FocusView: View {
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: 26) {
             HStack(spacing: 26) {
-                obsidianCircle("Fokus beenden", systemImage: "stop.fill", size: 60, action: stop)
+                obsidianCircle("Fokus beenden", systemImage: "stop.fill", size: 56, action: stop)
 
                 Button(action: timer.togglePause) {
                     Image(systemName: timer.isRunning ? Icon.pause : Icon.play)
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(Color.twOnAccent)
-                        .frame(width: 84, height: 84)
+                        .frame(width: 72, height: 72)
                         .background(Circle().fill(Color.twAccent))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
-                        .shadow(color: Color.twAccent.opacity(0.45), radius: 17, y: 7)
                         .contentShape(Circle())
                 }
                 .twPlainButtonStyle(in: Circle())
                 .accessibilityLabel(toggleTitle)
                 .help(toggleTitle)
 
-                obsidianCircle("Abschließen", systemImage: "forward.end.fill", size: 60, completing: finishingTask) { complete(task) }
+                obsidianCircle("Abschließen", systemImage: "forward.end.fill", size: 56, completing: finishingTask) { complete(task) }
                     .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
 
                 if timer.usesPomodoro {
-                    obsidianCircle("Phase überspringen", systemImage: Icon.skip, size: 60) { timer.skip() }
+                    obsidianCircle("Phase überspringen", systemImage: Icon.skip, size: 56) { timer.skip() }
                 }
             }
         }
