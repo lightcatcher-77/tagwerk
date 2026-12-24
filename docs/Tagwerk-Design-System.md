@@ -211,8 +211,8 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Motion.pulse` | 2 s ease-in-out, Deckkraft 1 → 0,35 | Live-Punkt eines laufenden Timers (einzige Daueranimation) |
 | Toast-Dauer | 4 s | Undo-Toast |
 
-- Ziffern: `.contentTransition(.numericText(countsDown: true))`; der Ring läuft linear.
-- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein Pulsieren, Ring springt pro Minute, keine `numericText`-Transition.
+- Ziffern: wechseln ohne Animation (Ruhe, 5.12); der Ring läuft linear.
+- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein Pulsieren, Ring springt pro Minute.
 - **Haptik (iOS):** `.sensoryFeedback(.start, …)` beim Timer-Start, `.stop` bei Stopp, `.success` bei „Aufgabe erledigt“ und Pomodoro-Phase vorbei, `.selection` beim Sortieren/Segmentwechsel. Haptik bleibt auch bei „Bewegung reduzieren“.
 
 ### 3.7 Schatten
@@ -1152,7 +1152,6 @@ struct FocusTimerView: View {
                     VStack(spacing: 8) {
                         Text(Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond)))
                             .twTimerHero(platform)
-                            .contentTransition(.numericText(countsDown: true))
                         Text("Fokus \(round) von \(rounds)").font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
                 }
