@@ -10,9 +10,6 @@ extension Font {
         }
     }
 
-    /// Kopfzeile des Fokus im Obsidian-Look: Nunito Sans Bold 11,5.
-    static var twFocusKicker: Font { nunito(11.5, .caption2, bold: true) }
-
     // Aktuelles Design: SF Rounded. Obsidian-Design: Fraunces (Titel) und Nunito Sans (Text).
     private static var obsidian: Bool { DesignStyle.current == .obsidian }
     private static func fraunces(_ size: CGFloat, _ style: Font.TextStyle) -> Font {
@@ -33,12 +30,17 @@ extension Font {
     static var twChip: Font       { obsidian ? nunito(12, .caption, bold: true) : .system(.caption, design: .rounded, weight: .semibold) }
     static var twSubheadline: Font { obsidian ? nunito(15, .subheadline) : .subheadline }
     static let twFormatIcon = Font.system(size: 19)
-    static let twTimerInline = Font.system(.subheadline, design: .rounded, weight: .semibold).monospacedDigit()
+    static let twTimerInline = Font.system(.subheadline, weight: .semibold).monospacedDigit()
     static var twPillTitle: Font  { obsidian ? nunito(15, .subheadline, bold: true) : .system(.subheadline, design: .default, weight: .semibold) }
-    static var twFocusTitle: Font { obsidian ? fraunces(30, .title) : .system(.title2, design: .default, weight: .semibold) }
+
+    // Fokus-Screen: in beiden Designs nur SF Pro, passend zu den Timer-Ziffern.
+    static let twFocusTitle = Font.system(.title2, weight: .semibold)
+    static let twFocusLabel = Font.system(.body, weight: .semibold)
+    static let twFocusBody = Font.system(.body)
+    static let twFocusMeta = Font.system(.footnote, weight: .medium)
 }
 
-/// Dünne Fokus-Ziffern (SF Pro Display Thin), skaliert mit Dynamic Type bis 1,35×.
+/// Fokus-Ziffern wie die Uhrzeit in der iPhone-Statusleiste (SF Pro Semibold), skaliert mit Dynamic Type bis 1,35×.
 /// `scale` verkleinert die Ziffern mit dem Fokus-Ring, wenn das Fenster klein ist.
 struct TimerHeroFont: ViewModifier {
     enum Platform { case phone, mac }
@@ -57,7 +59,7 @@ struct TimerHeroFont: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: min(size, base * 1.35) * scale, weight: .thin))
+            .font(.system(size: min(size, base * 1.35) * scale, weight: .semibold))
             .monospacedDigit()
             .tracking(tracking * scale)
     }

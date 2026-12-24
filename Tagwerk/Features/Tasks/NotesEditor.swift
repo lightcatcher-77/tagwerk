@@ -23,7 +23,7 @@ struct NotesEditor: View {
     @Binding var isExpanded: Bool
     /// false = ohne einklappbare Kopfzeile „Notizen“ (Mac-Aufgabenansicht, dort immer offen).
     var showsHeader = true
-    /// Fokus im Obsidian-Design: Notizen als Karte (Fläche, Rand, Fraunces-Überschrift).
+    /// Fokus: Schriften des Fokus-Screens, im Obsidian-Design als Karte (Fläche, Rand).
     var focusCard = false
     /// Fokus im Querformat: Der Editor füllt die angebotene Höhe, auch bei wenig Text.
     var fillsHeight = false
@@ -111,6 +111,7 @@ struct NotesEditor: View {
     }
 
     private var obsidianCard: Bool { focusCard && DesignStyle.current == .obsidian }
+    private var bodyFont: Font { focusCard ? .twFocusBody : .twBody }
 
     @ViewBuilder private var surface: some View {
         if obsidianCard {
@@ -132,10 +133,10 @@ struct NotesEditor: View {
                         .rotationEffect(.degrees(isExpanded ? 0 : -90))
                         .foregroundStyle(Color.twTextSecondary)
                     Text("Notizen")
-                        .font(obsidianCard ? Font.custom("TagwerkFrauncesSoft-ExtraBold", size: 17, relativeTo: .headline) : .twTask)
+                        .font(focusCard ? .twFocusLabel : .twTask)
                     if !isExpanded, let first = notes.split(separator: "\n").first {
                         Text(first)
-                            .font(.twBody)
+                            .font(bodyFont)
                             .foregroundStyle(Color.twTextSecondary)
                             .lineLimit(1)
                     }
@@ -162,13 +163,13 @@ struct NotesEditor: View {
                 }
                 .focused($editing)
                 .scrollDisabled(true)
-                .font(.twBody)
+                .font(bodyFont)
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: editorHeight, maxHeight: fillsHeight ? .infinity : editorHeight)
                 .overlay(alignment: .topLeading) {
                     if text.characters.isEmpty && !editing {
                         Text("Notizen")
-                            .font(.twBody)
+                            .font(bodyFont)
                             .foregroundStyle(Color.twTextSecondary)
                             .padding(.leading, TW.Space.dot)
                             .padding(.top, TW.Space.xxs)
@@ -225,7 +226,7 @@ struct NotesEditor: View {
     private var mirror: some View {
         Text(text)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-            .font(.twBody)
+            .font(bodyFont)
             .padding(.horizontal, Self.horizontalInset)
             .padding(.top, Self.verticalInset)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -507,7 +508,7 @@ struct NotesEditor: View {
         let attributes = updated[start..<end].runs.first?.attributes ?? AttributeContainer()
         updated.replaceSubrange(start..<end, with: AttributedString(marker == "☐" ? "☑" : "☐",
                                                                     attributes: attributes))
-        text = Self.restyled(updated)
+        text = Self.restyled(updated, bodyFont: bodyFont)
         let lower = text.characters.index(text.startIndex, offsetBy: previous.lowerBound)
         let upper = text.characters.index(text.startIndex, offsetBy: previous.upperBound)
         #if os(macOS)
@@ -730,7 +731,7 @@ struct NotesEditor: View {
             if index > 0 { joined.append(AttributedString("\n")) }
             joined.append(line)
         }
-        text = Self.restyled(joined)
+        text = Self.restyled(joined, bodyFont: bodyFont)
         let start = text.characters.index(text.startIndex, offsetBy: lower)
         let finish = text.characters.index(text.startIndex, offsetBy: upper)
         selection = selected.isEmpty ? AttributedTextSelection(insertionPoint: start)
@@ -760,7 +761,7 @@ struct NotesEditor: View {
             if index > 0 { joined.append(AttributedString("\n")) }
             joined.append(line)
         }
-        text = Self.restyled(joined)
+        text = Self.restyled(joined, bodyFont: bodyFont)
         let start = text.characters.index(text.startIndex, offsetBy: selected.lowerBound + displacement)
         let finish = text.characters.index(text.startIndex,
                                            offsetBy: min(text.characters.count, selected.upperBound + displacement))
@@ -788,7 +789,7 @@ struct NotesEditor: View {
     #endif
 
     /// Listenzeichen separat färben; größere Kästchen lassen sich leichter antippen.
-    private static func restyled(_ text: AttributedString) -> AttributedString {
+    private static func restyled(_ text: AttributedString, bodyFont: Font) -> AttributedString {
         var result = AttributedString()
         for (index, var line) in lines(of: text).enumerated() {
             let marker = prefix(of: line)
@@ -813,7 +814,7 @@ struct NotesEditor: View {
                     let space = range.upperBound
                     if space < line.endIndex {
                         let spaceEnd = line.characters.index(after: space)
-                        line[space..<spaceEnd].font = .twBody
+                        line[space..<spaceEnd].font = bodyFont
                         line[space..<spaceEnd].baselineOffset = 0
                     }
                 }
@@ -868,7 +869,7 @@ struct NotesEditor: View {
             if index > 0 { joined.append(AttributedString("\n")) }
             joined.append(line)
         }
-        text = Self.restyled(joined)
+        text = Self.restyled(joined, bodyFont: bodyFont)
         let cursor = lines[...last].reduce(last) { $0 + $1.characters.count }
         selection = AttributedTextSelection(
             insertionPoint: text.characters.index(text.startIndex, offsetBy: cursor))
@@ -941,7 +942,7 @@ struct NotesEditor: View {
         let insertAt = updated.characters.index(after: breakIndex)
         let prefix = String(repeating: "\t", count: previous.tabs) + marker
         updated.insert(AttributedString(prefix), at: insertAt)
-        text = Self.restyled(updated)
+        text = Self.restyled(updated, bodyFont: bodyFont)
         selection = AttributedTextSelection(
             insertionPoint: text.characters.index(text.startIndex, offsetBy: changed + 1 + prefix.count))
     }
@@ -969,9 +970,9 @@ struct NotesEditor: View {
                 if run.underline { part.underlineStyle = Text.LineStyle.single }
                 loaded.append(part)
             }
-            text = Self.restyled(loaded)
+            text = Self.restyled(loaded, bodyFont: bodyFont)
         } else {
-            text = Self.restyled(AttributedString(notes))
+            text = Self.restyled(AttributedString(notes), bodyFont: bodyFont)
         }
         textAtLastSelection = text
     }
