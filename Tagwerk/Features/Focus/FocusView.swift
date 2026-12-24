@@ -94,7 +94,12 @@ struct FocusView: View {
             .ignoresSafeArea(edges: [.horizontal, .bottom])
         }
         .safeAreaInset(edge: .top, spacing: 0) {
+            #if os(iOS)
+            // iPad-Fenster: rückt neben die Fensterknöpfe des Systems, die sonst über dem X liegen.
+            topBar.containerCornerOffset(UIDevice.current.userInterfaceIdiom == .pad ? .leading : [], sizeToFit: true)
+            #else
             if onClose == nil { topBar }
+            #endif
         }
         .background(AmbientBackground(lightOverride: timer.usesPomodoro && timer.phase == .rest ? Color.twSuccess : nil))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
