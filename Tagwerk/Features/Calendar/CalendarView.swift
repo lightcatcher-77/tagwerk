@@ -543,14 +543,14 @@ struct CalendarView: View {
             let planned = plannedQuestSeconds(inWeekOf: Day.weekStart())
             WeekRing(done: pensum.done / goal, planned: planned / goal)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(pensum.goalHours) h Quest-Zeit, \(TWFormat.duration(planned)) geplant")
+                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(TWFormat.duration(minutes: pensum.goalHours * 60)) Quest-Zeit, \(TWFormat.duration(planned)) geplant")
                 .onLongPressGesture { showWeekRingDetails = true }
                 .popover(isPresented: $showWeekRingDetails) {
                     VStack(alignment: .leading, spacing: TW.Space.xs) {
                         Text("Quest-Zeit diese Woche").font(.twMeta.weight(.semibold))
                         Text("\(TWFormat.duration(pensum.done)) erfasst")
                         Text("\(TWFormat.duration(planned)) geplant")
-                        Text("Ziel: \(pensum.goalHours) h").foregroundStyle(Color.twTextSecondary)
+                        Text("Ziel: \(TWFormat.duration(minutes: pensum.goalHours * 60))").foregroundStyle(Color.twTextSecondary)
                     }
                     .font(.twBody).padding(TW.Space.m).presentationCompactAdaptation(.popover)
                 }
@@ -579,14 +579,14 @@ struct CalendarView: View {
     /// Tageskapazität für den Tagesbalken (Standard 6 h).
     private static let dayCapacity: TimeInterval = 6 * 3600
 
-    /// Wochensumme über die ganze Breite: „Woche 02:36 / 20 h Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
+    /// Wochensumme über die ganze Breite: „Woche 2:36 / 20:00 Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
     private var weekRow: some View {
         let pensum = Quest.weekPensum(of: quests, weekStart: Day.weekStart())
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("Woche")
-                Text(TWFormat.hm(weekQuestTime)).bold().monospacedDigit()
-                Text(pensum.map { "/ \($0.goalHours) h Quest-Zeit" } ?? "Quest-Zeit")
+                Text(TWFormat.duration(weekQuestTime)).bold().monospacedDigit()
+                Text(pensum.map { "/ \(TWFormat.duration(minutes: $0.goalHours * 60)) Quest-Zeit" } ?? "Quest-Zeit")
             }
             .font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1).minimumScaleFactor(0.8)
             if let pensum {
@@ -689,7 +689,7 @@ struct CalendarView: View {
         )
     }
 
-    /// Mac: „Woche 2 h 36 / 20 h Quest-Zeit“ als eine Zeile mit schmalem Balken.
+    /// Mac: „Woche 2:36 / 20:00 Quest-Zeit“ als eine Zeile mit schmalem Balken.
     private var weekTotal: some View {
         weekRow.frame(width: TW.Size.weekSumWidth)
     }
@@ -725,7 +725,7 @@ struct CalendarView: View {
                     Spacer(minLength: 0)
                     if tracked > 0 && !phoneLandscape {
                         ViewThatFits(in: .horizontal) {
-                            Text(TWFormat.hmm(tracked))
+                            Text(TWFormat.duration(tracked))
                                 .font(.twCaption).monospacedDigit()
                                 .foregroundStyle(isToday ? Color.twAccentText : Color.twTextSecondary)
                             Color.clear.frame(width: 0, height: 0)

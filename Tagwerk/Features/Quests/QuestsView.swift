@@ -158,7 +158,7 @@ struct NewQuestSheet: View {
                     Toggle("Wochenpensum", isOn: $hasPensum)
                     if hasPensum {
                         Stepper(value: $weeklyHours, in: 1...80) {
-                            LabeledContent("Pro Woche", value: "\(weeklyHours) h")
+                            LabeledContent("Pro Woche", value: TWFormat.duration(minutes: weeklyHours * 60))
                         }
                     }
                 } footer: {

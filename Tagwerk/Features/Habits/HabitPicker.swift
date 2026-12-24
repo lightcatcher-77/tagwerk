@@ -161,7 +161,7 @@ struct HabitPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Text("\(habit.durationMinutes) Min.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                Text(TWFormat.duration(minutes: habit.durationMinutes)).monospacedDigit().font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     .fixedSize()
             }
             .multilineTextAlignment(.leading)

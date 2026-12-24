@@ -1,20 +1,10 @@
 import Foundation
 
 enum TWFormat {
-    /// "00:45", "01:05", "12:30" (Stunden:Minuten)
-    static func duration(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return String(format: "%02d:%02d", m / 60, m % 60)
-    }
-    /// "0:30", "2:36" (Stunden:Minuten, Stunde ohne führende Null)
-    static func hmm(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return String(format: "%d:%02d", m / 60, m % 60)
-    }
-    /// "1 h 30", "2 h 05", unter einer Stunde "45 min"
-    static func hm(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : String(format: "%d h %02d", m / 60, m % 60)
+    /// "0:45", "1:05", "12:30" (Stunden:Minuten), für alle Dauern außer dem laufenden Timer
+    static func duration(_ seconds: TimeInterval) -> String { duration(minutes: Int(seconds) / 60) }
+    static func duration(minutes: Int) -> String {
+        String(format: "%d:%02d", minutes / 60, minutes % 60)
     }
     /// Dauer zwischen zwei Uhrzeiten, gerechnet aus den angezeigten Minuten ("14:40–16:15" = 95 min),
     /// damit Zeitraum und Dauer im Kalender immer zusammenpassen.

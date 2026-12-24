@@ -228,7 +228,7 @@ struct TodayView: View {
         app.tray.hourHeight = TW.Size.hourHeight
     }
 
-    /// Rechts oben wie bei Quest: „16 min heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
+    /// Rechts oben wie bei Quest: „0:16 heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
     private var dayStats: some View {
         HStack(alignment: .center, spacing: TW.Space.m) {
             HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
@@ -240,7 +240,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     ProgressBarTW(value: pensum.done / TimeInterval(pensum.goalHours * 3600), color: .twAccent)
                         .frame(width: TW.Size.weekBarWidth)
-                    Text("\(TWFormat.duration(pensum.done)) / \(pensum.goalHours) h diese Woche")
+                    Text("\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60)) diese Woche")
                         .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)

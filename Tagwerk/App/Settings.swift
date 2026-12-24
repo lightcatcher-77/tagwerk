@@ -89,10 +89,10 @@ struct SettingsView: View {
                     Toggle("Pomodoro", isOn: $pomodoro)
                     if pomodoro {
                         Stepper(value: $focusMinutes, in: 15...60, step: 5) {
-                            LabeledContent("Fokus", value: "\(focusMinutes) min")
+                            LabeledContent("Fokus", value: TWFormat.duration(minutes: focusMinutes))
                         }
                         Stepper(value: $breakMinutes, in: 3...30) {
-                            LabeledContent("Pause", value: "\(breakMinutes) min")
+                            LabeledContent("Pause", value: TWFormat.duration(minutes: breakMinutes))
                         }
                         Stepper(value: $rounds, in: 1...8) {
                             LabeledContent("Runden", value: "\(rounds)")

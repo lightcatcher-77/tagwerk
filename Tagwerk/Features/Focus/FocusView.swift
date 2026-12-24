@@ -306,7 +306,7 @@ struct FocusView: View {
     /// Pomodoro: Phase (die Runde zeigen die Punkte), sonst die geplante Dauer; ohne Ziel nichts.
     private func caption(pomodoro: Bool, target: TimeInterval) -> String? {
         if pomodoro { return timer.phase == .rest ? "Pause" : "Fokus" }
-        return target > 0 ? "\(TWFormat.hm(target)) geplant" : nil
+        return target > 0 ? "\(TWFormat.duration(target)) geplant" : nil
     }
 
     /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.

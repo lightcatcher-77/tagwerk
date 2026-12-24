@@ -372,7 +372,7 @@ struct AblageTray: View {
                 case .tasks:
                     SomedayFilterButton(hideSomeday: $hideSomeday)
                     ForEach(visibleTasks) { task in
-                        AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
+                        AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                    color: task.quest?.color.color ?? Color.twTextSecondary,
                                    symbol: task.habit != nil ? Icon.habit : nil, tinted: task.habit != nil,
                                    isSource: model.draggedTaskID == task.uid)
@@ -381,7 +381,7 @@ struct AblageTray: View {
                                 Task { @MainActor in model.beginTrayDrag(task) }
                                 return NSItemProvider(object: task.uid.uuidString as NSString)
                             } preview: {
-                                AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
+                                AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                            color: task.quest?.color.color ?? Color.twTextSecondary,
                                            symbol: nil, tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
@@ -389,14 +389,14 @@ struct AblageTray: View {
                             .disabled(task.isDone)
                     }
                     ForEach(model.reminders) { reminder in
-                        AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : "30 Min.",
+                        AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : TWFormat.duration(minutes: 30),
                                    color: reminder.color, symbol: nil, tinted: false,
                                    isSource: model.draggedReminder?.id == reminder.id)
                             .onDrag {
                                 Task { @MainActor in model.beginReminderDrag(reminder, inTray: true) }
                                 return ReminderDrag.provider(reminder)
                             } preview: {
-                                AblageCard(title: reminder.title, subtitle: "30 Min.", color: reminder.color,
+                                AblageCard(title: reminder.title, subtitle: TWFormat.duration(minutes: 30), color: reminder.color,
                                            symbol: nil, tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }.disabled(!reminder.editable)
@@ -420,13 +420,13 @@ struct AblageTray: View {
                     if habits.isEmpty { empty("Noch keine Habits") }
                 case .quests:
                     ForEach(quests) { quest in
-                        AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
+                        AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
                                    symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest)
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(quest) }
                                 return NSItemProvider(object: Self.questPayload as NSString)
                             } preview: {
-                                AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
+                                AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
                                            symbol: "flag.fill", tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }
@@ -538,7 +538,7 @@ struct AblageSidePanel: View {
                     switch tab {
                     case .tasks:
                         ForEach(tasks) { task in
-                            AblageCard(title: task.title, subtitle: "\(PlannedTrayModel.minutes(task)) Min.",
+                            AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                        color: task.quest?.color.color ?? Color.twTextSecondary,
                                        symbol: task.habit == nil ? nil : Icon.habit, tinted: task.habit != nil,
                                        isSource: model.draggedTaskID == task.uid, width: cardWidth)
@@ -550,7 +550,7 @@ struct AblageSidePanel: View {
                         }
                         if app.section == .calendar {
                             ForEach(model.reminders) { reminder in
-                                AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : "30 Min.",
+                                AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : TWFormat.duration(minutes: 30),
                                            color: reminder.color, symbol: nil, tinted: false,
                                            isSource: model.draggedReminder?.id == reminder.id, width: cardWidth)
                                     .onDrag {
@@ -572,7 +572,7 @@ struct AblageSidePanel: View {
                         }
                     case .quests:
                         ForEach(quests) { quest in
-                            AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · 1 h" : "Nächste offene Aufgabe", color: quest.color.color,
+                            AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
                                        symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest, width: cardWidth)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {

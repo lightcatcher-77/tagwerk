@@ -387,7 +387,7 @@ struct DayTimeline: View {
                                 .offset(y: y(draft.end) + 2)
                             #else
                             timeBubble(TWFormat.clock(draft.start)).offset(y: y(draft.start) - 18)
-                            timeBubble("\(TWFormat.clock(draft.end)) · \(TWFormat.hm(TWFormat.span(from: draft.start, to: draft.end)))")
+                            timeBubble("\(TWFormat.clock(draft.end)) · \(TWFormat.duration(TWFormat.span(from: draft.start, to: draft.end)))")
                                 .offset(y: y(draft.end) + 2)
                             #endif
                         }
@@ -766,7 +766,7 @@ struct DayTimeline: View {
         }
         let total = item.planned ? plans.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) }
             : item.recorded + (item.runningStart.map { TWFormat.span(from: $0, to: item.end) } ?? 0)
-        let duration = TWFormat.hm(total)
+        let duration = TWFormat.duration(total)
         let meta = "\(duration) \(item.planned ? "geplant" : "erfasst") · \(intervals.count) Abschnitte"
         let recorded = !item.segments.isEmpty
         let inline = recorded && height < TW.Size.timeBlockTitleMinHeight * 2
@@ -872,7 +872,7 @@ struct DayTimeline: View {
                 Capsule().fill(item.color).frame(width: 4)
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     Text(item.title).font(.twSection).lineLimit(2)
-                    Text(item.planned ? "\(plans.count) geplante Abschnitte" : "\(TWFormat.hm(item.recorded + (item.runningStart.map { TWFormat.span(from: $0, to: item.end) } ?? 0))) erfasst · \(segments.count + (item.runningStart == nil ? 0 : 1)) Abschnitte")
+                    Text(item.planned ? "\(plans.count) geplante Abschnitte" : "\(TWFormat.duration(item.recorded + (item.runningStart.map { TWFormat.span(from: $0, to: item.end) } ?? 0))) erfasst · \(segments.count + (item.runningStart == nil ? 0 : 1)) Abschnitte")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
                 }
@@ -915,7 +915,7 @@ struct DayTimeline: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("\(TWFormat.clock(entry.start)) – \(TWFormat.clock(entry.end))")
                                 .font(.twMeta.weight(.semibold)).monospacedDigit()
-                            Text(TWFormat.hm(TWFormat.span(from: entry.start, to: entry.end)))
+                            Text(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))
                                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                         }
                         Spacer(minLength: TW.Space.m)
@@ -1234,7 +1234,7 @@ struct DayTimeline: View {
         let narrow = laneWidth.map { $0 < TW.Size.calendarDayWidth } ?? false
         let stacked = narrow && roomy && task != nil
         let textHeight = height - (stacked ? TW.Size.timeBlockTitleMinHeight : 0)
-        let duration = TWFormat.hm(TWFormat.span(from: start, to: end))
+        let duration = TWFormat.duration(TWFormat.span(from: start, to: end))
         let lineHeight = TW.Size.timeBlockTitleMinHeight - TW.Size.timeBlockInset
         let inline = recorded && textHeight < lineHeight * 2
         let twoLines = recorded ? textHeight >= lineHeight * 3 : roomy

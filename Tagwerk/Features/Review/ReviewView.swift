@@ -155,7 +155,7 @@ struct ReviewView: View {
             : 7
         // Ziel-Kachel nur, wenn aktive Quests ein Wochenpensum haben.
         let goalTile = Quest.weekPensum(of: quests, weekStart: weekStart).map { pensum in
-            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(pensum.goalHours) h",
+            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60))",
                      detail: "\(TWFormat.percent(pensum.done / TimeInterval(pensum.goalHours * 3600))) des Ziels",
                      valueColor: .twAccent)
         }

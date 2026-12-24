@@ -140,7 +140,7 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 
 - Die Timer-Ziffern skalieren über `@ScaledMetric(relativeTo: .largeTitle)` bis höchstens 1,35×, Laufweite −2 pt (iPhone) bzw. −3 pt (Mac).
 - Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Ring im Fokus wird ausgeblendet (nur Ziffern + Fortschrittsbalken).
-- **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („45 min geplant“), keine Versalien, keine gesperrte Laufweite.
+- **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („0:45 geplant“), keine Versalien, keine gesperrte Laufweite.
 
 ### 3.3 Abstände (8-pt-Raster)
 
@@ -272,7 +272,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 ### 5.3 TaskCard (Aufgabenkarte)
 
 - **Fläche:** `twSurface1`, Radius `card` (26), Innenabstand 14 vertikal / 16 horizontal. **Nie Glas.**
-- **Aufbau (Raster):** CheckCircle | Titel (`.twTask`) + Zeile [QuestChip · Meta (`.twMeta`, z. B. „Prototyp“, „45 min“) · ggf. Live-Kapsel] | Ziehgriff (`line.3.horizontal`, 45 % Deckkraft, nur im Bearbeiten-/Sortier-Kontext und auf Mac beim Hover).
+- **Aufbau (Raster):** CheckCircle | Titel (`.twTask`) + Zeile [QuestChip · Meta (`.twMeta`, z. B. „Prototyp“, „0:45“) · ggf. Live-Kapsel] | Ziehgriff (`line.3.horizontal`, 45 % Deckkraft, nur im Bearbeiten-/Sortier-Kontext und auf Mac beim Hover).
 - **Zustände:**
 
 | Zustand | Darstellung |
@@ -324,7 +324,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 - Großtitel ist Inhalt (`.navigationTitle` mit `.large` Display Mode), darüber die Toolbar-Items als Glas (System).
 - Heute: leading `calendar` (Datum wechseln), trailing Gruppe `line.3.horizontal.decrease` (Filter/Sortierung) + `ellipsis` (Menü) in **einer** Kapsel (`ToolbarItemGroup`); getrennte Gruppen mit `ToolbarSpacer(.fixed)`.
-- Unter dem Titel: Datum (`.twMeta`, „Mittwoch, 2. Dezember“) und Tagessumme („3 h 10 geplant · 1 h 05 erfasst“).
+- Unter dem Titel: Datum (`.twMeta`, „Mittwoch, 2. Dezember“) und Tagessumme („3:10 geplant · 1:05 erfasst“).
 
 ### 5.9 MacSidebar und Toolbar (macOS)
 
@@ -356,7 +356,7 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 - **Hintergrund:** `AmbientBackground(quest:)` – `twBackground` plus zwei stark weichgezeichnete Flächen (Blur ~70 pt): Gold (18 % / Hell 20 %) und Blau (18 % / Hell 16 %). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur `twBackground`.
 - **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern wechseln ohne Animation. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
-- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Ring bis 340 pt, Strich 4 pt mit runden Enden, Spur `twTextPrimary` 12 % · in der Mitte Ziffern `.twTimerHero` und darunter nur bei Ziel „45 min geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
+- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Ring bis 340 pt, Strich 4 pt mit runden Enden, Spur `twTextPrimary` 12 % · in der Mitte Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
 - **Kopfzeile:** nur `xmark` (Schließen) links, Glas-Kreis 44. Mac: Zurück in der Fensterleiste.
 - **Mac:** eigenes Fenster bzw. Vollbild; rechts ein Glas-Panel (Radius 24, Breite 290) mit „Sitzung“ (Notiz) und „Als Nächstes“ (eine TaskCard).
 - **Verhalten:** Ziffern zählen herunter (Pomodoro) bzw. hoch (freier Timer). Phase vorbei → Haptik `.success`, Ziffern wechseln auf Pause-Countdown, Ring färbt sich `twSuccess`.
@@ -407,7 +407,7 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 ### 5.19 MenuBarTimer (macOS)
 
 - `MenuBarExtra` mit `.menuBarExtraStyle(.window)`. Label: Fortschritts-Kreis 14 pt + Restzeit (13 pt Semibold, `monospacedDigit`); ohne Timer nur das Symbol.
-- Popover (Glas, Breite 300, Radius 22, Innenabstand 16): QuestChip + „Fokus 2/4“ · Aufgabentitel · Zeit 46 pt Semibold · Stopp (Glas 38) und Pause (getönt 38) · „Heute 1 h 05 erfasst · nächste: Angebot überarbeiten“.
+- Popover (Glas, Breite 300, Radius 22, Innenabstand 16): QuestChip + „Fokus 2/4“ · Aufgabentitel · Zeit 46 pt Semibold · Stopp (Glas 38) und Pause (getönt 38) · „Heute 1:05 erfasst · nächste: Angebot überarbeiten“.
 
 ---
 
@@ -423,7 +423,7 @@ Layout-Grundregeln: iPhone Seitenrand 16, Mac Inhaltsrand 24–28, Abschnitte 24
 1. Toolbar-Glas oben (5.8), Großtitel „Heute“, Datum, Tagessumme.
 2. Abschnitte (Standard): **Vormittag**, **Nachmittag**, **Abend** (frei umbenennbar, optional ausgeblendet) – oder ohne Abschnitte, wenn der Nutzer manuell sortiert.
 3. TaskCards; die aktive Karte bleibt an ihrer Position (kein Springen nach oben).
-4. Abschnitt **Erledigt** eingeklappt am Ende („3 erledigt · 1 h 05“).
+4. Abschnitt **Erledigt** eingeklappt am Ende („3 erledigt · 1:05“).
 5. Sonntag: Karte „Woche reflektieren“ über der Liste (solide, Akzent-Symbol).
 6. Unten: TimerPill (Accessory) und Tab-Leiste mit Plus.
 
@@ -508,7 +508,7 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 ## 9. Sprache und Formate
 
 - **Sprache:** Deutsch, ruhig, kurz. Aufgaben im Infinitiv („Angebot überarbeiten“), Quests und Deliverables als Substantiv („Fit im Winter“, „Klickbarer Prototyp“). Keine Ausrufezeichen, kein Gamification-Vokabular.
-- **Zeit:** laufend `0:42:17` (ab 1 h) bzw. `14:32` (Pomodoro); Dauer `45 min`, `1 h 05`; Summen `3 h 10 geplant · 1 h 05 erfasst`; Uhrzeit `09:12`.
+- **Zeit:** laufend `0:42:17` (ab 1 h) bzw. `14:32` (Pomodoro); Dauer überall als Stunden:Minuten `0:45`, `1:05`, `16:00`, ohne „min“ oder „h“; Summen `3:10 geplant · 1:05 erfasst`; Uhrzeit `09:12`.
 - **Datum:** „Mittwoch, 2. Dezember“ (ohne Jahr im laufenden Jahr), kurz „Mi 2. Dez.“; Wochen „KW 49“.
 - **Prozent:** `62 %` (mit schmalem Leerzeichen `\u{202F}`).
 - Formatierung immer über `Duration.formatted(...)`, `Date.FormatStyle` mit `Locale(identifier: "de_DE")`-fähigem Format bzw. der Nutzer-Locale; Helfer in Anhang A.
@@ -909,7 +909,7 @@ struct TaskCardModel: Identifiable {
     var title: String
     var questName: String
     var questColor: QuestColor
-    var meta: String             // z. B. "Prototyp" oder "45 min"
+    var meta: String             // z. B. "Prototyp" oder "0:45"
     var state: State
 }
 
@@ -1238,10 +1238,10 @@ struct UndoToast: View {
 import Foundation
 
 enum TWFormat {
-    /// "45 min", "1 h 05"
+    /// "0:45", "1:05"
     static func duration(_ seconds: TimeInterval) -> String {
         let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : String(format: "%d h %02d", m / 60, m % 60)
+        return String(format: "%d:%02d", m / 60, m % 60)
     }
     /// "Mittwoch, 2. Dezember"
     static func dayTitle(_ date: Date) -> String {
@@ -1249,7 +1249,7 @@ enum TWFormat {
     }
     /// "62 %" mit schmalem Leerzeichen
     static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))\u{202F}%" }
-    /// "3 h 10 geplant · 1 h 05 erfasst"
+    /// "3:10 geplant · 1:05 erfasst"
     static func daySummary(planned: TimeInterval, tracked: TimeInterval) -> String {
         "\(duration(planned)) geplant · \(duration(tracked)) erfasst"
     }

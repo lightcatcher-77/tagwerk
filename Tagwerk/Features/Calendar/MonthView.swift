@@ -66,7 +66,7 @@ struct MonthView: View {
                 HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
                     VStack(alignment: .leading, spacing: TW.Space.xxs) {
                         Text(month.formatted(.dateTime.month(.wide).year())).font(.twSection)
-                        Text("\(Self.spoken(monthTotal)) erfasst")
+                        Text("\(TWFormat.duration(monthTotal)) erfasst")
                             .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
                     }
                     Spacer(minLength: TW.Space.s)
@@ -118,12 +118,6 @@ struct MonthView: View {
             }
             .padding(TW.Space.m)
         }
-    }
-
-    /// „2 h 36 min“
-    private static func spoken(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
     }
 
     private func dayCell(_ day: Date, total: TimeInterval, planned: Bool) -> some View {
