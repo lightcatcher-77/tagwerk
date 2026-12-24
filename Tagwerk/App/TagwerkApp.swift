@@ -63,6 +63,7 @@ struct TagwerkApp: App {
                 if let task = timer.task { TaskActions.toggleDone(task, timer: timer, toasts: toasts) }
             }
             try? context.save()
+            await timer.liveActivityUpdate?.value
         }
         #endif
     }

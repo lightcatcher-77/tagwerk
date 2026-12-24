@@ -21,6 +21,7 @@ struct TimerLiveActivity: Widget {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     QuestLabel(state: state)
+                    PhaseLabel(state: state)
                     Spacer()
                     StatusLabel(state: state)
                 }
@@ -42,19 +43,23 @@ struct TimerLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 4) {
                         QuestLabel(state: state)
-                        Text(state.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        PhaseLabel(state: state)
                     }
+                    .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
                         .font(.system(size: 34, weight: .thin))
                         .frame(width: 130, alignment: .trailing)
+                        .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(state.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
                         TimerProgress(state: state)
                         ControlButtons(state: state)
                     }
+                    .padding(.horizontal, 6)
                 }
             } compactLeading: {
                 HStack(spacing: 6) {
@@ -88,7 +93,7 @@ private func questColor(_ state: TimerActivityAttributes.ContentState) -> Color 
                  blue: Double(hex & 0xFF) / 255)
 }
 
-/// Quest mit Farbpunkt und Pomodoro-Phase, 13 pt, 65 % Weiß.
+/// Quest mit Farbpunkt, 13 pt.
 private struct QuestLabel: View {
     let state: TimerActivityAttributes.ContentState
 
@@ -98,12 +103,23 @@ private struct QuestLabel: View {
                 Circle().fill(questColor(state)).frame(width: 8, height: 8)
                 Text(name).foregroundStyle(questColor(state))
             }
-            if let phase = state.phaseLabel {
-                Text(phase).foregroundStyle(.white.opacity(0.65))
-            }
         }
         .font(.system(size: 13, weight: .semibold))
         .lineLimit(1)
+    }
+}
+
+/// Pomodoro-Phase, 13 pt, 65 % Weiß.
+private struct PhaseLabel: View {
+    let state: TimerActivityAttributes.ContentState
+
+    var body: some View {
+        if let phase = state.phaseLabel {
+            Text(phase)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+        }
     }
 }
 
