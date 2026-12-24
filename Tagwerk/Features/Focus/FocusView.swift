@@ -274,8 +274,6 @@ struct FocusView: View {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
                     .twTimerHero(platform, scale: min(1, ringSize / ringBase))
                     .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
-                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
-                    .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 if let info = caption(pomodoro: pomodoro, target: target) {
                     Text(info)
                         .font(.twFocusMeta)
