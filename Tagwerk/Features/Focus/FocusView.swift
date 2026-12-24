@@ -76,7 +76,10 @@ struct FocusView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        #if os(iOS)
+        #if os(macOS)
+        // Sonst legt macOS über jede Scroll-Spalte eine eigene Leiste, die beim Überfahren mit der Maus aufhellt.
+        .scrollEdgeEffectHidden(true, for: .top)
+        #endif
         // Notizen laufen beim Scrollen unter der Kopfzeile aus, statt durch ihren Text zu scheinen.
         .mask {
             VStack(spacing: 0) {
@@ -86,9 +89,13 @@ struct FocusView: View {
             }
             .ignoresSafeArea(edges: [.horizontal, .bottom])
         }
-        #endif
         .safeAreaInset(edge: .top, spacing: 0) {
+            #if os(iOS)
+            // iPad-Fenster: rückt neben die Fensterknöpfe des Systems, die sonst über dem X liegen.
+            topBar.containerCornerOffset(UIDevice.current.userInterfaceIdiom == .pad ? .leading : [], sizeToFit: true)
+            #else
             if onClose == nil { topBar }
+            #endif
         }
         .background(AmbientBackground(lightOverride: timer.usesPomodoro && timer.phase == .rest ? Color.twSuccess : nil))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
@@ -102,7 +109,7 @@ struct FocusView: View {
         #endif
     }
 
-    /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen).
+    /// Oben links schließen (iPhone: Sheet, auch per Runterwischen; iPad: ganzes Fenster).
     private var topBar: some View {
         HStack {
             Button { close() } label: {

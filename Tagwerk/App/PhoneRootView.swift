@@ -14,8 +14,6 @@ struct PhoneRootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var showAblageSidebar = false
     @State private var phoneLandscape = false
-    /// iPad quer: Fensterfläche, damit der Fokus dort fast das ganze Fenster nutzt. Sonst nil.
-    @State private var padLandscapeSize: CGSize?
     private var landscapeCalendar: Bool { phoneLandscape && app.section == .calendar }
 
     /// Tabs folgen dem gemeinsamen Bereich, damit z. B. der Rückblick zur Woche springen kann.
@@ -94,12 +92,6 @@ struct PhoneRootView: View {
         .onGeometryChange(for: Bool.self) {
             UIDevice.current.userInterfaceIdiom == .phone && $0.size.width > $0.size.height
         } action: { phoneLandscape = $0 }
-        .background {
-            Color.clear.ignoresSafeArea()
-                .onGeometryChange(for: CGSize?.self) {
-                    UIDevice.current.userInterfaceIdiom == .pad && $0.size.width > $0.size.height ? $0.size : nil
-                } action: { padLandscapeSize = $0 }
-        }
         .onAppear { updatePhoneOrientation() }
         .onChange(of: app.section) { updatePhoneOrientation() }
         .onChange(of: app.showFocus) { updatePhoneOrientation() }
@@ -116,13 +108,20 @@ struct PhoneRootView: View {
             return false
         }
         .sheet(isPresented: $app.showSettings) { SettingsView() }
-        .sheet(isPresented: $app.showFocus) {
-            // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.
-            NavigationStack {
-                FocusView(platform: .phone)
-                    .toolbarVisibility(.hidden, for: .navigationBar)
-            }
-            .presentationSizing(FocusSheetSizing(container: padLandscapeSize))
+        // iPhone: Sheet, per Runterwischen schließbar. iPad: füllt das ganze Fenster.
+        .sheet(isPresented: showsFocus(on: .phone)) { focusScreen }
+        .fullScreenCover(isPresented: showsFocus(on: .pad)) { focusScreen }
+    }
+
+    private func showsFocus(on idiom: UIUserInterfaceIdiom) -> Binding<Bool> {
+        Binding { app.showFocus && UIDevice.current.userInterfaceIdiom == idiom } set: { app.showFocus = $0 }
+    }
+
+    private var focusScreen: some View {
+        // Tastatur-Toolbar (Formatleiste der Notizen) braucht einen NavigationStack.
+        NavigationStack {
+            FocusView(platform: .phone)
+                .toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
 
@@ -297,15 +296,5 @@ private struct TabBarColorIcons: UIViewRepresentable {
             UIRectFill(CGRect(x: center.x - 34.5 * k, y: center.y, width: 69 * k, height: 4 * k))
         }.withRenderingMode(.alwaysTemplate)
     }()
-}
-
-/// Fokus-Sheet: auf dem iPad im Querformat fast fensterfüllend, sonst Systemgröße.
-private struct FocusSheetSizing: PresentationSizing {
-    let container: CGSize?
-
-    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        guard let container else { return AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context) }
-        return ProposedViewSize(width: container.width - 2 * TW.Space.l, height: container.height - 2 * TW.Space.l)
-    }
 }
 #endif

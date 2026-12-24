@@ -23,7 +23,7 @@ struct MacRootView: View {
         @Bindable var app = app
         // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst, der Fokus hat kein Plus.
         HStack(spacing: 0) {
-            if showAblageSidebar && app.section != .quests && app.section != .review {
+            if showAblageSidebar && ![.quests, .review, .focus].contains(app.section) {
                 AblageSidePanel(model: app.tray)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
