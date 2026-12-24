@@ -124,6 +124,7 @@ struct PlanView: View {
     private var planHeader: some View {
         PageHeader(title: "Woche planen", sidebarSpacing: TW.Space.l) {
             TaskFilterButtons(completedFilter: $hideCompleted)
+                .layoutPriority(-0.5)   // erst Titel, „Heute“ und Monat, dann der Quest-Name, zuletzt der Leerraum (-1)
             Button("Heute") { jumpToToday += 1 }
                 .buttonStyle(.borderless)
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
