@@ -22,6 +22,8 @@ struct EmptyStateView: View {
     let title: String
     let message: String
     var usesTagwerkLogo = false
+    var titleFont = Font.twSection
+    var messageFont = Font.twMeta
     var actionTitle: String? = nil
     var action: () -> Void = {}
 
@@ -35,8 +37,8 @@ struct EmptyStateView: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(Color.twTextSecondary)
             }
-            Text(title).font(.twSection)
-            Text(message).font(.twMeta).foregroundStyle(Color.twTextSecondary).multilineTextAlignment(.center)
+            Text(title).font(titleFont)
+            Text(message).font(messageFont).foregroundStyle(Color.twTextSecondary).multilineTextAlignment(.center)
             if let actionTitle {
                 Button(actionTitle, action: action).buttonStyle(.glass).padding(.top, TW.Space.xs)
             }

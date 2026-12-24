@@ -75,7 +75,8 @@ struct FocusView: View {
                 content(task)
             } else {
                 EmptyStateView(symbol: Icon.done, title: "Alles erledigt",
-                               message: "Für heute ist nichts mehr offen.")
+                               message: "Für heute ist nichts mehr offen.",
+                               titleFont: .twFocusTitle, messageFont: .twFocusMeta)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
