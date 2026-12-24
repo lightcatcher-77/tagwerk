@@ -187,6 +187,10 @@ struct QuestDetailView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .padding(.vertical, TW.Space.s)
+            #if os(macOS)
+            // Platz für Plus und Timer-Pille; contentMargins wirkt am Mac bei dieser Liste nicht.
+            .padding(.bottom, TW.Size.addButton + TW.Space.m)
+            #endif
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
