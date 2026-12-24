@@ -16,7 +16,7 @@ struct MacRootView: View {
     @State private var hoveredSection: AppState.Section?
     @State private var showAblageSidebar = false
     @State private var toolbarWidth: CGFloat = 1000
-    private var floatsControls: Bool { app.section == .today || app.section == .review }
+    private var floatsControls: Bool { [.today, .quests, .review].contains(app.section) }
     private var compactToolbar: Bool { toolbarWidth < (timer.isActive ? 960 : 850) }
 
     var body: some View {
@@ -88,7 +88,7 @@ struct MacRootView: View {
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolbarWidth = $0 }
-            // Eine safeAreaBar fängt Klicks auch neben Plus und Pille ab; Heute und Rückblick haben dort Knöpfe.
+            // Eine safeAreaBar fängt Klicks auch neben Plus und Pille ab; Heute, Quests und Rückblick haben dort Knöpfe.
             .safeAreaBar(edge: .bottom) { if !floatsControls { ControlLayer() } }
             .overlay(alignment: .bottom) { if floatsControls { ControlLayer() } }
             .focusable()
@@ -194,8 +194,8 @@ struct MacRootView: View {
     }
 
     private var detailWithMargin: some View {
-        // Der Rückblick hält den Platz selbst frei: Im Rand der ScrollView kommen am Mac keine Klicks an.
-        detail.contentMargins(.bottom, [.calendar, .focus, .review].contains(app.section) ? 0 : TW.Size.addButton + TW.Space.m,
+        // Quests und Rückblick halten den Platz selbst frei: Im Rand der ScrollView kommen am Mac keine Klicks an.
+        detail.contentMargins(.bottom, [.calendar, .focus, .quests, .review].contains(app.section) ? 0 : TW.Size.addButton + TW.Space.m,
                               for: .scrollContent)
     }
 
