@@ -431,7 +431,7 @@ struct ManualEntrySheet: View {
         }
         .twPlainButtonStyle(in: Capsule())
         .popover(isPresented: $showsDate) {
-            TWDatePopover(selection: Binding(get: { start }, set: moveToDay)) { showsDate = false }
+            TWDatePopover(selection: Binding(get: { start }, set: moveToDay), onPick: { showsDate = false })
                 .presentationCompactAdaptation(.popover)
         }
     }
