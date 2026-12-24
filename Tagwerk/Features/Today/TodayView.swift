@@ -288,6 +288,7 @@ struct TodayView: View {
                 tasksLabel
                 Spacer()
                 TaskFilterButtons()
+                    .layoutPriority(1)   // sonst teilt sich die Zeile den Platz mit dem Spacer und kürzt den Namen
             }
             VStack(alignment: .leading, spacing: TW.Space.xs) {
                 tasksLabel
