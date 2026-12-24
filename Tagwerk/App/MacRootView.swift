@@ -16,6 +16,7 @@ struct MacRootView: View {
     @State private var hoveredSection: AppState.Section?
     @State private var showAblageSidebar = false
     @State private var toolbarWidth: CGFloat = 1000
+    private var floatsControls: Bool { app.section == .today || app.section == .review }
     private var compactToolbar: Bool { toolbarWidth < (timer.isActive ? 960 : 850) }
 
     var body: some View {
@@ -87,8 +88,9 @@ struct MacRootView: View {
             // Kleinstes Fenster, in das der Fokus-Timer noch vollständig passt.
             .frame(minWidth: TW.Size.windowMinWidth, minHeight: TW.Size.windowMinHeight)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolbarWidth = $0 }
-            .safeAreaBar(edge: .bottom) { if app.section != .today { ControlLayer() } }
-            .overlay(alignment: .bottom) { if app.section == .today { ControlLayer() } }
+            // Eine safeAreaBar fängt Klicks auch neben Plus und Pille ab; Heute und Rückblick haben dort Knöpfe.
+            .safeAreaBar(edge: .bottom) { if !floatsControls { ControlLayer() } }
+            .overlay(alignment: .bottom) { if floatsControls { ControlLayer() } }
             .focusable()
             .focused($detailFocused)
             .focusEffectDisabled()
