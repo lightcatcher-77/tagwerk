@@ -38,8 +38,6 @@ struct MacRootView: View {
                 .id(app.section)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toolbar(removing: .title)
-                // Der Fokus füllt das Fenster bis zum oberen Rand, ohne abgesetzte Leiste.
-                .toolbarBackgroundVisibility(app.section == .focus ? .hidden : .automatic, for: .windowToolbar)
                 .toolbar {
                     if app.section == .focus {
                         ToolbarItem(placement: .navigation) {

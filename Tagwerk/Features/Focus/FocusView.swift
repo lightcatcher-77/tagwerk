@@ -80,7 +80,10 @@ struct FocusView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        #if os(iOS)
+        #if os(macOS)
+        // Sonst legt macOS über jede Scroll-Spalte eine eigene Leiste, die beim Überfahren mit der Maus aufhellt.
+        .scrollEdgeEffectHidden(true, for: .top)
+        #endif
         // Notizen laufen beim Scrollen unter der Kopfzeile aus, statt durch ihren Text zu scheinen.
         .mask {
             VStack(spacing: 0) {
@@ -90,7 +93,6 @@ struct FocusView: View {
             }
             .ignoresSafeArea(edges: [.horizontal, .bottom])
         }
-        #endif
         .safeAreaInset(edge: .top, spacing: 0) {
             if onClose == nil { topBar }
         }
