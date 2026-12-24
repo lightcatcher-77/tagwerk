@@ -133,6 +133,11 @@ enum TW {
         /// Gestrichelter Rand für Eingabefelder („hier etwas hinzufügen“)
         static let inputDash:      [CGFloat] = [4, 3]
         static let inputHeight:    CGFloat = 40
+        /// Habit-Tracker: Kartenbreite, Wochentags-Balken, Fortschrittsringe, Umschalter unten (iPhone)
+        static let habitCardMin:   CGFloat = 160
+        static let habitBarHeight: CGFloat = 92
+        static let habitRings:     CGFloat = 116
+        static let habitSwitcherItem: CGFloat = 92
         static let questTint:      Double  = 0.16
         static let questTintReduced: Double = 0.24
         /// Kalender: erfasste Zeit, blasse Timebox, Gerätetermin
