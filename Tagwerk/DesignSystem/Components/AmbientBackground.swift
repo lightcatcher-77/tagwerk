@@ -19,9 +19,9 @@ struct AmbientBackground: View {
             (dark ? Color.twBackgroundDeep : Color.twBackground)
             if !reduceTransparency {
                 GeometryReader { geo in
-                    light(lightOverride ?? Color.twGlowGold, opacity: dark ? 0.28 : 0.32, size: geo.size,
+                    light(lightOverride ?? Color.twGlowGold, opacity: dark ? 0.16 : 0.20, size: geo.size,
                           center: UnitPoint(x: 0.5, y: 0.28), width: 1.2, height: 0.6)
-                    light(Color.twGlowBlue, opacity: dark ? 0.34 : 0.32, size: geo.size,
+                    light(Color.twGlowBlue, opacity: dark ? 0.18 : 0.16, size: geo.size,
                           center: UnitPoint(x: 0.8, y: 1), width: 0.9, height: 0.5)
                 }
                 .animation(reduceMotion ? nil : TW.Motion.standard, value: lightOverride != nil)
@@ -50,11 +50,11 @@ struct AmbientBackground: View {
                     Circle().fill(lightOverride ?? Color.twGlowGold)
                         .frame(width: geo.size.width * 0.9, height: geo.size.height * 0.55)
                         .position(x: geo.size.width * 0.25, y: geo.size.height * 0.3)
-                        .opacity(scheme == .dark ? 0.32 : 0.36)
+                        .opacity(scheme == .dark ? 0.18 : 0.20)
                     Circle().fill(Color.twGlowBlue)
                         .frame(width: geo.size.width * 0.8, height: geo.size.height * 0.5)
                         .position(x: geo.size.width * 0.9, y: geo.size.height * 0.85)
-                        .opacity(scheme == .dark ? 0.34 : 0.32)
+                        .opacity(scheme == .dark ? 0.18 : 0.16)
                 }
                 .blur(radius: 70)
             }

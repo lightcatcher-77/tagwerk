@@ -50,7 +50,7 @@ struct TimerHeroFont: ViewModifier {
     private let scale: CGFloat
 
     init(_ platform: Platform = .phone, scale: CGFloat = 1) {
-        let base: CGFloat = platform == .phone ? (DesignStyle.current == .obsidian ? 76 : 80) : 104
+        let base: CGFloat = platform == .phone ? 64 : 84
         self.base = base
         self.tracking = platform == .phone ? -2 : -3
         self.scale = scale
