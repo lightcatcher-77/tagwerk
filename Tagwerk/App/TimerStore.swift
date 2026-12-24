@@ -291,6 +291,14 @@ final class TimerStore {
     func handle(_ url: URL) {
         guard url.scheme?.lowercased() == "tagwerk", url.host?.lowercased() == "focus" else { return }
         switch url.path.lowercased() {
+        case "/toggle":
+            if isActive { togglePause(); return }
+            // Gleiche Reihenfolge und Tagesgrenze wie FocusView.openToday.
+            let query = FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
+            let items = try? context?.fetch(query)
+            if let first = items?.first(where: { !$0.isDone && ($0.day ?? .distantFuture) <= Day.today }) {
+                start(first)
+            }
         case "/pause": pause()
         case "/resume": resume()
         case "/stop": clear()
