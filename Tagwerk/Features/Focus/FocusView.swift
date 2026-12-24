@@ -286,6 +286,8 @@ struct FocusView: View {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
                     .twTimerHero(platform, scale: min(1, ringSize / ringBase))
                     .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
+                    .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 if let info = caption(pomodoro: pomodoro, target: target) {
                     Text(info)
                         .font(.twFocusMeta)
@@ -316,7 +318,7 @@ struct FocusView: View {
         if DesignStyle.current == .obsidian { obsidianControls(task) } else { classicControls(task) }
     }
 
-    /// Obsidian: Stopp links, Pause/Weiter groß und gefüllt in der Mitte (einzige getönte Aktion), nächste Aufgabe rechts.
+    /// Obsidian: Stopp links, Pause/Weiter groß und gefüllt in der Mitte (einzige getönte Aktion), Abschließen rechts.
     private func obsidianControls(_ task: TaskItem) -> some View {
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: 26) {
@@ -335,7 +337,7 @@ struct FocusView: View {
                 .accessibilityLabel(toggleTitle)
                 .help(toggleTitle)
 
-                obsidianCircle("Abschließen", systemImage: "forward.end.fill", size: 56, completing: finishingTask) { complete(task) }
+                obsidianCircle("Abschließen", systemImage: Icon.done, size: 56, completing: finishingTask) { complete(task) }
                     .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
 
                 if timer.usesPomodoro {

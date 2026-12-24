@@ -135,8 +135,7 @@ struct TaskEditSheet: View {
 
     private var header: some View {
         HStack {
-            Text(task == nil ? "NEUE AUFGABE" : "AUFGABE")
-                .font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
+            Text(task == nil ? "Neue Aufgabe" : "Aufgabe").font(.twSection)
             Spacer()
             Button("Schließen", systemImage: Icon.close) { dismiss() }
                 .labelStyle(.iconOnly).twPlainButtonStyle(outset: TW.Space.xxs)
@@ -288,7 +287,7 @@ struct TaskEditSheet: View {
 
     private var dateChip: some View {
         Button { showsDate = true } label: {
-            Label(someday ? "Irgendwann" : day.formatted(.dateTime.day().month(.abbreviated)), systemImage: Icon.week)
+            Label(someday ? "Irgendwann" : TWFormat.shortDay(day), systemImage: Icon.week)
                 .taskChip()
         }
         .twPlainButtonStyle(in: Capsule())
@@ -323,6 +322,7 @@ struct TaskEditSheet: View {
                     .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 Button("Fertig") { showsDuration = false }
                     .buttonStyle(.borderedProminent)
+                    .tint(.twAccent)
                     .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -383,8 +383,8 @@ struct TaskEditSheet: View {
                 ForEach(entries) { entry in
                     HStack(spacing: TW.Space.s) {
                         VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                            Text(entry.start.formatted(.dateTime.day().month(.abbreviated).year()))
-                            Text("\(TWFormat.clock(entry.start)) – \(TWFormat.clock(entry.end)) · \(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))")
+                            Text(TWFormat.shortDay(entry.start))
+                            Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end)) · \(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))")
                                 .monospacedDigit()
                         }
                         .font(.twMeta)
@@ -440,11 +440,13 @@ struct TaskEditSheet: View {
                     dismiss()
                 }
                 .buttonStyle(.bordered)
+                .tint(.twAccentText)
                 .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                 .disabled(!canSave)
             }
             Button("Sichern", systemImage: Icon.done, action: save)
                 .buttonStyle(.borderedProminent)
+                .tint(.twAccent)
                 .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                 .disabled(!canSave)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -455,7 +457,7 @@ struct TaskEditSheet: View {
     }
 
     private func sectionLabel(_ title: String) -> some View {
-        Text(title.uppercased()).font(.twMeta).tracking(1.5).foregroundStyle(Color.twTextSecondary)
+        Text(title).font(.twPillTitle)
     }
 
     private func addPlan() {

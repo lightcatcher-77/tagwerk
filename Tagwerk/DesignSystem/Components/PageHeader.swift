@@ -75,11 +75,11 @@ struct WeekSwitcher: View {
 
     var body: some View {
         HStack(spacing: TW.Space.xs) {
-            Button { weekStart = Day.adding(-7, to: weekStart) } label: { Image(systemName: "chevron.left") }
+            Button { weekStart = Day.adding(-7, to: weekStart) } label: { arrow("chevron.left") }
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Vorige Woche")
             Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
-            Button { weekStart = Day.adding(7, to: weekStart) } label: { Image(systemName: "chevron.right") }
+            Button { weekStart = Day.adding(7, to: weekStart) } label: { arrow("chevron.right") }
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Nächste Woche")
             Button("Diese Woche") { weekStart = Day.weekStart() }
@@ -87,5 +87,13 @@ struct WeekSwitcher: View {
                 .disabled(weekStart == Day.weekStart())
         }
         .buttonStyle(.borderless)
+    }
+
+    private func arrow(_ name: String) -> some View {
+        Image(systemName: name)
+            #if os(iOS)
+            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+            .contentShape(Rectangle())
+            #endif
     }
 }

@@ -149,7 +149,7 @@ struct HabitPanel: View {
             HStack(spacing: TW.Space.s) {
                 if !isQuestMode {
                     Image(systemName: on ? Icon.selected : Icon.unselected)
-                        .foregroundStyle(on ? Color.twAccent : Color.twTextSecondary)
+                        .foregroundStyle(on ? Color.twAccentText : Color.twTextSecondary)
                 }
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     Text(habit.name).font(.twTask).foregroundStyle(Color.twTextPrimary)
@@ -309,17 +309,21 @@ struct HabitEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                HabitDurationField(text: $minutes)
-                Picker("Quest", selection: $quest) {
-                    Text("Ohne Quest").tag(Quest?.none)
-                    ForEach(quests.filter { $0.isActive || $0 == quest }) { Text($0.name).tag(Quest?.some($0)) }
+                Group {
+                    TextField("Name", text: $name)
+                    HabitDurationField(text: $minutes)
+                    Picker("Quest", selection: $quest) {
+                        Text("Ohne Quest").tag(Quest?.none)
+                        ForEach(quests.filter { $0.isActive || $0 == quest }) { Text($0.name).tag(Quest?.some($0)) }
+                    }
+                    Section("Symbol") { symbolGrid }
+                    if habit != nil {
+                        Button("Habit löschen", role: .destructive) { confirmDelete = true }
+                    }
                 }
-                Section("Symbol") { symbolGrid }
-                if habit != nil {
-                    Button("Habit löschen", role: .destructive) { confirmDelete = true }
-                }
+                .twFormRows()
             }
+            .twFormBackground()
             .formStyle(.grouped)
             .navigationTitle(habit == nil ? "Neuer Habit" : "Habit bearbeiten")
             .toolbar {

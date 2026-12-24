@@ -19,6 +19,7 @@ struct TodayView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showDone = false
     @State private var isWideWindow = true
     @State private var headerHeight: CGFloat = 0
@@ -155,7 +156,7 @@ struct TodayView: View {
 
     private var todayHeader: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            if isCompact {
+            if isCompact || typeSize.isAccessibilitySize {
                 Text(TWFormat.dayTitle(today).replacingOccurrences(of: ", ", with: ",\n"))
                     .font(.twLargeTitle)
                     .fixedSize(horizontal: false, vertical: true)
@@ -180,12 +181,7 @@ struct TodayView: View {
         .background {
             ZStack {
                 #if os(macOS)
-                if reduceTransparency {
-                    Color.twTodayBackdrop
-                } else {
-                    Rectangle().fill(.bar)
-                    Color.twTodayBackdrop.opacity(0.72)
-                }
+                Color.twTodayBackdrop
                 #elseif os(iOS)
                 if reduceTransparency {
                     Color.twTodayBackdrop
@@ -209,12 +205,17 @@ struct TodayView: View {
     }
 
     private var headerActions: some View {
-        HStack(spacing: TW.Space.s) {
+        // Sehr große Schrift: Kennzahlen und Knöpfe untereinander.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.s))
+                                                  : AnyLayout(HStackLayout(spacing: TW.Space.s))
+        return layout {
             dayStats
             #if os(iOS)
-            if isCompact { Spacer(minLength: 0) }
-            HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
-            HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
+            if isCompact && !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            HStack(spacing: TW.Space.s) {
+                HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
+                HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
+            }
             #endif
         }
     }
@@ -230,7 +231,9 @@ struct TodayView: View {
 
     /// Rechts oben wie bei Quest: „0:16 heute“ und, falls Quests ein Wochenpensum haben, der Balken dagegen.
     private var dayStats: some View {
-        HStack(alignment: .center, spacing: TW.Space.m) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xs))
+                                                  : AnyLayout(HStackLayout(alignment: .center, spacing: TW.Space.m))
+        return layout {
             HStack(alignment: .firstTextBaseline, spacing: TW.Space.xxs) {
                 Text(TWFormat.duration(trackedToday)).font(.twSection).monospacedDigit()
                 Text("heute").font(.twMeta).foregroundStyle(Color.twTextSecondary)
@@ -239,7 +242,7 @@ struct TodayView: View {
             if let pensum {
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     ProgressBarTW(value: pensum.done / TimeInterval(pensum.goalHours * 3600), color: .twAccent)
-                        .frame(width: TW.Size.weekBarWidth)
+                        .frame(width: typeSize.isAccessibilitySize ? nil : TW.Size.weekBarWidth)
                     Text("\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60)) diese Woche")
                         .font(.twCaption).monospacedDigit().foregroundStyle(Color.twTextSecondary)
                 }
@@ -264,7 +267,7 @@ struct TodayView: View {
             .accessibilityHidden(true)
         #endif
         if !overdueTasks.isEmpty || reminders.reminders.contains(where: { $0.day < today }) {
-            Text("ÜBERFÄLLIG").font(.twCaption).tracking(1).foregroundStyle(Color.twWarning)
+            Text("Überfällig").font(.twSection).foregroundStyle(Color.twWarning)
                 .plainRow()
             ForEach(reminders.sorted(reminders.reminders.filter { $0.day < today })) { reminder in
                 DeviceReminderRow(reminder: reminder).plainRow()
@@ -279,7 +282,7 @@ struct TodayView: View {
         }
 
         HStack {
-            Text("AUFGABEN").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
+            Text("Aufgaben").font(.twSection)
             Spacer()
             TaskFilterButtons()
         }
@@ -567,7 +570,7 @@ struct TodayView: View {
                     HStack(alignment: .top, spacing: 0) {
                         HourLabels()
                         DayTimeline(day: today, entries: todayEntries.filter { SystemFocusFilter.shared.shows($0.task?.quest) }, timeboxes: todayTimeboxes,
-                                    deviceEvents: events, tray: app.tray)
+                                    deviceEvents: events, tray: app.tray, trailingReserve: TW.Size.addButtonReserve)
                     }
                     .padding(TW.Space.s)
                 }
@@ -890,7 +893,7 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             Text(label).font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            Text(value).font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+            Text(value).font(.twNumber).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)   // iPhone: drei Kacheln nebeneinander
                 .foregroundStyle(valueColor)
             if let detail {

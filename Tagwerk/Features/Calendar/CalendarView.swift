@@ -21,6 +21,8 @@ struct CalendarView: View {
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var scrollPos = ScrollPosition()
     @State private var timelineOffset: CGFloat = 0
     /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar und gespeichert.
@@ -205,9 +207,8 @@ struct CalendarView: View {
         .padding(.top, TW.Space.s)
         .padding(.bottom, TW.Space.m)
         #else
-        let left = HStack(spacing: TW.Space.m) { controls; weekTotal }
         return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: TW.Space.m) { title; left; Spacer(minLength: TW.Space.s); right }
+            HStack(alignment: .center, spacing: TW.Space.m) { title; controls; weekTotal; Spacer(minLength: TW.Space.s); right }
             VStack(alignment: .leading, spacing: TW.Space.s) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
@@ -217,8 +218,14 @@ struct CalendarView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                ScrollView(.horizontal, showsIndicators: true) { left }
-                    .fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: TW.Space.m) { controls; weekTotal }
+                    VStack(alignment: .leading, spacing: TW.Space.s) {
+                        ScrollView(.horizontal, showsIndicators: true) { controls }
+                            .fixedSize(horizontal: false, vertical: true)
+                        weekTotal
+                    }
+                }
             }
         }
         .padding(.top, TW.Space.l)
@@ -281,7 +288,8 @@ struct CalendarView: View {
                                     mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:),
                                     onEditingChange: { day, editing in
                                         if editing { editingDays.insert(day) } else { editingDays.remove(day) }
-                                    }, nowLabelInGutter: isCompact, tray: app.tray)
+                                    }, nowLabelInGutter: isCompact, tray: app.tray,
+                                    trailingReserve: isCompact ? TW.Size.addButtonReserve : 0)
                             .transition(calendarSwipeTransition)
                             .frame(minWidth: 0, maxWidth: .infinity)
                             .background(Calendar.current.isDate(day, inSameDayAs: Day.today)
@@ -353,7 +361,7 @@ struct CalendarView: View {
     @ViewBuilder private var resetZoomButton: some View {
         if abs(hourHeight - TW.Size.hourHeight) > 1 {
             Button {
-                withAnimation(.snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
+                withAnimation(reduceMotion ? nil : .snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
                 app.tray.hourHeight = TW.Size.hourHeight
             } label: {
                 Label("Standardgröße", systemImage: Icon.resetZoom).labelStyle(.iconOnly)
@@ -465,9 +473,17 @@ struct CalendarView: View {
 
     /// „Kalender“ ganz oben, rechts Gerätekalender sowie eine Glas-Kapsel mit Monatsansicht und Menü „…“.
     private var titleRow: some View {
-        HStack(alignment: .center, spacing: TW.Space.xs) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xs))
+                                                  : AnyLayout(HStackLayout(alignment: .center, spacing: TW.Space.xs))
+        return layout {
             Text("Kalender").font(.twLargeTitle).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: TW.Space.s)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: TW.Space.s) }
+            titleActions
+        }
+    }
+
+    private var titleActions: some View {
+        HStack(spacing: TW.Space.xs) {
             SystemFocusChip()
             DeviceCalendarMenu(store: deviceCalendars)
             HStack(spacing: 0) {
@@ -477,7 +493,7 @@ struct CalendarView: View {
                     }
                     .accessibilityLabel("Zu heute springen")
                 }
-                Button { withAnimation(TW.Motion.standard) { showMonth.toggle() } } label: {
+                Button { withAnimation(reduceMotion ? nil : TW.Motion.standard) { showMonth.toggle() } } label: {
                     Image(systemName: showMonth ? Icon.calendar : Icon.month)
                         .frame(width: 44, height: 44)
                 }
@@ -501,22 +517,19 @@ struct CalendarView: View {
         Button("Rückblick", systemImage: Icon.review) { app.section = .review }
     }
 
-    /// „So 06.12“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
+    /// „So. 6. Dez.“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
     private var dateRow: some View {
-        HStack(spacing: TW.Space.xs) {
-            Text(shortDate(selectedDay))
-                .font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xs))
+                             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
+        return layout {
+            Text(TWFormat.shortDay(selectedDay))
+                .font(.twTask.weight(.semibold)).monospacedDigit()
                 .lineLimit(1)
             weekRing
-            Spacer(minLength: TW.Space.s)
-            modePicker.frame(width: 174)
+            if !isLarge { Spacer(minLength: TW.Space.s) }
+            modePicker.frame(width: isLarge ? nil : 174)
         }
-    }
-
-    private func shortDate(_ day: Date) -> String {
-        let weekday = String(day.formatted(.dateTime.weekday(.abbreviated)).prefix(2))
-        let parts = Calendar.current.dateComponents([.day, .month], from: day)
-        return String(format: "%@ %02d.%02d", weekday, parts.day ?? 0, parts.month ?? 0)
     }
 
     /// Ganztägige Gerätetermine des gewählten Tages als Kapseln, nur wenn es welche gibt.
@@ -598,10 +611,24 @@ struct CalendarView: View {
 
     /// Sieben Tage je Seite, seitenweise wischbar in Vergangenheit und Zukunft; Tippen wählt den Tag.
     /// Beim Wischen wandert die Auswahl auf denselben Wochentag der neuen Seite.
-    private var weekStrip: some View {
+    @ViewBuilder private var weekStrip: some View {
         // Eine unsichtbare Kachel gibt der Leiste ihre Höhe (auch bei großer Schrift); das Wischen liegt darüber.
         // Feste Zahlen schnitten die Kacheln ab, fixedSize ließ eine Lücke über dem Raster.
-        dayButton(selectedDay).hidden().overlay { weekPager }
+        if typeSize.isAccessibilitySize {
+            // Sehr große Schrift: Die Kacheln brauchen mehr als ein Siebtel der Breite, die Woche lässt sich schieben.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: TW.Space.xs) {
+                        ForEach(days, id: \.self) { dayButton($0).fixedSize().id($0) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onAppear { proxy.scrollTo(selectedDay, anchor: .center) }
+                .onChange(of: selectedDay) { proxy.scrollTo(selectedDay, anchor: .center) }
+            }
+        } else {
+            dayButton(selectedDay).hidden().overlay { weekPager }
+        }
     }
 
     /// Sieben Kacheln der aktuellen Woche; Wischen nach links/rechts blättert um sieben Tage und verschiebt die Auswahl
@@ -646,7 +673,7 @@ struct CalendarView: View {
                     .lineLimit(1)
                     .foregroundStyle(isSelected ? Color.twAccentText : Color.twTextSecondary)
                 Text(day.formatted(.dateTime.day()))
-                    .font(.system(.body, design: .rounded, weight: .semibold)).monospacedDigit()
+                    .font(.twTask.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccentText : Color.twTextPrimary))
                     .frame(width: dayCircle, height: dayCircle)
                     .background(Circle().fill(isSelected ? Color.twAccent : Color.clear))
@@ -674,6 +701,8 @@ struct CalendarView: View {
     }
 
     private var calendarSwipeTransition: AnyTransition {
+        // „Bewegung reduzieren“: nur überblenden, nichts schieben.
+        if reduceMotion { return .asymmetric(insertion: .opacity, removal: .identity) }
         // Auf dem iPhone wird die Zeitachse beim Tageswechsel neu positioniert. Alte
         // Karten herauszuschieben ließ sie während dieses Scrolls kurz als Geister stehen.
         // Die neue Seite gleitet weiterhin sichtbar herein, die alte wird direkt ersetzt.

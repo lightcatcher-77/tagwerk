@@ -12,6 +12,7 @@ struct PhoneRootView: View {
     @Environment(AppState.self) private var app
     @Environment(TimerStore.self) private var timer
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAblageSidebar = false
     @State private var phoneLandscape = false
     private var landscapeCalendar: Bool { phoneLandscape && app.section == .calendar }
@@ -40,11 +41,6 @@ struct PhoneRootView: View {
                 app.section = .review
             }
         }
-    }
-
-    /// Kalender im Querformat und Habit-Unterseiten auf dem iPhone (dort sitzt unten der Umschalter Heute/Kalender).
-    private var hidesTabBar: Bool {
-        landscapeCalendar || (sizeClass == .compact && app.section == .review && !app.habitPath.isEmpty)
     }
 
     var body: some View {
@@ -84,7 +80,7 @@ struct PhoneRootView: View {
         .tint(.twAccentText)
         .background(TabBarColorIcons(selection: tab.wrappedValue))
         .tabBarMinimizeBehavior(.never)
-        .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
+        .toolbarVisibility(landscapeCalendar ? .hidden : .visible, for: .tabBar)
         .statusBarHidden(landscapeCalendar)
         .safeAreaInset(edge: .trailing, spacing: 0) {
             if landscapeCalendar { landscapeSections }
@@ -143,7 +139,7 @@ struct PhoneRootView: View {
                 .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
         }
         .buttonStyle(.glass)
-        .foregroundStyle(tab.wrappedValue == section ? Color.twAccent : Color.twTextSecondary)
+        .foregroundStyle(tab.wrappedValue == section ? Color.twAccentText : Color.twTextSecondary)
         .accessibilityLabel(title)
         .accessibilityAddTraits(tab.wrappedValue == section ? .isSelected : [])
     }
@@ -173,7 +169,7 @@ struct PhoneRootView: View {
                     .simultaneousGesture(DragGesture(minimumDistance: TW.Space.xl).onEnded { value in
                         guard !app.tray.isDragging, value.translation.width < -80,
                               abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                        withAnimation(TW.Motion.standard) { showAblageSidebar = false }
+                        withAnimation(reduceMotion ? nil : TW.Motion.standard) { showAblageSidebar = false }
                     })
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -184,9 +180,9 @@ struct PhoneRootView: View {
                     if (sizeClass == .regular && app.section != .quests && app.section != .review) || landscapeCalendar {
                         HeaderIconButton(title: showAblageSidebar ? "Ablage ausblenden" : "Ablage einblenden",
                                          systemImage: Icon.sidebar) {
-                            withAnimation(TW.Motion.standard) { showAblageSidebar.toggle() }
+                            withAnimation(reduceMotion ? nil : TW.Motion.standard) { showAblageSidebar.toggle() }
                         }
-                        .foregroundStyle(showAblageSidebar ? Color.twAccent : Color.twTextPrimary)
+                        .foregroundStyle(showAblageSidebar ? Color.twAccentText : Color.twTextPrimary)
                         .accessibilityValue(showAblageSidebar ? "Ausgeklappt" : "Eingeklappt")
                         .padding(.horizontal, landscapeCalendar ? TW.Space.xxs : TW.Space.l)
                         .padding(.top, landscapeCalendar ? 0 : TW.Space.s)
@@ -198,7 +194,7 @@ struct PhoneRootView: View {
                 AblageSidePanel(model: app.tray, compactLandscape: true)
                     .overlay(alignment: .topTrailing) {
                         Button("Ablage schließen", systemImage: "xmark") {
-                            withAnimation(TW.Motion.standard) { showAblageSidebar = false }
+                            withAnimation(reduceMotion ? nil : TW.Motion.standard) { showAblageSidebar = false }
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.glass)
@@ -207,14 +203,14 @@ struct PhoneRootView: View {
                     .simultaneousGesture(DragGesture(minimumDistance: TW.Space.xl).onEnded { value in
                         guard !app.tray.isDragging, value.translation.width < -80,
                               abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                        withAnimation(TW.Motion.standard) { showAblageSidebar = false }
+                        withAnimation(reduceMotion ? nil : TW.Motion.standard) { showAblageSidebar = false }
                     })
                     .transition(.move(edge: .leading).combined(with: .opacity))
                     .zIndex(2)
             }
         }
         .background(app.section == .today ? Color.twTodayBackdrop : Color.twBackground)
-        .toolbarVisibility(hidesTabBar ? .hidden : .visible, for: .tabBar)
+        .toolbarVisibility(landscapeCalendar ? .hidden : .visible, for: .tabBar)
         // iPad-Seiten mit Unterseiten behalten die leere Leiste, sonst rutscht ihr Kopf nach „Zurück“ unter die Tab-Leiste.
         .toolbarVisibility(sizeClass == .regular && path != nil ? .visible : .hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)

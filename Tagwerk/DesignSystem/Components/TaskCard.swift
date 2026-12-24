@@ -16,11 +16,16 @@ struct TaskCard: View {
     var showsDate = false
     /// Nächster noch laufender oder kommender Plan-Block (Heute und Plan).
     var plannedTimebox: String?
+    /// Quest-Detail: Der Name steht schon im Kopf darüber.
+    var hidesDeliverable = false
+    /// Schmale Plan-Spalten: Startknopf erst unter dem Zeiger, damit Titel und Quest Platz haben (sonst per Tipp auf die Karte).
+    var timerOnHover = false
     /// Platz für den Griff innerhalb der Karte auf Start und Plan.
     var showsDragHandle = false
     var drawsSurface = true
     /// Das Kontextmenü gehört nur zum Inhalt, nicht zur separaten Griffzone darunter.
     var contextMenuContent: AnyView? = nil
+    @State private var hovered = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -28,12 +33,12 @@ struct TaskCard: View {
 
     private var meta: String {
         var parts: [String] = []
-        if let d = task.deliverable { parts.append(d.name) }
+        if let d = task.deliverable, !hidesDeliverable { parts.append(d.name) }
         if task.estimatedMinutes > 0 { parts.append(TWFormat.duration(TimeInterval(task.estimatedMinutes * 60))) }
         return parts.joined(separator: " · ")
     }
 
-    private var showsTimerButton: Bool { onToggleTimer != nil && !task.isDone && selection == nil }
+    private var showsTimerButton: Bool { onToggleTimer != nil && !task.isDone && selection == nil && (!timerOnHover || isActive) }
 
     var body: some View {
         // Der große Start/Pause-Knopf bleibt rechts; Zusatzaktionen rücken bei Bedarf unter die Metadaten.
@@ -65,6 +70,21 @@ struct TaskCard: View {
             }
         }
         .contentShape(RoundedRectangle.tw(TW.Radius.card))
+        .overlay(alignment: .bottomTrailing) {
+            if timerOnHover, hovered, !isActive, !task.isDone, selection == nil, let onToggleTimer {
+                Button(action: onToggleTimer) {
+                    Image(systemName: Icon.play)
+                        .font(.twBody)
+                        .foregroundStyle(Color.twOnAccent)
+                        .frame(width: TW.Size.headerButton, height: TW.Size.headerButton)
+                        .background(Color.twAccent, in: Circle())
+                }
+                .twPlainButtonStyle(in: Circle())
+                .padding(TW.Space.xs)
+                .accessibilityLabel("Timer starten")
+            }
+        }
+        .onHover { if timerOnHover { hovered = $0 } }
     }
 
     private func row(largeButton: Bool) -> some View {

@@ -126,10 +126,10 @@ struct MonthView: View {
         return Button { onSelect(day) } label: {
             VStack(spacing: TW.Space.xxs) {
                 Text(day.formatted(.dateTime.day()))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.twPillTitle).monospacedDigit().lineLimit(1)
                     .foregroundStyle(isToday ? Color.twAccentText : Color.twTextPrimary)
                 Text(total > 0 ? TWFormat.duration(total) : " ")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded)).monospacedDigit()
+                    .font(.twCaption).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twTextSecondary)
                 Circle().fill(planned ? Color.twAccent : Color.clear).frame(width: 5, height: 5)
@@ -143,6 +143,7 @@ struct MonthView: View {
             .contentShape(RoundedRectangle.tw(TW.Radius.s))
         }
         .twPlainButtonStyle()
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)   // sieben Spalten: größer passt nicht
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst") + (planned ? ", Aufgaben geplant" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

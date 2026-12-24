@@ -343,10 +343,10 @@ struct AblageTray: View {
                 Image(systemName: "chevron.up").font(.system(size: 14, weight: .semibold))
                     .rotationEffect(.degrees(isOpen ? 180 : 0))
                 Text("Ablage")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.twPillTitle)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text("\(visibleTasks.count + model.reminders.count)")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.twChip)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twOnAccent)
                     .frame(width: 22, height: 22)
@@ -356,6 +356,7 @@ struct AblageTray: View {
             .padding(.leading, 14).padding(.trailing, 12)
             .frame(width: Self.chipSize.width, height: Self.chipSize.height, alignment: .leading)
             .contentShape(Rectangle())
+            .dynamicTypeSize(.large)   // feste Kapselgröße
         }
         .twPlainButtonStyle()
         .accessibilityLabel("Ablage, \(visibleTasks.count + model.reminders.count) Aufgaben")
@@ -735,7 +736,7 @@ struct QuestGroupHeader: View {
         Button(action: toggle) {
             HStack(spacing: 6) {
                 Circle().fill(group.quest?.color.color ?? Color.twTextSecondary).frame(width: 10, height: 10)
-                Text(name).font(.system(.footnote, design: .rounded, weight: .semibold)).lineLimit(1)
+                Text(name).font(.twMeta.weight(.semibold)).lineLimit(1)
                 Text("\(group.tasks.count)").font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 if !chip { Spacer(minLength: 0) }
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
@@ -858,7 +859,7 @@ private struct SomedayFilterButton: View {
                 .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
         }
         .twPlainButtonStyle()
-        .foregroundStyle(hideSomeday ? Color.twAccent : Color.twTextSecondary)
+        .foregroundStyle(hideSomeday ? Color.twAccentText : Color.twTextSecondary)
         .help(hideSomeday ? "Irgendwann-Aufgaben einblenden" : "Irgendwann-Aufgaben ausblenden")
         .accessibilityLabel(hideSomeday ? "Irgendwann-Aufgaben einblenden" : "Irgendwann-Aufgaben ausblenden")
     }

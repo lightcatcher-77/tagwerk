@@ -10,10 +10,18 @@ struct QuestsView: View {
     @Query(sort: \Quest.sortIndex) private var quests: [Quest]
     @Query(filter: #Predicate<TimeEntry> { !$0.isTimerPending }) private var entries: [TimeEntry]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var app
     @State private var filter: Filter = .active
     @State private var showNew = false
 
+    private var tapVerb: String {
+        #if os(macOS)
+        "Klicke"
+        #else
+        "Tippe"
+        #endif
+    }
     private var activeCount: Int { quests.filter(\.isActive).count }
     private var completedCount: Int { quests.count - activeCount }
     private var shown: [Quest] {
@@ -29,12 +37,14 @@ struct QuestsView: View {
                 PageHeader(title: "Quests", subtitle: "Große Ziele, die deiner Zeit eine Richtung geben.", sidebarSpacing: nil) {
                     Button("Neue Quest", systemImage: Icon.add) { showNew = true }
                         .buttonStyle(.glassProminent)
+                        .tint(.twAccent)
                         .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                 }
-                HStack(spacing: TW.Space.s) {
-                    StatTile(label: "Quest-Stunden · insgesamt", value: TWFormat.duration(totalQuestTime))
-                    StatTile(label: "In Arbeit", value: "\(activeCount)")
-                    StatTile(label: "Abgeschlossen", value: "\(completedCount)")
+                let tiles = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: TW.Space.s)) : AnyLayout(HStackLayout(spacing: TW.Space.s))
+                tiles {
+                    StatTile(label: "Gesamt", value: TWFormat.duration(totalQuestTime))
+                    StatTile(label: "Aktiv", value: "\(activeCount)")
+                    StatTile(label: "Fertig", value: "\(completedCount)")
                 }
                 Picker("Filter", selection: $filter) {
                     Text("Aktiv · \(activeCount)").tag(Filter.active)
@@ -49,7 +59,7 @@ struct QuestsView: View {
                                    message: "Hast du ein Ziel erreicht, öffne die Quest und wähle „Quest abschließen“. Ihre Stunden zählen weiter in jedem Rückblick.")
                 } else {
                     Text(filter == .active
-                         ? "\(sizeClass == .compact ? "Tippe" : "Klicke") auf eine Quest, um Deliverables und Aufgaben zu sehen."
+                         ? "\(tapVerb) auf eine Quest, um Deliverables und Aufgaben zu sehen."
                          : "Sieh, wie weit du gekommen bist.")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: TW.Size.questGridMin), spacing: TW.Space.s)],
@@ -123,48 +133,52 @@ struct NewQuestSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Name, z. B. „Fit im Winter“", text: $name)
-                        .font(.twTask)
-                }
-                Section("Farbe") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: TW.Space.s) {
-                        ForEach(QuestColor.allCases) { c in
-                            Button { color = c } label: {
-                                Circle()
-                                    .fill(c.color)
-                                    .frame(width: TW.Size.colorSwatch, height: TW.Size.colorSwatch)
-                                    .padding(TW.Space.xxs)
-                                    .overlay {
-                                        if c == selectedColor {
-                                            Circle().strokeBorder(c.color, lineWidth: 2)
+                Group {
+                    Section {
+                        TextField("Name, z. B. „Fit im Winter“", text: $name)
+                            .font(.twTask)
+                    }
+                    Section("Farbe") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: TW.Space.s) {
+                            ForEach(QuestColor.allCases) { c in
+                                Button { color = c } label: {
+                                    Circle()
+                                        .fill(c.color)
+                                        .frame(width: TW.Size.colorSwatch, height: TW.Size.colorSwatch)
+                                        .padding(TW.Space.xxs)
+                                        .overlay {
+                                            if c == selectedColor {
+                                                Circle().strokeBorder(c.color, lineWidth: 2)
+                                            }
                                         }
-                                    }
+                                }
+                                .twPlainButtonStyle()
+                                .accessibilityLabel(c.displayName)
+                                .accessibilityAddTraits(c == selectedColor ? .isSelected : [])
                             }
-                            .twPlainButtonStyle()
-                            .accessibilityLabel(c.displayName)
-                            .accessibilityAddTraits(c == selectedColor ? .isSelected : [])
+                        }
+                        .padding(.vertical, TW.Space.xs)
+                    }
+                    Section {
+                        Toggle("Zieldatum", isOn: $hasTarget)
+                        if hasTarget {
+                            TWDateField(title: "Bis", date: $target)
                         }
                     }
-                    .padding(.vertical, TW.Space.xs)
-                }
-                Section {
-                    Toggle("Zieldatum", isOn: $hasTarget)
-                    if hasTarget {
-                        TWDateField(title: "Bis", date: $target)
-                    }
-                }
-                Section {
-                    Toggle("Wochenpensum", isOn: $hasPensum)
-                    if hasPensum {
-                        Stepper(value: $weeklyHours, in: 1...80) {
-                            LabeledContent("Pro Woche", value: TWFormat.duration(minutes: weeklyHours * 60))
+                    Section {
+                        Toggle("Wochenpensum", isOn: $hasPensum)
+                        if hasPensum {
+                            Stepper(value: $weeklyHours, in: 1...80) {
+                                LabeledContent("Pro Woche", value: TWFormat.duration(minutes: weeklyHours * 60))
+                            }
                         }
+                    } footer: {
+                        Text("Optional. Nur Quests mit Pensum zählen für den Wochenbalken.")
                     }
-                } footer: {
-                    Text("Optional. Nur Quests mit Pensum zählen für den Wochenbalken.")
                 }
+                .twFormRows()
             }
+            .twFormBackground()
             .formStyle(.grouped)
             .navigationTitle(quest == nil ? "Neue Quest" : "Quest bearbeiten")
             .toolbar {

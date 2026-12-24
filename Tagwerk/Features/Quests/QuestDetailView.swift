@@ -4,6 +4,7 @@ import SwiftData
 /// Quest-Detail (6.4): Kopf mit Ring, darunter Deliverables mit ihren Aufgaben.
 struct QuestDetailView: View {
     let quest: Quest
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var app
@@ -166,10 +167,10 @@ struct QuestDetailView: View {
                             .moveDisabled(true)
                             .onDrag { NSItemProvider(object: task.uid.uuidString as NSString) }
                     } else {
-                        TaskRow(task: task, showsDate: true)
+                        TaskRow(task: task, showsDate: true, hidesDeliverable: true)
                     }
                     #else
-                    TaskRow(task: task, showsDate: true)
+                    TaskRow(task: task, showsDate: true, hidesDeliverable: true)
                     #endif
                 case .habit(let habit):
                     habitRow(habit)
@@ -203,6 +204,7 @@ struct QuestDetailView: View {
         .navigationTitle(quest.name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(removing: .title) // steht groß im Kopf
         #endif
         #if os(iOS)
         .toolbar {
@@ -307,10 +309,13 @@ struct QuestDetailView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: TW.Space.m) {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.m))
+                             : AnyLayout(HStackLayout(alignment: .center, spacing: TW.Space.m))
+        return layout {
             QuestTile(quest: quest, size: TW.Size.questTileLarge)
             VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                Text(quest.name).font(.twLargeTitle).lineLimit(2)
+                Text(quest.name).font(.twLargeTitle).lineLimit(isLarge ? nil : 2)
                 Group {
                     if let done = quest.completedAt {
                         Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
@@ -322,7 +327,7 @@ struct QuestDetailView: View {
                 .font(.twMeta)
                 .foregroundStyle(Color.twTextSecondary)
             }
-            Spacer(minLength: 0)
+            if !isLarge { Spacer(minLength: 0) }
             #if os(macOS)
             moreMenu
                 .menuStyle(.button)
@@ -428,7 +433,7 @@ struct QuestDetailView: View {
                     } label: {
                         Image(systemName: Icon.week)
                             .font(.twSection)
-                            .foregroundStyle(d.dueDate == nil ? Color.twAccent : Color.twTextPrimary)
+                            .foregroundStyle(d.dueDate == nil ? Color.twAccentText : Color.twTextPrimary)
                             .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                             .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                             .contentShape(Circle())
@@ -466,7 +471,7 @@ struct QuestDetailView: View {
                 } label: {
                     Image(systemName: Icon.add)
                         .font(.twSection)
-                        .foregroundStyle(Color.twAccent)
+                        .foregroundStyle(Color.twAccentText)
                         .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                         .background(Color.twAccent.opacity(TW.Size.accentTint), in: Circle())
                         .contentShape(Circle())

@@ -24,12 +24,18 @@ enum TWFormat {
         case 0: return "Heute"
         case 1: return "Morgen"
         case 2: return "Übermorgen"
-        default: return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        default: return shortDay(day)
         }
     }
-    /// "31. Januar"
+    /// "Do. 24. Dez.", in anderen Jahren mit Jahr
+    static func shortDay(_ day: Date) -> String {
+        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        return day.formatted(Calendar.current.isDate(day, equalTo: .now, toGranularity: .year) ? style : style.year())
+    }
+    /// "31. Jan.", in anderen Jahren mit Jahr
     static func dayMonth(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.wide))
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? style : style.year())
     }
     /// "09:12"
     static func clock(_ date: Date) -> String {

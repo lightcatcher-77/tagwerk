@@ -11,6 +11,8 @@ struct TaskRow: View {
     var accessory: AnyView? = nil
     var showsDate = false
     var showsPlannedTimebox = false
+    var hidesDeliverable = false
+    var timerOnHover = false
     @Environment(TimerStore.self) private var timer
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
@@ -100,6 +102,7 @@ struct TaskRow: View {
                  isRunning: timer.isRunning, accessory: accessory,
                  selection: app.selecting ? app.selected.contains(task.uid) : nil,
                  showsDate: showsDate, plannedTimebox: nextTimeboxLabel,
+                 hidesDeliverable: hidesDeliverable, timerOnHover: timerOnHover,
                  showsDragHandle: false,
                  drawsSurface: !showsDragHandle,
                  contextMenuContent: cardMenuContent)

@@ -5,6 +5,7 @@ struct UndoToast: View {
     let message: String
     var canUndo = true
     let onUndo: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: TW.Space.s) {
             Image(systemName: Icon.done).foregroundStyle(Color.twSuccess)
@@ -23,7 +24,7 @@ struct UndoToast: View {
         .padding(.leading, TW.Space.m).padding(.trailing, TW.Space.xs)
         .frame(height: TW.Size.toastHeight)
         .twGlass()
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         .onAppear { AccessibilityNotification.Announcement(message).post() }
     }
 }

@@ -164,7 +164,7 @@ struct TaskSuggestions: View {
     private func createRow(_ label: String, index: Int) -> some View {
         Button(action: chooseNew) {
             row(label, type: "", index: index) {
-                Image(systemName: Icon.add).foregroundStyle(Color.twAccent)
+                Image(systemName: Icon.add).foregroundStyle(Color.twAccentText)
             }
         }
         .twPlainButtonStyle()

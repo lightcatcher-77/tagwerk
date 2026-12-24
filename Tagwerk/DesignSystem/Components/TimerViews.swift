@@ -23,7 +23,7 @@ struct TimerText: View {
 extension TimerStore {
     var tint: Color {
         if isPaused { return .twWarning }
-        return usesPomodoro && phase == .rest ? .twSuccess : .twAccent
+        return usesPomodoro && phase == .rest ? .twSuccess : .twAccentText
     }
 }
 

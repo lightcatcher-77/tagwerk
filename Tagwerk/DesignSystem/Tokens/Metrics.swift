@@ -127,17 +127,18 @@ enum TW {
         static let weekSumWidth:   CGFloat = 200
         /// Schwebender Plus-Knopf unten rechts (iPhone)
         static let addButton:      CGFloat = 56
+        /// Platz rechts neben Kalenderblöcken, damit das Plus nichts verdeckt
+        static let addButtonReserve: CGFloat = addButton + Space.l
         static let questGridMin:   CGFloat = 280
         /// Größte Breite einspaltiger Listen wie dem Quest-Detail (Mac, 6.x: „Liste max. Breite 720“)
         static let listMaxWidth:   CGFloat = 720
         /// Gestrichelter Rand für Eingabefelder („hier etwas hinzufügen“)
         static let inputDash:      [CGFloat] = [4, 3]
         static let inputHeight:    CGFloat = 40
-        /// Habit-Tracker: Kartenbreite, Wochentags-Balken, Fortschrittsringe, Umschalter unten (iPhone)
+        /// Habit-Tracker: Kartenbreite, Wochentags-Balken, Fortschrittsringe
         static let habitCardMin:   CGFloat = 160
         static let habitBarHeight: CGFloat = 92
         static let habitRings:     CGFloat = 116
-        static let habitSwitcherItem: CGFloat = 92
         static let questTint:      Double  = 0.16
         static let questTintReduced: Double = 0.24
         /// Kalender: erfasste Zeit, blasse Timebox, Gerätetermin

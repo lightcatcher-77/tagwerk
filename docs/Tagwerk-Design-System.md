@@ -94,6 +94,7 @@ Semantische Farben, jeweils Dunkel / Hell. Alle Textfarben erfüllen mindestens 
 
 - `twAccent` ist auch der App-Tint (`.tint(.twAccent)`), damit Systemkomponenten passen.
 - Auf Akzentflächen verwendet `twOnAccent` im hellen Modus Weiß und im dunklen Modus Schwarz, damit auch kleinere Beschriftungen gut lesbar bleiben.
+- Akzent als Text oder Symbol immer `twAccentText`, `twAccent` nur für Flächen und Linien (im Obsidian-Dunkel sonst unter 3:1). Gefüllte Knöpfe: `.tint(.twAccent)`.
 - `twSurface2` nie als Hintergrund für Akzent- oder Erfolgstext verwenden (Kontrast < 4,5:1).
 - Quest-Farben niemals als Akzent missbrauchen und umgekehrt.
 
@@ -125,6 +126,7 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 | `.twLargeTitle` | Screen-Titel | `.largeTitle` | 34 / 41 | Bold | Rounded |
 | `.twTitle` | Detail-Titel (Quest, Sheet) | `.title2` | 22 / 28 | Bold | Rounded |
 | `.twSection` | Abschnittskopf | `.title3` | 20 / 25 | Bold | Rounded |
+| `.twNumber` | große Kennzahl (Kachel, Quest-Karte) | `.title` | 28 / 34 | Semibold | Rounded |
 | `.twTask` | Aufgabentitel | `.body` | 17 / 22 | Medium | Default |
 | `.twBody` | Fließtext, Notizen | `.body` | 17 / 22 | Regular | Default |
 | `.twMeta` | Metadaten | `.footnote` | 13 / 18 | Medium | Rounded |
@@ -140,6 +142,8 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 
 - Die Timer-Ziffern skalieren über `@ScaledMetric(relativeTo: .largeTitle)` bis höchstens 1,35×, Laufweite −2 pt (iPhone) bzw. −3 pt (Mac).
 - Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Ring im Fokus wird ausgeblendet (nur Ziffern + Fortschrittsbalken).
+- **Titel überall:** normale Groß- und Kleinschreibung, keine Versalien, keine gesperrte Laufweite. Seiten- und Kartentitel `.twSection` bzw. `.twLargeTitle`; im Obsidian-Design Fraunces, auch in System-Navigationsleisten. Seiten heißen wie ihr Tab.
+- **Sehr große Schrift** (`dynamicTypeSize.isAccessibilitySize`): Zeilen rücken untereinander, nichts wird abgeschnitten.
 - **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („0:45 geplant“), keine Versalien, keine gesperrte Laufweite.
 
 ### 3.3 Abstände (8-pt-Raster)
@@ -211,8 +215,8 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Motion.pulse` | 2 s ease-in-out, Deckkraft 1 → 0,35 | Live-Punkt eines laufenden Timers (einzige Daueranimation) |
 | Toast-Dauer | 4 s | Undo-Toast |
 
-- Ziffern: wechseln ohne Animation (Ruhe, 5.12); der Ring läuft linear.
-- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein Pulsieren, Ring springt pro Minute.
+- Ziffern: im Fokus `contentTransition(.numericText)` mit `TW.Motion.quick`, bei „Bewegung reduzieren“ ohne; der Ring läuft linear.
+- **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein seitliches Schieben (Kalender, Ablage, Plus), kein Pulsieren.
 - **Haptik (iOS):** `.sensoryFeedback(.start, …)` beim Timer-Start, `.stop` bei Stopp, `.success` bei „Aufgabe erledigt“ und Pomodoro-Phase vorbei, `.selection` beim Sortieren/Segmentwechsel. Haptik bleibt auch bei „Bewegung reduzieren“.
 
 ### 3.7 Schatten
@@ -355,7 +359,7 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 ### 5.12 FocusTimerView
 
 - **Hintergrund:** `AmbientBackground(quest:)` – `twBackground` plus zwei stark weichgezeichnete Flächen (Blur ~70 pt): Gold (18 % / Hell 20 %) und Blau (18 % / Hell 16 %). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur `twBackground`.
-- **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern wechseln ohne Animation. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
+- **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern rollen bei jedem Sekundenwechsel kurz weiter (`contentTransition(.numericText)`, `TW.Motion.quick`; Wunsch von Daniel, 24.12.), sonst bewegt sich nichts. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
 - **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Ring bis 340 pt, Strich 4 pt mit runden Enden, Spur `twTextPrimary` 12 % · in der Mitte Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
 - **Kopfzeile:** nur `xmark` (Schließen) links, Glas-Kreis 44. Mac: Zurück in der Fensterleiste.
 - **Mac:** eigenes Fenster bzw. Vollbild; rechts ein Glas-Panel (Radius 24, Breite 290) mit „Sitzung“ (Notiz) und „Als Nächstes“ (eine TaskCard).
@@ -509,7 +513,7 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 
 - **Sprache:** Deutsch, ruhig, kurz. Aufgaben im Infinitiv („Angebot überarbeiten“), Quests und Deliverables als Substantiv („Fit im Winter“, „Klickbarer Prototyp“). Keine Ausrufezeichen, kein Gamification-Vokabular.
 - **Zeit:** laufend `0:42:17` (ab 1 h) bzw. `14:32` (Pomodoro); Dauer überall als Stunden:Minuten `0:45`, `1:05`, `16:00`, ohne „min“ oder „h“; Summen `3:10 geplant · 1:05 erfasst`; Uhrzeit `09:12`.
-- **Datum:** „Mittwoch, 2. Dezember“ (ohne Jahr im laufenden Jahr), kurz „Mi 2. Dez.“; Wochen „KW 49“.
+- **Datum:** „Mittwoch, 2. Dezember“ (ohne Jahr im laufenden Jahr), kurz „Mi. 2. Dez.“ (`TWFormat.shortDay`), Fristen „bis 31. Jan.“, Zeiträume „09:12–09:54“ ohne Leerzeichen; Wochen „KW 49“.
 - **Prozent:** `62 %` (mit schmalem Leerzeichen `\u{202F}`).
 - Formatierung immer über `Duration.formatted(...)`, `Date.FormatStyle` mit `Locale(identifier: "de_DE")`-fähigem Format bzw. der Nutzer-Locale; Helfer in Anhang A.
 

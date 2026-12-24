@@ -41,6 +41,7 @@ struct HourLabels: View {
                     Text(String(format: "%02d:%02d", ((Day.startMinutes + hour * 60) % 1440) / 60, Day.startMinutes % 60))
                         .font(.twCaption).monospacedDigit()
                         .foregroundStyle(labelColor(distance: abs(nowY - hourY)))
+                        .lineLimit(1).minimumScaleFactor(0.4)   // sehr große Schrift: kleiner statt abgeschnitten
                         .opacity(hidesNearNow && abs(minutes - hour * 60) < 10 ? 0 : 1)
                         .frame(width: TW.Size.hourLabelWidth, height: hourHeight, alignment: .topLeading)
                         .overlay(alignment: .topLeading) {
@@ -49,6 +50,7 @@ struct HourLabels: View {
                                 Text(String(format: "%02d:%02d", ((Day.startMinutes + hour * 60 + 30) % 1440) / 60, (Day.startMinutes + 30) % 60))
                                     .font(.twCaption).monospacedDigit()
                                     .foregroundStyle(labelColor(distance: abs(nowY - hourY - hourHeight / 2)))
+                                    .lineLimit(1).minimumScaleFactor(0.4)
                                     .opacity(hidesNearNow && abs(minutes - hour * 60 - 30) < 10 ? 0 : 1)
                                     .offset(y: hourHeight / 2)
                             }
@@ -121,6 +123,8 @@ struct DayTimeline: View {
     var nowLabelInGutter = false
     /// Geplant-Ablage: liefert die Vorschau beim Ziehen einer geplanten Aufgabe auf die Zeitachse.
     var tray: PlannedTrayModel? = nil
+    /// Freier Rand rechts neben den Blöcken, wo das schwebende Plus liegt.
+    var trailingReserve: CGFloat = 0
     @Environment(TimerStore.self) private var timer
     @Environment(\.modelContext) private var context
     @Environment(ToastCenter.self) private var toasts
@@ -327,7 +331,7 @@ struct DayTimeline: View {
 
     private func lane(for id: LaneID) -> (x: CGFloat, width: CGFloat?) {
         guard width > 0, let position = lanePositions[id] else { return (0, nil) }
-        let laneWidth = width / CGFloat(position.count)
+        let laneWidth = max(0, width - trailingReserve) / CGFloat(position.count)
         return (laneWidth * CGFloat(position.index), laneWidth)
     }
 
@@ -483,7 +487,7 @@ struct DayTimeline: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(event.title).font(.twCaption).lineLimit(1).minimumScaleFactor(0.82)
                     if height >= TW.Size.timeBlockTitleMinHeight * 2 {
-                        Text("\(TWFormat.clock(event.start)) – \(TWFormat.clock(event.end))")
+                        Text("\(TWFormat.clock(event.start))–\(TWFormat.clock(event.end))")
                             .font(.twCaption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.82)
                     }
                 }
@@ -898,7 +902,7 @@ struct DayTimeline: View {
                                                     done: item.done, quest: item.quest, entry: nil, timebox: plan)
                     } label: {
                         HStack {
-                            Text("\(TWFormat.clock(plan.start)) – \(TWFormat.clock(plan.end))")
+                            Text("\(TWFormat.clock(plan.start))–\(TWFormat.clock(plan.end))")
                                 .font(.twMeta.weight(.semibold)).monospacedDigit()
                             Spacer()
                             Image(systemName: Icon.edit)
@@ -913,7 +917,7 @@ struct DayTimeline: View {
                 ForEach(segments) { entry in
                     HStack(spacing: TW.Space.s) {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("\(TWFormat.clock(entry.start)) – \(TWFormat.clock(entry.end))")
+                            Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end))")
                                 .font(.twMeta.weight(.semibold)).monospacedDigit()
                             Text(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))
                                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)
@@ -1094,7 +1098,7 @@ struct DayTimeline: View {
             } else {
                 Text("Sonstiges").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
-            Text("\(TWFormat.clock(item.start)) – \(TWFormat.clock(item.end)) · \(TWFormat.duration(TWFormat.span(from: item.start, to: item.end)))")
+            Text("\(TWFormat.clock(item.start))–\(TWFormat.clock(item.end)) · \(TWFormat.duration(TWFormat.span(from: item.start, to: item.end)))")
                 .font(.twMeta).monospacedDigit()
             Text(item.isPlanTask ? "Geplant" : item.planned ? "Timebox (geplant)" : item.done ? "Erfasst · Aufgabe erledigt" : "Erfasst")
                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)
@@ -1344,7 +1348,7 @@ struct DayTimeline: View {
                     .foregroundStyle(Color.twOnAccent)
                     // Immer einzeilig: bei großer Schrift lieber verkleinern als umbrechen („11:5“ / „5“).
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.4)
                     .padding(.horizontal, 4)
                     .background(Color.twAccent, in: Capsule())
                     .frame(width: TW.Size.hourLabelWidth, alignment: .leading)
