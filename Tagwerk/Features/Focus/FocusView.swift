@@ -53,6 +53,9 @@ struct FocusView: View {
         viewport.width.isFinite && viewport.width >= TW.Size.wideLayoutMinWidth
             && viewport.width >= viewport.height * TW.Size.focusLandscapeRatio
     }
+    /// iPhone und iPad im Hochformat: Beim Tippen gehört der Platz über der Tastatur den Notizen,
+    /// Titel und Zeit rücken neben das X.
+    private var isTypingNotes: Bool { platform == .phone && noteEditing && !isLandscape }
     private var timerColumnWidth: CGFloat { viewport.width * TW.Size.focusTimerColumnRatio }
     private var ringBase: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
     private var ringMax: CGFloat { isLandscape ? TW.Size.focusRingLandscape : ringBase }
@@ -127,9 +130,34 @@ struct FocusView: View {
             .twGlass(in: Circle(), interactive: true)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Fokus schließen")
-            Spacer()
+            if isTypingNotes, let task = timer.task {
+                typingHeader(task)
+            } else {
+                Spacer()
+            }
         }
         .padding(TW.Space.m)
+        .animation(reduceMotion ? nil : TW.Motion.quick, value: isTypingNotes)
+    }
+
+    /// Titel und laufende Zeit in einer Zeile, solange der Timer-Block den Notizen Platz macht.
+    private func typingHeader(_ task: TaskItem) -> some View {
+        HStack(spacing: TW.Space.s) {
+            Text(task.title)
+                .font(.twFocusLabel)
+                .foregroundStyle(Color.twTextPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: tickStart, by: 1)) { context in
+                Text(timer.usesPomodoro ? TWFormat.countdown(timer.remaining(at: context.date))
+                                        : TWFormat.stopwatch(timer.elapsedToday(at: context.date)))
+                    .font(.twFocusLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
+            }
+        }
+        .lineLimit(1)
+        .padding(.leading, TW.Space.xs)
+        .accessibilityElement(children: .combine)
     }
 
     /// Quest als leise Zeile: Farbpunkt und Name, ohne Kapsel.
@@ -172,7 +200,7 @@ struct FocusView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
-                if !isLandscape { timerBlock(task) }
+                if !isLandscape && !isTypingNotes { timerBlock(task) }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
                 NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat,
@@ -204,6 +232,7 @@ struct FocusView: View {
             .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
             #endif
             .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
+            .animation(reduceMotion ? nil : TW.Motion.quick, value: isTypingNotes)
             #if os(macOS)
             .background(SubtleScroller())
             #endif
