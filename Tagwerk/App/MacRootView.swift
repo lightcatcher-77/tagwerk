@@ -23,7 +23,7 @@ struct MacRootView: View {
         @Bindable var app = app
         // Unten Platz für das Plus; der Kalender regelt seine Zeitachse selbst, der Fokus hat kein Plus.
         HStack(spacing: 0) {
-            if showAblageSidebar && app.section != .quests && app.section != .review {
+            if showAblageSidebar && ![.quests, .review, .focus].contains(app.section) {
                 AblageSidePanel(model: app.tray)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -38,6 +38,8 @@ struct MacRootView: View {
                 .id(app.section)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toolbar(removing: .title)
+                // Der Fokus füllt das Fenster bis zum oberen Rand, ohne abgesetzte Leiste.
+                .toolbarBackgroundVisibility(app.section == .focus ? .hidden : .automatic, for: .windowToolbar)
                 .toolbar {
                     if app.section == .focus {
                         ToolbarItem(placement: .navigation) {

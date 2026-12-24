@@ -106,7 +106,7 @@ struct FocusView: View {
         #endif
     }
 
-    /// Oben links zurück (iPhone: Sheet, per Runterwischen schließen), oben rechts „● Fokus · Questname“ wie bei Quest.
+    /// Oben links schließen (iPhone: Sheet, auch per Runterwischen; iPad: ganzes Fenster), oben rechts „● Fokus · Questname“ wie bei Quest.
     private var topBar: some View {
         if DesignStyle.current == .obsidian { return AnyView(obsidianTopBar) }
         return AnyView(classicTopBar)
