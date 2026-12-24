@@ -110,7 +110,9 @@ private struct Probe: View {
         let key = try MirrorRecord.primaryKey(of: old.persistentModelID)
         try CloudSync.remove([MirrorRecord(entity: "TaskItem", primaryKey: key!, changeTag: "1", needsUpload: false)],
                              in: context)
-        precondition(try context.fetch(FetchDescriptor<TaskItem>()).map(\.title) == ["Bleibt"])
-        precondition(try context.fetchCount(FetchDescriptor<TimeEntry>()) == 0)
+        let titles = try context.fetch(FetchDescriptor<TaskItem>()).map(\.title)
+        let entries = try context.fetchCount(FetchDescriptor<TimeEntry>())
+        precondition(titles == ["Bleibt"])
+        precondition(entries == 0)
     }
 }

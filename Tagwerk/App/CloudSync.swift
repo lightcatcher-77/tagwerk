@@ -107,6 +107,9 @@ final class CloudSync {
             } catch let error as CKError where error.code == .changeTokenExpired {
                 changeToken = nil
                 cloud = [:]
+            } catch let error as CocoaError {
+                // Verwaltungstabelle nicht lesbar, etwa nach einer Änderung durch Apple: Der Vergleich fällt aus.
+                log.error("Bestandsvergleich ausgefallen: \(error.code.rawValue)")
             } catch {
                 // Offline oder nicht angemeldet: beim nächsten Durchlauf erneut.
                 log.info("Bestandsvergleich nicht möglich: \((error as NSError).domain) \((error as NSError).code)")
@@ -230,8 +233,9 @@ struct MirrorRecord {
         var query: OpaquePointer?
         defer { sqlite3_finalize(query) }
         let sql = """
-            SELECT m.ZCKRECORDNAME, p.Z_NAME, m.ZENTITYPK, m.ZNEEDSUPLOAD, m.ZCKRECORDSYSTEMFIELDS
+            SELECT m.ZCKRECORDNAME, p.Z_NAME, m.ZENTITYPK, m.ZNEEDSUPLOAD, a.ZBINARYDATA
             FROM ANSCKRECORDMETADATA m JOIN Z_PRIMARYKEY p ON p.Z_ENT = m.ZENTITYID
+            LEFT JOIN ANSCKRECORDMETADATAENCODEDRECORDASSET a ON a.Z_PK = m.ZENCODEDRECORDASSET
             """
         guard sqlite3_prepare_v2(db, sql, -1, &query, nil) == SQLITE_OK else { throw CocoaError(.fileReadCorruptFile) }
         var records: [String: MirrorRecord] = [:]
@@ -241,8 +245,9 @@ struct MirrorRecord {
                 var tag: String?
                 if let bytes = sqlite3_column_blob(query, 4) {
                     let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(query, 4)))
-                    let coder = try NSKeyedUnarchiver(forReadingFrom: data)
-                    tag = CKRecord(coder: coder)?.recordChangeTag
+                    // Core Data legt den ganzen Datensatz komprimiert ab.
+                    let archive = try (data as NSData).decompressed(using: .lzfse) as Data
+                    tag = try NSKeyedUnarchiver.unarchivedObject(ofClass: CKRecord.self, from: archive)?.recordChangeTag
                 }
                 records[String(cString: name)] = MirrorRecord(
                     entity: String(cString: entity), primaryKey: sqlite3_column_int64(query, 2),
