@@ -14,6 +14,8 @@ Augenmaß anwenden.
   und geräteübergreifend in der privaten CloudKit-Datenbank. Modelle CloudKit-kompatibel halten.
 - Verbindliche Designvorgabe: `docs/Tagwerk-Design-System.md`. Farben, Schriften,
   Abstände und Glas-Effekte nur über die Tokens in `Tagwerk/DesignSystem/` verwenden.
+- Design-Skill Impeccable (`.claude/skills/impeccable/`, Aufruf `/impeccable`): Bei Widerspruch gilt das
+  Design-System. Kein eigenes `DESIGN.md` anlegen; `live`, `generate` und der Detektor sind nur fürs Web.
 - Antworten an Daniel auf Deutsch.
 
 ## 1. Erst denken, dann coden
