@@ -143,8 +143,8 @@ struct DayTimeline: View {
     @State private var newEntryStart: Date?
     /// Block, dessen Details offen sind.
     @State private var detailBlock: CalendarBlock?
-    /// Zusammengefasster Block, dessen Abschnittsliste offen ist.
-    @State private var mergedID: PersistentIdentifier?
+    /// Offene Abschnittsliste eines zusammengefassten Blocks.
+    @State private var mergedList: MergedList?
     /// Mac: Block mit der kleinen Übersicht beim Daraufzeigen.
     @State private var popoverID: PersistentIdentifier?
     /// Gerätetermin mit offenen Einzelheiten.
@@ -169,6 +169,15 @@ struct DayTimeline: View {
         let id: LaneID
         let start: Date
         let end: Date
+    }
+
+    /// Hängt an der Zeitachse statt am Block: Beim Löschen einzelner Abschnitte wird der Block neu gebildet
+    /// oder aufgeteilt, die Liste soll dabei offen bleiben.
+    private struct MergedList: Identifiable {
+        let item: CalendarBlock
+        let taskID: PersistentIdentifier?
+        let anchor: CGRect
+        var id: PersistentIdentifier { item.id }
     }
 
     private struct LanePosition {
@@ -395,9 +404,11 @@ struct DayTimeline: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .coordinateSpace(.named(Self.space))
+                .popover(item: $mergedList, attachmentAnchor: .rect(.rect(mergedList?.anchor ?? .zero)),
+                         arrowEdge: mergedArrowEdge) { mergedSummary($0) }
         }
         .frame(height: hourHeight * 24, alignment: .top)
-        .onChange(of: day) { editing = nil }
+        .onChange(of: day) { editing = nil; mergedList = nil }
         .onChange(of: mode) { editing = nil }
         .onChange(of: editing) { onEditingChange?(day, editing != nil) }
         .onDisappear { onEditingChange?(day, false) }
@@ -771,6 +782,10 @@ struct DayTimeline: View {
         let recorded = !item.segments.isEmpty
         let inline = recorded && height < TW.Size.timeBlockTitleMinHeight * 2
         let compact = place.width.map { $0 < TW.Size.compactBlockWidth } ?? false
+        let openList = {
+            mergedList = MergedList(item: item, taskID: item.task?.persistentModelID,
+                                    anchor: CGRect(x: place.x, y: top, width: place.width ?? width, height: height))
+        }
         return ZStack(alignment: .topLeading) {
             MergedGapHatch(color: item.color, segments: rects)
             ForEach(Array(rects.enumerated()), id: \.offset) { _, r in
@@ -828,7 +843,7 @@ struct DayTimeline: View {
         .overlay(alignment: .topLeading) {
             if height < TW.Size.timeBlockTitleMinHeight {
                 BlockCallout(title: "\(recorded ? duration : "Geplant") · \(item.title)", color: item.color, maxWidth: place.width.map { $0 - 4 },
-                             task: item.task, recorded: recorded) { mergedID = item.id }
+                             task: item.task, recorded: recorded, onTap: openList)
                     .offset(y: height)
             }
         }
@@ -854,10 +869,7 @@ struct DayTimeline: View {
                     .highPriorityGesture(dragGesture(item, movesStart: false))
             }
         }
-        .onTapGesture { mergedID = item.id }
-        .popover(isPresented: Binding(get: { mergedID == item.id },
-                                      set: { if !$0 && mergedID == item.id { mergedID = nil } }),
-                 arrowEdge: mergedArrowEdge) { mergedSummary(item, segments: segs, plans: plans) }
+        .onTapGesture(perform: openList)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(recorded ? "\(item.title), \(meta)" :
             "\(item.title), \(meta), \(TWFormat.clock(item.start)) bis \(TWFormat.clock(item.end)), nicht zusammenhängend")
@@ -866,13 +878,26 @@ struct DayTimeline: View {
         .zIndex(isEditing ? 2 : (isActiveLayer(item) ? 1 : 0))
     }
 
-    private func mergedSummary(_ item: CalendarBlock, segments: [TimeEntry], plans: [Timebox]) -> some View {
-        VStack(alignment: .leading, spacing: TW.Space.m) {
+    private func mergedSummary(_ list: MergedList) -> some View {
+        let item = list.item
+        // Immer aus den aktuellen Daten lesen: `item` stammt vom Öffnen und kann gelöschte Abschnitte enthalten.
+        let isInRange = { (date: Date) in date >= item.start && date <= item.end }
+        let segments = item.planned ? [] : entries
+            .filter { $0.task?.persistentModelID == list.taskID && isInRange($0.start) }
+            .sorted { $0.start < $1.start }
+        let planIDs = Set(item.plannedSegments.map(\.persistentModelID))
+        let plans = timeboxes.filter { planIDs.contains($0.persistentModelID) }.sorted { $0.start < $1.start }
+        let runningStart = item.planned || timer.task?.persistentModelID != list.taskID
+            ? nil : timer.segmentStart.flatMap { isInRange($0) ? $0 : nil }
+        let recorded = segments.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) }
+            + (runningStart.map { TWFormat.span(from: $0, to: .now) } ?? 0)
+        let count = segments.count + (runningStart == nil ? 0 : 1)
+        return VStack(alignment: .leading, spacing: TW.Space.m) {
             HStack(alignment: .top, spacing: TW.Space.s) {
                 Capsule().fill(item.color).frame(width: 4)
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     Text(item.title).font(.twSection).lineLimit(2)
-                    Text(item.planned ? "\(plans.count) geplante Abschnitte" : "\(TWFormat.hm(item.recorded + (item.runningStart.map { TWFormat.span(from: $0, to: item.end) } ?? 0))) erfasst · \(segments.count + (item.runningStart == nil ? 0 : 1)) Abschnitte")
+                    Text(item.planned ? "\(plans.count) geplante Abschnitte" : "\(TWFormat.hm(recorded)) erfasst · \(count) \(count == 1 ? "Abschnitt" : "Abschnitte")")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
                 }
@@ -880,7 +905,7 @@ struct DayTimeline: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: TW.Space.xs) {
-                if let runningStart = item.runningStart {
+                if let runningStart {
                     HStack {
                         Text("\(TWFormat.clock(runningStart)) – jetzt").monospacedDigit()
                         Spacer()
@@ -892,7 +917,7 @@ struct DayTimeline: View {
                 }
                 ForEach(plans) { plan in
                     Button {
-                        mergedID = nil
+                        mergedList = nil
                         detailBlock = CalendarBlock(id: plan.persistentModelID, start: plan.start, end: plan.end,
                                                     title: item.title, color: item.color, onColor: item.onColor,
                                                     done: item.done, quest: item.quest, entry: nil, timebox: plan)
@@ -919,12 +944,15 @@ struct DayTimeline: View {
                                 .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                         }
                         Spacer(minLength: TW.Space.m)
-                        Button { mergedID = nil; detailBlock = makeBlock(entry) } label: {
+                        Button { mergedList = nil; detailBlock = makeBlock(entry) } label: {
                             Image(systemName: Icon.edit).frame(width: 36, height: 36).contentShape(Rectangle())
                                 .twHoverHighlight(in: Circle())
                         }
                         .accessibilityLabel("Abschnitt bearbeiten")
-                        Button(role: .destructive) { TaskActions.deleteEntry(entry, context: context, toasts: toasts) } label: {
+                        Button(role: .destructive) {
+                            if count == 1 { mergedList = nil }
+                            TaskActions.deleteEntry(entry, context: context, toasts: toasts)
+                        } label: {
                             Image(systemName: Icon.delete).frame(width: 36, height: 36).contentShape(Rectangle())
                                 .twHoverHighlight(in: Circle())
                         }
@@ -1058,7 +1086,7 @@ struct DayTimeline: View {
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(inside ? 350 : 250))
             guard !Task.isCancelled else { return }
-            popoverID = inside ? (draft == nil ? id : nil) : nil
+            popoverID = inside ? (draft == nil && mergedList == nil ? id : nil) : nil
             if !inside { hoveredID = nil }
         }
     }
