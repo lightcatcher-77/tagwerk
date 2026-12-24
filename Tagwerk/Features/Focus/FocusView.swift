@@ -112,6 +112,8 @@ struct FocusView: View {
             if stopped { close() }
         }
         #if os(iOS)
+        // Beim Tippen soll Herunterziehen die Tastatur schließen, nicht den ganzen Fokus.
+        .interactiveDismissDisabled(isTypingNotes)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
@@ -224,7 +226,10 @@ struct FocusView: View {
                     .id(task.persistentModelID)
                     .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusRingMac)
                     .onAppear { TheoSync.shared.beginNoteEditing(task.uid) }
-                    .onDisappear { TheoSync.shared.endNoteEditing(task.uid) }
+                    .onDisappear {
+                        TheoSync.shared.endNoteEditing(task.uid)
+                        noteEditing = false
+                    }
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
