@@ -99,7 +99,9 @@ struct NotesEditor: View {
                 toggleCheckboxAtCursor(previous: previous)
             }
         }
+        // Hier und nicht am Textfeld: Beim Einklappen verschwindet es, bevor es das Ende melden könnte.
         .onChange(of: editing) { _, isEditing in
+            onEditingChange?(isEditing)
             DispatchQueue.main.async { applyHangingIndent() }
         }
         #if os(macOS)
@@ -196,9 +198,6 @@ struct NotesEditor: View {
                 #endif
                 .onChange(of: caretBottom) {
                     if editing { onCaretChange?() }
-                }
-                .onChange(of: editing) { _, isEditing in
-                    onEditingChange?(isEditing)
                 }
                 #if os(iOS)
                 .onChange(of: editing ? activeFormats : nil) { _, formats in
