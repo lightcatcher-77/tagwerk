@@ -123,6 +123,22 @@ enum QuestColor: String, CaseIterable, Codable, Identifiable {
     /// Dunkel-Variante als Hex-Text (z. B. für Vorssaints Insel).
     var onBlackHex: String { String(format: "%06X", hex.dark) }
 
+    #if canImport(UIKit)
+    /// Quest-Punkt für Menüs auf iPhone und iPad: Menüs färben Symbole sonst in der Akzentfarbe ein.
+    var menuDotImage: UIImage? {
+        UIImage(systemName: "circle.fill")?.withTintColor(UIColor(color), renderingMode: .alwaysOriginal)
+    }
+    #endif
+
+    /// Quest-Punkt für SwiftUI-Menüs.
+    @ViewBuilder var menuDot: some View {
+        #if canImport(UIKit)
+        if let menuDotImage { Image(uiImage: menuDotImage) }
+        #else
+        Image(systemName: "circle.fill").foregroundStyle(color)
+        #endif
+    }
+
     var displayName: String {
         switch self {
         case .red:    "Rot"

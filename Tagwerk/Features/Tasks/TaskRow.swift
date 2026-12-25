@@ -82,7 +82,7 @@ struct TaskRow: View {
         let choices: [UIMenuElement] = [UIAction(title: "Sonstiges") { _ in
             task.quest = nil; task.deliverable = nil
         }] + menuQuests.map { quest in
-            UIAction(title: quest.name, image: UIImage(systemName: "circle.fill")) { _ in
+            UIAction(title: quest.name, image: quest.color.menuDotImage) { _ in
                 task.quest = quest; task.deliverable = nil
             }
         }
@@ -317,9 +317,7 @@ struct TaskMenu: View {
                     task.quest = q
                     task.deliverable = nil
                 } label: {
-                    Label { Text(q.name) } icon: {
-                        Image(systemName: "circle.fill").foregroundStyle(q.color.color)
-                    }
+                    Label { Text(q.name) } icon: { q.color.menuDot }
                 }
             }
         } label: {

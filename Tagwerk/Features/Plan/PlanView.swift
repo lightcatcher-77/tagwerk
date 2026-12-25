@@ -122,17 +122,22 @@ struct PlanView: View {
 
     private var planHeader: some View {
         PageHeader(title: "Plan", sidebarSpacing: TW.Space.l) {
-            TaskFilterButtons(completedFilter: $hideCompleted)
-                .layoutPriority(-0.5)   // erst Titel, „Heute“ und Monat, dann der Quest-Name, zuletzt der Leerraum (-1)
-            Button("Heute") { jumpToToday += 1 }
-                .buttonStyle(.borderless)
-                .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
-                .foregroundStyle(Color.twAccentText)
-                .accessibilityLabel("Zu heute springen")
-            if usesBoard {
-                Text(Day.today.formatted(.dateTime.month(.wide).year()))
-                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+            // Eine gemeinsame Zeile: Wird es eng, kürzt sich nur der Quest-Name im Filter.
+            HStack(spacing: usesBoard ? TW.Space.m : TW.Space.s) {
+                TaskFilterButtons(completedFilter: $hideCompleted)
+                Button("Heute") { jumpToToday += 1 }
+                    .buttonStyle(.borderless)
+                    .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
+                    .foregroundStyle(Color.twAccentText)
+                    .accessibilityLabel("Zu heute springen")
+                    .fixedSize()
+                if usesBoard {
+                    Text(Day.today.formatted(.dateTime.month(.wide).year()))
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        .fixedSize()
+                }
             }
+            .layoutPriority(-0.5)   // erst der Titel, dann diese Zeile, zuletzt der Leerraum (-1)
         }
         .padding(.horizontal, usesBoard ? TW.Space.l : TW.Space.m)
     }
