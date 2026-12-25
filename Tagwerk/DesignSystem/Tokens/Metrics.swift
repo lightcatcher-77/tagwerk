@@ -67,6 +67,8 @@ enum TW {
         /// Mac: kleinste Fenstergröße; darunter passt der Fokus-Timer nicht mehr ganz hinein
         static let windowMinWidth:  CGFloat = 400
         static let windowMinHeight: CGFloat = 480
+        /// Darunter steht der Titel im Plan-Kopf in einer eigenen Zeile
+        static let narrowHeader:    CGFloat = 500
         /// Ab dieser Breite stehen Liste und Zeitleiste (Start) bzw. Diagramm und Liste (Rückblick) nebeneinander
         static let wideLayoutMinWidth: CGFloat = 760
         static let pomodoroDot:    CGFloat = 10

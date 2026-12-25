@@ -27,7 +27,7 @@ struct TaskFilterButtons: View {
                         try? context.save()
                         app.questFilter = q.persistentModelID
                     } label: {
-                        Label { Text(q.name) } icon: { q.color.menuDot }
+                        q.color.menuLabel(q.name)
                     }
                 }
             } label: {

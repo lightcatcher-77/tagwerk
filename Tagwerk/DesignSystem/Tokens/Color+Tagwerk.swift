@@ -132,13 +132,22 @@ enum QuestColor: String, CaseIterable, Codable, Identifiable {
     }
     #endif
 
-    /// Quest-Punkt für SwiftUI-Menüs.
-    @ViewBuilder var menuDot: some View {
-        #if canImport(UIKit)
-        if let menuDotImage { Image(uiImage: menuDotImage) }
-        #else
-        Image(systemName: "circle.fill").foregroundStyle(color)
-        #endif
+    /// Eintrag für SwiftUI-Menüs: Quest-Punkt und Name. Der Mac lässt Symbole in Menüs sonst weg.
+    func menuLabel(_ name: String) -> some View {
+        Label {
+            Text(name)
+        } icon: {
+            #if canImport(UIKit)
+            if let menuDotImage { Image(uiImage: menuDotImage) }
+            #else
+            Image(nsImage: NSImage(size: NSSize(width: TW.Size.suggestionDot, height: TW.Size.suggestionDot), flipped: false) { rect in
+                NSColor(color).setFill()
+                NSBezierPath(ovalIn: rect).fill()
+                return true
+            })
+            #endif
+        }
+        .labelStyle(.titleAndIcon)
     }
 
     var displayName: String {

@@ -20,6 +20,7 @@ struct PlanView: View {
     @State private var dropTarget: PlanDropTarget?
     @State private var dropFeedbackStep = 0
     @State private var headerHeight: CGFloat = 0
+    @State private var headerIsNarrow = false
     /// Zählt hoch, wenn „Heute“ gedrückt wird; Board und Liste scrollen darauf zu heute.
     @State private var jumpToToday = 0
     @AppStorage("planHideCompleted") private var hideCompleted = false
@@ -142,7 +143,10 @@ struct PlanView: View {
             }
             .layoutPriority(-0.5)   // erst der Titel, dann diese Zeile, zuletzt der Leerraum (-1)
         }
+        // Schmales Mac-Fenster: Titel in eigener Zeile wie am iPhone.
+        .environment(\.horizontalSizeClass, headerIsNarrow ? .compact : sizeClass)
         .padding(.horizontal, usesBoard ? TW.Space.l : TW.Space.m)
+        .onGeometryChange(for: Bool.self) { $0.size.width < TW.Size.narrowHeader } action: { headerIsNarrow = $0 }
     }
 
     private func headerControls(showsMonth: Bool) -> some View {
