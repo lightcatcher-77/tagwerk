@@ -25,6 +25,17 @@ struct DayBoundaryRegression {
         precondition(Day.reminderDay(for: instant(15, 0), hasTime: false) == Day.adding(1, to: monday))
         precondition(Day.reminderDay(for: instant(15, 0), hasTime: true) == monday)
         precondition(Day.reminderDay(for: instant(15, 3), hasTime: true) == Day.adding(1, to: monday))
+        // Feiertag am 15. (ganztägig) gehört nur zum 15., egal wann der Tag beginnt.
+        let holiday = (start: instant(15, 0), end: instant(15, 23, 59))
+        for minutes in [0, 180] {
+            UserDefaults.standard.set(minutes, forKey: SettingKey.dayStartMinutes)
+            for day in 14...16 {
+                precondition(Day.includes(start: holiday.start, end: holiday.end, isAllDay: true, in: instant(day, 0)) == (day == 15))
+            }
+        }
+        precondition(Day.includes(start: instant(15, 1), end: instant(15, 2), isAllDay: false, in: monday))
+        precondition(!Day.includes(start: instant(15, 3), end: instant(15, 4), isAllDay: false, in: monday))
+        precondition(Day.includes(start: instant(15, 3), end: instant(15, 3), isAllDay: false, in: instant(15, 0)))
         UserDefaults.standard.set(0, forKey: SettingKey.dayStartMinutes)
         precondition(Day.label(for: instant(15, 0)) == Day.adding(1, to: monday))
         UserDefaults.standard.removeObject(forKey: SettingKey.dayStartMinutes)
