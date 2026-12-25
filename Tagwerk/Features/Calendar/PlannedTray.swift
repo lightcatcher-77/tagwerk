@@ -267,6 +267,7 @@ struct AblageTray: View {
             .allowsHitTesting(false)
 
             chipLabel
+                .geometryGroup()   // sonst springt die Schrift voraus, wenn die Ablage neben der Timer-Pille auf- oder zuklappt
 
             // Reiter hängen an der rechten Kante der Fläche, Karten an der oberen; beide fahren mit ihr auf und zu.
             // Sie bleiben auch zu in der Hierarchie, sonst sind sie beim Zuklappen sofort weg statt mitzufahren.
