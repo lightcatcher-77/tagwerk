@@ -31,6 +31,9 @@ struct CalendarView: View {
     @State private var liveHourHeight: CGFloat?
     private var hourHeight: CGFloat { liveHourHeight ?? CGFloat(storedHourHeight) }
     @State private var pinchBase: (height: CGFloat, offset: CGFloat)?
+    /// Solange gesetzt, steht der Inhalt unabhängig von der Scrollposition an dieser Stelle.
+    @State private var pinnedOffset: CGFloat?
+    @State private var timelineBottomInset: CGFloat = 0
     /// Setzt sich auch zurück, wenn das System die Geste abbricht.
     @GestureState private var isPinching = false
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
@@ -257,13 +260,15 @@ struct CalendarView: View {
                               Self.hourHeightRange.upperBound)
                 let anchorY = value.startLocation.y
                 let contentY = base.offset + anchorY - PlannedTrayModel.topInset
-                let target = max(0, PlannedTrayModel.topInset + contentY * new / base.height - anchorY)
+                let contentHeight = new * 24 + 2 * PlannedTrayModel.topInset
+                let target = min(max(0, PlannedTrayModel.topInset + contentY * new / base.height - anchorY),
+                                 max(0, contentHeight + timelineBottomInset - timelineViewport))
                 var transaction = Transaction()
                 transaction.animation = nil
                 withTransaction(transaction) {
                     liveHourHeight = new
                     timelineOffset = target
-                    scrollPos.scrollTo(y: target)
+                    pinnedOffset = target
                 }
             }
     }
@@ -273,6 +278,12 @@ struct CalendarView: View {
             storedHourHeight = Double(liveHourHeight)
             app.tray.hourHeight = liveHourHeight
             app.tray.scrollOffset = timelineOffset
+        }
+        // Erst jetzt scrollen; die Scrollposition meldet sich und löst den Inhalt.
+        if let pinchBase, abs(pinchBase.offset - timelineOffset) > 0.5 {
+            scrollPos.scrollTo(y: timelineOffset)
+        } else {
+            pinnedOffset = nil
         }
         liveHourHeight = nil
         pinchBase = nil
@@ -346,6 +357,13 @@ struct CalendarView: View {
                         }
                     }
                 }
+                // Beim Zoomen gleich hoch und selbst verschoben: Eine Scrollposition eilt der neuen Stundenhöhe voraus oder
+                // wird von der alten Inhaltshöhe begrenzt, und die Ansicht springt.
+                .frame(height: pinnedOffset == nil ? nil : Self.hourHeightRange.upperBound * 24 + 2 * PlannedTrayModel.topInset,
+                       alignment: .top)
+                .visualEffect { [pinnedOffset] content, geometry in
+                    content.offset(y: pinnedOffset.map { -$0 - geometry.frame(in: .scrollView).minY } ?? 0)
+                }
             }
             .environment(\.hourHeight, hourHeight)
             .scrollEdgeEffectHidden(isCompact, for: .bottom)
@@ -358,6 +376,7 @@ struct CalendarView: View {
             .onScrollGeometryChange(for: CGPoint.self) {
                 CGPoint(x: $0.containerSize.height, y: $0.contentOffset.y)
             } action: { _, new in
+                if pinchBase == nil { pinnedOffset = nil }
                 timelineOffset = new.y
                 timelineViewport = new.x
                 if app.tray.state == .dragging {
@@ -365,6 +384,7 @@ struct CalendarView: View {
                     app.tray.scrollOffset = new.y
                 }
             }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { timelineBottomInset = $1 }
             .task(id: app.tray.state == .dragging) { await autoScroll() }
             .onAppear { scrollToStart(proxy) }
             .onChange(of: selectedDay) { if isCompact { scrollToStart(proxy) } }
