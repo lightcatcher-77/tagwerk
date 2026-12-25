@@ -55,7 +55,10 @@ struct TimerLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(state.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Text(state.title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         TimerProgress(state: state)
                         ControlButtons(state: state)
                     }
@@ -68,13 +71,17 @@ struct TimerLiveActivity: Widget {
                     } else {
                         Image(systemName: "pause.fill").font(.system(size: 10))
                     }
-                    Text("Fokus").font(.system(size: 13, weight: .semibold))
+                    Text(state.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        // Passt ein Wort nicht in eine Zeile, lieber kürzen als mitten im Wort umbrechen.
+                        .lineLimit(state.title.split { " -".contains($0) }.contains { $0.count > 16 } ? 1 : 2)
+                        .minimumScaleFactor(0.7)
                 }
             } compactTrailing: {
                 TimerText(state: state)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 64)
+                    .frame(width: 46)
             } minimal: {
                 TimerProgress(state: state).progressViewStyle(.circular)
             }

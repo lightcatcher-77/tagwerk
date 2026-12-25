@@ -79,7 +79,9 @@ struct NotesEditor: View {
         .background(surface)
         .onAppear { load() }
         .onChange(of: text) { old, new in
+            #if os(macOS)
             continueList(old: old, new: new)
+            #endif
             save()
             DispatchQueue.main.async {
                 applyHangingIndent()
@@ -825,10 +827,10 @@ struct NotesEditor: View {
 
     private static let bullet = "• "
     private static let unchecked = "☐ "
-    private static let checked = "☑ "
+    fileprivate static let checked = "☑ "
 
     /// Einzug (Tabulatoren) und Listenzeichen am Zeilenanfang.
-    private static func prefix(of line: AttributedString) -> (tabs: Int, marker: String) {
+    fileprivate static func prefix(of line: AttributedString) -> (tabs: Int, marker: String) {
         let plain = String(line.characters)
         let tabs = plain.prefix { $0 == "\t" }.count
         let rest = plain.dropFirst(tabs)
@@ -904,8 +906,9 @@ struct NotesEditor: View {
         return 0..<0
     }
 
+    #if os(macOS)
     /// Enter in einer Listen- oder eingerückten Zeile: nächste Zeile bekommt dasselbe Zeichen
-    /// (Nummer + 1). Enter in einem leeren Punkt nimmt den Punkt weg.
+    /// (Nummer + 1). Enter in einem leeren Punkt nimmt den Punkt weg. Auf iOS macht das `SelectAllMenu`.
     private func continueList(old: AttributedString, new: AttributedString) {
         let before = Array(old.characters)
         let after = Array(new.characters)
@@ -934,15 +937,19 @@ struct NotesEditor: View {
                 insertionPoint: text.characters.index(text.startIndex, offsetBy: changed - lineLength))
             return
         }
-        var marker = previous.marker
-        if let number = Int(marker.dropLast(2)) { marker = "\(number + 1). " }
-        if marker == Self.checked { marker = Self.unchecked }
         let insertAt = updated.characters.index(after: breakIndex)
-        let prefix = String(repeating: "\t", count: previous.tabs) + marker
+        let prefix = String(repeating: "\t", count: previous.tabs) + Self.nextMarker(after: previous.marker)
         updated.insert(AttributedString(prefix), at: insertAt)
         text = Self.restyled(updated, bodyFont: bodyFont)
         selection = AttributedTextSelection(
             insertionPoint: text.characters.index(text.startIndex, offsetBy: changed + 1 + prefix.count))
+    }
+    #endif
+
+    /// Listenzeichen der nächsten Zeile: Nummer + 1, nach einem erledigten Kästchen ein offenes.
+    fileprivate static func nextMarker(after marker: String) -> String {
+        if let number = Int(marker.dropLast(2)) { return "\(number + 1). " }
+        return marker == checked ? unchecked : marker
     }
 
     // MARK: Speichern
@@ -999,7 +1006,7 @@ private typealias PlatformTextView = NSTextView
 #if os(iOS)
 /// Ergänzt das Textmenü bei markiertem Text um „Alles auswählen“; iOS bietet das nur ohne Markierung an.
 /// SwiftUI hat dafür keine Schnittstelle, deshalb sitzt dieses Objekt vor dem Delegate von SwiftUI
-/// und reicht alles Übrige unverändert dorthin weiter.
+/// und reicht alles Übrige unverändert dorthin weiter. Setzt außerdem Listen bei Enter fort.
 private final class SelectAllMenu: NSObject, UITextViewDelegate, UIEditMenuInteractionDelegate {
     private static var associationKey = 0
     private weak var original: (any UITextViewDelegate)?
@@ -1039,6 +1046,40 @@ private final class SelectAllMenu: NSObject, UITextViewDelegate, UIEditMenuInter
     }
 
     override func forwardingTarget(for selector: Selector!) -> Any? { original }
+
+    /// Enter in einer Listen- oder eingerückten Zeile gibt Umbruch und Listenzeichen in einem Zug ein, in
+    /// einem leeren Punkt nimmt es den Punkt weg. Nicht erst nach der Änderung über `text`: Dann schreibt
+    /// SwiftUI den Text zurück, und eine Taste, die genau dabei kommt, bringt TextKit zum Absturz.
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        let storage = textView.textStorage
+        let start = (storage.string as NSString).lineRange(for: NSRange(location: range.location, length: 0)).location
+        let line = NSRange(location: start, length: range.location - start)
+        let (tabs, marker) = NotesEditor.prefix(of: AttributedString((storage.string as NSString).substring(with: line)))
+        let prefixLength = tabs + marker.utf16.count
+        guard text == "\n", range.length == 0, prefixLength > 0 else {
+            return original?.textView?(textView, shouldChangeTextIn: range, replacementText: text) ?? true
+        }
+        if line.length == prefixLength {
+            textView.selectedRange = line
+            textView.deleteBackward()
+            return false
+        }
+        // Aussehen aus der Zeile darüber übernehmen, nach einem erledigten Kästchen in den Farben eines offenen.
+        var markerStyle = storage.attributes(at: start + tabs, effectiveRange: nil)
+        var style = storage.attributes(at: start + prefixLength - 1, effectiveRange: nil)
+        if marker == NotesEditor.checked {
+            let swiftUIColor = NSAttributedString.Key("SwiftUI.ForegroundColor")
+            markerStyle[swiftUIColor] = nil
+            markerStyle[.foregroundColor] = UIColor(DesignStyle.current == .obsidian ? Color.twTextSecondary : .twAccentText)
+            style[swiftUIColor] = nil
+            style[.foregroundColor] = UIColor.label
+        }
+        let next = NotesEditor.nextMarker(after: marker)
+        let inserted = NSMutableAttributedString(string: "\n" + String(repeating: "\t", count: tabs) + next, attributes: style)
+        inserted.setAttributes(markerStyle, range: NSRange(location: 1 + tabs, length: next.isEmpty ? 0 : 1))
+        textView.insertAttributedText(inserted)
+        return false
+    }
 
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
                   suggestedActions: [UIMenuElement]) -> UIMenu? {
