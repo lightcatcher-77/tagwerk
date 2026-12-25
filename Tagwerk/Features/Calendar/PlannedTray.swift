@@ -162,6 +162,7 @@ enum AblageTab: String, CaseIterable {
         abortTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
+            self.traySource = nil
             self.finishDrag(reopen: self.dragStartedInTray)
         }
     }
@@ -176,6 +177,7 @@ enum AblageTab: String, CaseIterable {
             // geöffnet. Dem Drop bleibt bewusst etwas mehr Zeit.
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
+            self.traySource = nil
             self.finishDrag(reopen: self.dragStartedInTray)
         }
     }
@@ -218,6 +220,7 @@ enum AblageTab: String, CaseIterable {
         abortTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled, let self, state == .dragging, hoverStart == nil else { return }
+            traySource = nil   // die Karte kann noch am Finger hängen, ihr nächster onDrag-Aufruf setzt den Zug fort
             finishDrag(reopen: true)
         }
     }
@@ -231,7 +234,6 @@ enum AblageTab: String, CaseIterable {
         draggedReminder = nil
         draggedHabit = nil
         draggedQuest = nil
-        dragStartedInTray = false
         if let traySource { finishedSource = (traySource, Date.now.addingTimeInterval(2)) }
         traySource = nil
         suppressTraySwipe = true
@@ -241,7 +243,10 @@ enum AblageTab: String, CaseIterable {
             guard !Task.isCancelled, let self, self.dragSequence == sequence else { return }
             self.suppressTraySwipe = false
         }
-        withAnimation(TW.Motion.morph) { state = reopen ? .open : .closed }
+        withAnimation(TW.Motion.morph) {
+            state = reopen ? .open : .closed
+            dragStartedInTray = false   // erst hier, sonst klappt die Ablage vor dem Wiederöffnen kurz zu
+        }
     }
 }
 

@@ -69,7 +69,20 @@ struct PlanView: View {
             Group {
                 if usesBoard { board } else { list }
             }
-            .safeAreaBar(edge: .top, spacing: 0) { planHeader }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                planHeader
+                    .overlay {
+                        // Auf dem Kopf losgelassen: Zug beenden, sonst meldet ihn niemand als abgebrochen.
+                        if !usesBoard && app.tray.isDragging {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onDrop(of: [.plainText], isTargeted: nil) { _, _ in
+                                    app.tray.finishDrag(reopen: app.tray.dragStartedInTray)
+                                    return false
+                                }
+                        }
+                    }
+            }
             #else
             if usesBoard {
                 VStack(alignment: .leading, spacing: 0) {
@@ -84,17 +97,6 @@ struct PlanView: View {
                                 Color.twBackground
                                 .ignoresSafeArea(edges: .top)
                                 .allowsHitTesting(false)
-                            }
-                            .overlay {
-                                // Auf dem Kopf losgelassen: Zug beenden, sonst meldet ihn niemand als abgebrochen.
-                                if app.tray.isDragging {
-                                    Color.clear
-                                        .contentShape(Rectangle())
-                                        .onDrop(of: [.plainText], isTargeted: nil) { _, _ in
-                                            app.tray.finishDrag(reopen: app.tray.dragStartedInTray)
-                                            return false
-                                        }
-                                }
                             }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     }
