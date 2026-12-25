@@ -25,11 +25,14 @@ struct CalendarView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var scrollPos = ScrollPosition()
     @State private var timelineOffset: CGFloat = 0
+    @State private var timelineViewport: CGFloat = 0
     /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar und gespeichert.
     @AppStorage(SettingKey.calendarHourHeight) private var storedHourHeight = Double(TW.Size.hourHeight)
     @State private var liveHourHeight: CGFloat?
     private var hourHeight: CGFloat { liveHourHeight ?? CGFloat(storedHourHeight) }
     @State private var pinchBase: (height: CGFloat, offset: CGFloat)?
+    /// Setzt sich auch zurück, wenn das System die Geste abbricht.
+    @GestureState private var isPinching = false
     private static let hourHeightRange: ClosedRange<CGFloat> = 28...200
     /// Termine der Gerätekalender (nur lesend).
     private let deviceCalendars = DeviceCalendarStore.shared
@@ -246,6 +249,7 @@ struct CalendarView: View {
     /// Stufenloses Zoomen der Zeitachse (iPhone: Pinch, Mac: Trackpad). Die Uhrzeit unter den Fingern bleibt stehen.
     private var pinchZoom: some Gesture {
         MagnifyGesture()
+            .updating($isPinching) { _, state, _ in state = true }
             .onChanged { value in
                 let base = pinchBase ?? (height: hourHeight, offset: timelineOffset)
                 pinchBase = base
@@ -262,15 +266,37 @@ struct CalendarView: View {
                     scrollPos.scrollTo(y: target)
                 }
             }
-            .onEnded { _ in
-                if let liveHourHeight {
-                    storedHourHeight = Double(liveHourHeight)
-                    app.tray.hourHeight = liveHourHeight
-                    app.tray.scrollOffset = timelineOffset
-                }
-                liveHourHeight = nil
-                pinchBase = nil
+    }
+
+    private func finishPinch() {
+        if let liveHourHeight {
+            storedHourHeight = Double(liveHourHeight)
+            app.tray.hourHeight = liveHourHeight
+            app.tray.scrollOffset = timelineOffset
+        }
+        liveHourHeight = nil
+        pinchBase = nil
+    }
+
+    /// Standard-Stundenhöhe: Heute rückt die aktuelle Uhrzeit in die Mitte, sonst bleibt die Uhrzeit in der Mitte stehen.
+    private func resetZoom() {
+        let showsToday = isCompact ? selectedDay == Day.today : days.contains(Day.today)
+        let middle = timelineViewport / 2
+        let hours = showsToday
+            ? CGFloat(Date.now.timeIntervalSince(Day.start(of: Day.today)) / 3600)
+            : (timelineOffset + middle - PlannedTrayModel.topInset) / hourHeight
+        let contentHeight = TW.Size.hourHeight * 24 + 2 * PlannedTrayModel.topInset
+        let target = min(max(0, PlannedTrayModel.topInset + hours * TW.Size.hourHeight - middle),
+                         max(0, contentHeight - timelineViewport))
+        // Genau am unteren Ende hält SwiftUI das Ziel für erreicht, solange der Inhalt noch klein ist. Ein Punkt Abstand genügt.
+        if hourHeight < TW.Size.hourHeight { scrollPos.scrollTo(y: max(0, timelineOffset - 1)) }
+        Task {
+            withAnimation(reduceMotion ? nil : .snappy) {
+                storedHourHeight = Double(TW.Size.hourHeight)
+                scrollPos.scrollTo(y: target)
             }
+        }
+        app.tray.hourHeight = TW.Size.hourHeight
     }
 
     /// Horizontaler Wisch auf der Zeitachse blättert um einen Kalendertag.
@@ -324,12 +350,16 @@ struct CalendarView: View {
             .environment(\.hourHeight, hourHeight)
             .scrollEdgeEffectHidden(isCompact, for: .bottom)
             .simultaneousGesture(pinchZoom)
+            // Sonst scrollen die zwei Finger nebenher mit, und die Ansicht springt beim Loslassen zurück.
+            .scrollDisabled(isPinching)
+            .onChange(of: isPinching) { if !isPinching { finishPinch() } }
             .simultaneousGesture(daySwipe)
             .scrollPosition($scrollPos)
             .onScrollGeometryChange(for: CGPoint.self) {
                 CGPoint(x: $0.containerSize.height, y: $0.contentOffset.y)
             } action: { _, new in
                 timelineOffset = new.y
+                timelineViewport = new.x
                 if app.tray.state == .dragging {
                     app.tray.viewportHeight = new.x
                     app.tray.scrollOffset = new.y
@@ -379,10 +409,7 @@ struct CalendarView: View {
     /// Erscheint nur, wenn gezoomt wurde: stellt die Standard-Stundenhöhe wieder her.
     @ViewBuilder private var resetZoomButton: some View {
         if abs(hourHeight - TW.Size.hourHeight) > 1 {
-            Button {
-                withAnimation(reduceMotion ? nil : .snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
-                app.tray.hourHeight = TW.Size.hourHeight
-            } label: {
+            Button(action: resetZoom) {
                 Label("Standardgröße", systemImage: Icon.resetZoom).labelStyle(.iconOnly)
             }
             .buttonStyle(.glass)
@@ -487,6 +514,8 @@ struct CalendarView: View {
                 compactAllDay
             }
         }
+        // Der Platz fürs Plus gilt nur dem Raster, in den waagerechten Leisten wäre er eine Lücke.
+        .contentMargins(.bottom, 0, for: .scrollContent)
         .padding(.bottom, TW.Space.s)
     }
 
