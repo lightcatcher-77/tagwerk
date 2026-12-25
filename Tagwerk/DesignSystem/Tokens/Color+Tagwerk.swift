@@ -61,6 +61,8 @@ extension Color {
     static let twTabReview   = (Color(hex: 0x6EF2B0), Color(hex: 0x18B8A6))
     static let twSunriseOutline = Color(hex: 0xD99A00)
     static let twSunriseGold = Color(hex: 0xFFD54A)
+    /// Heller Kern der Sonne auf dem Fokus-Bogen.
+    static let twSunCore = Color(light: 0xFFE07A, dark: 0xFFEBA6)
     static let twSunriseGlass = Color(light: 0x80B8E8, dark: 0xFFFFFF)
     static let twSunriseHorizon = Color(light: 0x397DB6, dark: 0xE2F3FF)
 
