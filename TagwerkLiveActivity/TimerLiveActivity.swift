@@ -83,10 +83,10 @@ struct TimerLiveActivity: Widget {
                     .foregroundStyle(accent)
                     .frame(width: 46)
             } minimal: {
-                TimerText(state: state)
+                TimerText(state: state, alignment: .center)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 40)
+                    .frame(width: 36)
             }
         }
     }
@@ -149,13 +149,14 @@ private struct StatusLabel: View {
 /// Ab einer Stunde (h:mm:ss) wird die Schrift kleiner statt abgeschnitten.
 private struct TimerText: View {
     let state: TimerActivityAttributes.ContentState
+    var alignment = TextAlignment.trailing
 
     var body: some View {
         Text(timerInterval: state.start...(state.countsDown ? state.end : .distantFuture),
              pauseTime: state.pausedAt,
              countsDown: state.countsDown)
             .monospacedDigit()
-            .multilineTextAlignment(.trailing)
+            .multilineTextAlignment(alignment)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
     }
