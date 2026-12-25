@@ -967,6 +967,7 @@ struct DayTimeline: View {
                     .background(item.color.opacity(TW.Size.entryTint), in: RoundedRectangle.tw(TW.Radius.block))
                 }
             }
+            .scrollsWhenTooTall()
         }
         .padding(TW.Space.m)
         .frame(width: 280, alignment: .leading)
@@ -1611,6 +1612,16 @@ struct DeviceBlockSurface: View {
             }
             .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3) }
             .clipShape(RoundedRectangle.tw(TW.Radius.block))
+    }
+}
+
+private extension View {
+    /// Passt der Inhalt nicht in die Höhe, wird er scrollbar, statt oben und unten abgeschnitten zu werden.
+    func scrollsWhenTooTall() -> some View {
+        ViewThatFits(in: .vertical) {
+            self
+            ScrollView { self }
+        }
     }
 }
 
