@@ -92,7 +92,7 @@ extension View {
         } else { self }
     }
     @ViewBuilder func twFormRows() -> some View {
-        if DesignStyle.current == .obsidian { listRowBackground(Color.twSurface1) } else { self }
+        if DesignStyle.current == .obsidian { listRowBackground(Color.twSurface1).tint(.twAccentText) } else { self }
     }
 
     func twTimerHero(_ platform: TimerHeroFont.Platform = .phone, scale: CGFloat = 1) -> some View {

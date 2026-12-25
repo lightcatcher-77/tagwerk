@@ -342,7 +342,7 @@ struct CalendarView: View {
             }
         }
         .overlay(alignment: .topTrailing) { if !phoneLandscape { resetZoomButton } }
-        .padding(.bottom, phoneLandscape || isCompact ? 0 : TW.Space.m)
+        .padding(.bottom, phoneLandscape || isCompact ? 0 : Self.gridBottomSpace)
         .frame(maxHeight: .infinity)
         .padding(.horizontal, isCompact ? -TW.Space.m : 0)
         .layoutPriority(1)
@@ -355,6 +355,15 @@ struct CalendarView: View {
         }
         #endif
         .onAppear { app.tray.hourHeight = hourHeight }
+    }
+
+    /// iPad: Das Raster endet über dem schwebenden Plus. Am Mac liegt das Plus ohnehin darunter.
+    private static var gridBottomSpace: CGFloat {
+        #if os(iOS)
+        TW.Size.addButtonReserve
+        #else
+        TW.Space.m
+        #endif
     }
 
     /// Erscheint nur, wenn gezoomt wurde: stellt die Standard-Stundenhöhe wieder her.
