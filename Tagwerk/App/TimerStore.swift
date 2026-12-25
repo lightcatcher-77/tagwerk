@@ -390,7 +390,9 @@ final class TimerStore {
             }
             return
         }
-        let content = ActivityContent(state: liveActivityState(for: task), staleDate: nil)
+        let state = liveActivityState(for: task)
+        // Nach der vollen Stunde zeichnet iOS die Aktivität neu, dann beginnt der Balken von vorn.
+        let content = ActivityContent(state: state, staleDate: isRunning && state.hourStart != nil ? state.end : nil)
         if let activity = activities.first {
             liveActivityUpdate = Task { await activity.update(content) }
         } else if isRunning {
@@ -402,6 +404,7 @@ final class TimerStore {
         let now = Date.now
         let start: Date
         let end: Date
+        var hourStart: Date?
         var phaseLabel: String?
         if usesPomodoro {
             end = now.addingTimeInterval(remaining(at: now))
@@ -411,6 +414,7 @@ final class TimerStore {
             let elapsed = elapsedToday(at: now)
             start = now.addingTimeInterval(-elapsed)
             end = start.addingTimeInterval(progressGoal(for: task, elapsed: elapsed))
+            if TimeInterval(task.estimatedMinutes * 60) <= elapsed { hourStart = end.addingTimeInterval(-3600) }
         }
         return TimerActivityAttributes.ContentState(
             title: task.title,
@@ -419,6 +423,7 @@ final class TimerStore {
             phaseLabel: phaseLabel,
             start: start,
             end: end,
+            hourStart: hourStart,
             countsDown: usesPomodoro,
             pausedAt: isRunning ? nil : now
         )
