@@ -279,6 +279,7 @@ private struct ControlButtons: View {
 }
 
 /// Nachgebautes Glas aus Verläufen: durchscheinende Fläche, Lichtkante oben, Reflex unten.
+/// Echtes Glas (glassEffect, buttonStyle(.glass)) lässt in Live-Aktivitäten den ganzen Knopf verschwinden (iOS 27.2).
 private struct GlassCircle: View {
     var tint: Color?
 
