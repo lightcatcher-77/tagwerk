@@ -24,6 +24,7 @@ struct PageHeader<Trailing: View>: View {
                 HStack(alignment: .center, spacing: TW.Space.m) {
                     titleBlock
                     Spacer(minLength: TW.Space.s)
+                        .layoutPriority(-1)   // bekommt nur den Rest (siehe Quest-Name im Plan-Filter)
                     trailing
                 }
             }

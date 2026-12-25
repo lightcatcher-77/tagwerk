@@ -254,6 +254,10 @@ struct TodayView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var tasksLabel: some View {
+        Text("Aufgaben").font(.twSection)
+    }
+
     @ViewBuilder private var todayRows: some View {
         #if os(iOS)
         let trackFrames = app.tray.isDragging
@@ -281,10 +285,19 @@ struct TodayView: View {
             }
         }
 
-        HStack {
-            Text("Aufgaben").font(.twSection)
-            Spacer()
-            TaskFilterButtons()
+        // Passt der Name der gefilterten Quest nicht mehr daneben (iPhone), rücken die Knöpfe unter die Überschrift.
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                tasksLabel
+                Spacer()
+                TaskFilterButtons()
+                    .layoutPriority(1)   // sonst teilt sich die Zeile den Platz mit dem Spacer und kürzt den Namen
+            }
+            VStack(alignment: .leading, spacing: TW.Space.xs) {
+                tasksLabel
+                TaskFilterButtons()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .plainRow()
 
