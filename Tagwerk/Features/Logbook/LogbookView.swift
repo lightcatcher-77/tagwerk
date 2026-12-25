@@ -281,6 +281,7 @@ struct ManualEntrySheet: View {
     private func kindTab(_ title: String, _ value: Kind) -> some View {
         Button { kind = value } label: {
             Text(title).font(.twPillTitle)
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(kind == value ? Color.twTextPrimary : Color.twTextSecondary)
                 .frame(minHeight: TW.Size.tapTarget)
                 .overlay(alignment: .bottom) {
@@ -577,6 +578,7 @@ struct ManualEntrySheet: View {
                 .disabled(!canSave)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .lineLimit(1).minimumScaleFactor(0.5)   // große Schrift: kleiner statt mitten im Wort getrennt
         .padding(.horizontal, TW.Space.l)
         .padding(.vertical, TW.Space.s)
         .background(Color.twSurface1)

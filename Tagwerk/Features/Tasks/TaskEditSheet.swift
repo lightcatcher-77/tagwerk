@@ -451,6 +451,8 @@ struct TaskEditSheet: View {
                 .disabled(!canSave)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .lineLimit(1).minimumScaleFactor(0.5)   // große Schrift: kleiner statt mitten im Wort getrennt
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)   // sonst passt „Timer starten“ nicht neben „Sichern“
         .padding(.horizontal, TW.Space.l)
         .padding(.vertical, TW.Space.s)
         .background(Color.twSurface1)
