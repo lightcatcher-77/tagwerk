@@ -68,6 +68,7 @@ struct HeaderIconButton: View {
 /// Wochennavigation wie bei Quest: ‹ Zeitraum › und „Diese Woche“.
 struct WeekSwitcher: View {
     @Binding var weekStart: Date
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var range: String {
         let end = Day.adding(6, to: weekStart)
@@ -76,11 +77,12 @@ struct WeekSwitcher: View {
 
     var body: some View {
         HStack(spacing: TW.Space.xs) {
-            Button { weekStart = Day.adding(-7, to: weekStart) } label: { Image(systemName: "chevron.left") }
+            Button { weekStart = Day.adding(-7, to: weekStart) } label: { arrow("chevron.left") }
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Vorige Woche")
             Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
-            Button { weekStart = Day.adding(7, to: weekStart) } label: { Image(systemName: "chevron.right") }
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7)
+            Button { weekStart = Day.adding(7, to: weekStart) } label: { arrow("chevron.right") }
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Nächste Woche")
             Button("Diese Woche") { weekStart = Day.weekStart() }
@@ -88,5 +90,13 @@ struct WeekSwitcher: View {
                 .disabled(weekStart == Day.weekStart())
         }
         .buttonStyle(.borderless)
+    }
+
+    private func arrow(_ name: String) -> some View {
+        Image(systemName: name)
+            #if os(iOS)
+            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+            .contentShape(Rectangle())
+            #endif
     }
 }

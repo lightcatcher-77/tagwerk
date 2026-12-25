@@ -49,7 +49,7 @@ struct MacRootView: View {
                             HStack(spacing: 4) {
                                 if app.section != .quests && app.section != .review {
                                     Button {
-                                        withAnimation(TW.Motion.standard) { showAblageSidebar.toggle() }
+                                        withAnimation(reduceMotion ? nil : TW.Motion.standard) { showAblageSidebar.toggle() }
                                     } label: {
                                         Image(systemName: Icon.sidebar)
                                             .font(.system(size: 20, weight: .medium))
@@ -75,7 +75,6 @@ struct MacRootView: View {
                                 .background {
                                     Capsule().fill(Color.twNavigationGlass.opacity(0.38))
                                         .twGlass(tint: .twNavigationGlass.opacity(0.72))
-                                        .environment(\.colorScheme, .light)
                                 }
                             }
                             .frame(height: TW.Size.pillMac)

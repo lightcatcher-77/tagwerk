@@ -9,6 +9,7 @@ struct HabitsView: View {
     @Query(filter: #Predicate<TaskItem> { $0.isDone }) private var doneTasks: [TaskItem]
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var page = Page.today
     @State private var year = Calendar.current.component(.year, from: Day.today)
     @State private var showNew = false
@@ -19,14 +20,9 @@ struct HabitsView: View {
         let log = HabitLog(doneTasks)
         let shown = habits.filter(app.habitFilter.shows)
         HabitPage(title: page == .today ? "Habits" : String(year), subtitle: subtitle(shown, log)) {
+            if sizeClass == .compact { pagePicker }
             if page == .calendar { yearSwitcher }
-            if sizeClass != .compact {
-                Picker("Ansicht", selection: $page) {
-                    Text("Heute").tag(Page.today)
-                    Text("Kalender").tag(Page.calendar)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
+            if sizeClass != .compact { pagePicker }
             #if os(macOS)
             newButton.buttonStyle(.glass).labelStyle(.iconOnly).buttonBorderShape(.circle)
             #endif
@@ -37,7 +33,7 @@ struct HabitsView: View {
                                message: "Lege einen Habit an und hake ihn jeden Tag ab.",
                                actionTitle: "Neuer Habit") { showNew = true }
             } else if page == .today {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: TW.Size.habitCardMin), spacing: TW.Space.s)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? TW.Size.questGridMin : TW.Size.habitCardMin), spacing: TW.Space.s)],
                           spacing: TW.Space.s) {
                     ForEach(shown) { HabitCard(habit: $0, log: log) }
                 }
@@ -47,9 +43,6 @@ struct HabitsView: View {
         }
         #if os(iOS)
         .toolbar { ToolbarItem(placement: .primaryAction) { newButton } }
-        .safeAreaBar(edge: .bottom) {
-            if sizeClass == .compact { pageSwitcher }
-        }
         #endif
         .sheet(isPresented: $showNew) { HabitEditSheet(habit: nil) }
     }
@@ -57,7 +50,15 @@ struct HabitsView: View {
     private func subtitle(_ shown: [Habit], _ log: HabitLog) -> String? {
         guard page == .today else { return nil }
         let done = shown.filter { log.isDone($0, on: Day.today) }.count
-        return "\(TWFormat.dayTitle(Day.today)) · \(done) von \(shown.count) erledigt"
+        return "\(TWFormat.shortDay(Day.today)) · \(done) von \(shown.count) erledigt"
+    }
+
+    private var pagePicker: some View {
+        Picker("Ansicht", selection: $page) {
+            Text("Heute").tag(Page.today)
+            Text("Kalender").tag(Page.calendar)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 
     private var newButton: some View {
@@ -97,33 +98,6 @@ struct HabitsView: View {
             }
         }
     }
-
-    #if os(iOS)
-    /// iPhone: ersetzt hier die Tab-Leiste.
-    private var pageSwitcher: some View {
-        HStack(spacing: 0) {
-            pageButton("Heute", systemImage: Icon.select, .today)
-            pageButton("Kalender", systemImage: Icon.month, .calendar)
-        }
-        .padding(TW.Space.xxs)
-        .twGlass(interactive: true)
-    }
-
-    private func pageButton(_ title: String, systemImage: String, _ target: Page) -> some View {
-        Button { page = target } label: {
-            VStack(spacing: TW.Space.xxs) {
-                Image(systemName: systemImage).font(.twSection)
-                Text(title).font(.twCaption)
-            }
-            .foregroundStyle(page == target ? Color.twAccentText : Color.twTextPrimary)
-            .frame(width: TW.Size.habitSwitcherItem, height: TW.Size.quickInputHeight)
-            .background(page == target ? Color.twTextPrimary.opacity(TW.Size.pillButtonTint) : .clear, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .twPlainButtonStyle(in: Capsule())
-        .accessibilityAddTraits(page == target ? .isSelected : [])
-    }
-    #endif
 }
 
 /// Alle (gefilterten) Habits eines Monats: Tag antippen trägt nach, darunter die Auswertung.

@@ -1,20 +1,10 @@
 import Foundation
 
 enum TWFormat {
-    /// "00:45", "01:05", "12:30" (Stunden:Minuten)
-    static func duration(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return String(format: "%02d:%02d", m / 60, m % 60)
-    }
-    /// "0:30", "2:36" (Stunden:Minuten, Stunde ohne führende Null)
-    static func hmm(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return String(format: "%d:%02d", m / 60, m % 60)
-    }
-    /// "1 h 30", "2 h 05", unter einer Stunde "45 min"
-    static func hm(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : String(format: "%d h %02d", m / 60, m % 60)
+    /// "0:45", "1:05", "12:30" (Stunden:Minuten), für alle Dauern außer dem laufenden Timer
+    static func duration(_ seconds: TimeInterval) -> String { duration(minutes: Int(seconds) / 60) }
+    static func duration(minutes: Int) -> String {
+        String(format: "%d:%02d", minutes / 60, minutes % 60)
     }
     /// Dauer zwischen zwei Uhrzeiten, gerechnet aus den angezeigten Minuten ("14:40–16:15" = 95 min),
     /// damit Zeitraum und Dauer im Kalender immer zusammenpassen.
@@ -34,12 +24,18 @@ enum TWFormat {
         case 0: return "Heute"
         case 1: return "Morgen"
         case 2: return "Übermorgen"
-        default: return day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        default: return shortDay(day)
         }
     }
-    /// "31. Januar"
+    /// "Do. 24. Dez.", in anderen Jahren mit Jahr
+    static func shortDay(_ day: Date) -> String {
+        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        return day.formatted(Calendar.current.isDate(day, equalTo: .now, toGranularity: .year) ? style : style.year())
+    }
+    /// "31. Jan.", in anderen Jahren mit Jahr
     static func dayMonth(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.wide))
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? style : style.year())
     }
     /// "09:12"
     static func clock(_ date: Date) -> String {

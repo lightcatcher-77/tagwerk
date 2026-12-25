@@ -21,6 +21,8 @@ struct CalendarView: View {
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AppState.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var scrollPos = ScrollPosition()
     @State private var timelineOffset: CGFloat = 0
     /// Stundenhöhe der Zeitachse, per Pinch stufenlos änderbar und gespeichert.
@@ -150,11 +152,21 @@ struct CalendarView: View {
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
-            LogbookView().navigationBarTitleDisplayMode(.inline)
-                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
+            LogbookPage()
         }
         #endif
     }
+
+    #if os(iOS)
+    /// Hülle ohne eigene Werte: Direkt als Ziel entstünde `LogbookView` samt Abfrage bei jedem Durchlauf neu,
+    /// gälte als geändert und zeichnete sich endlos neu (Kalender friert ein).
+    private struct LogbookPage: View {
+        var body: some View {
+            LogbookView().navigationBarTitleDisplayMode(.inline)
+                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
+        }
+    }
+    #endif
 
     /// Mac/iPad: Titel mit ‹ Heute ›, Ebenen-Schalter, Gerätekalender und Wochensumme links, Woche|Monat und
     /// „Arbeit erfassen“ rechts. Wird es zu eng, laufen die Elemente in einer waagerechten Zeile unter dem Titel.
@@ -205,9 +217,8 @@ struct CalendarView: View {
         .padding(.top, TW.Space.s)
         .padding(.bottom, TW.Space.m)
         #else
-        let left = HStack(spacing: TW.Space.m) { controls; weekTotal }
         return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: TW.Space.m) { title; left; Spacer(minLength: TW.Space.s); right }
+            HStack(alignment: .center, spacing: TW.Space.m) { title; controls; weekTotal; Spacer(minLength: TW.Space.s); right }
             VStack(alignment: .leading, spacing: TW.Space.s) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: TW.Space.m) { title; Spacer(minLength: TW.Space.s); right }
@@ -217,8 +228,14 @@ struct CalendarView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                ScrollView(.horizontal, showsIndicators: true) { left }
-                    .fixedSize(horizontal: false, vertical: true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: TW.Space.m) { controls; weekTotal }
+                    VStack(alignment: .leading, spacing: TW.Space.s) {
+                        ScrollView(.horizontal, showsIndicators: true) { controls }
+                            .fixedSize(horizontal: false, vertical: true)
+                        weekTotal
+                    }
+                }
             }
         }
         .padding(.top, TW.Space.l)
@@ -281,7 +298,8 @@ struct CalendarView: View {
                                     mode: mode, deviceEvents: deviceCalendars.events(on: day), onMoveToDay: jump(to:),
                                     onEditingChange: { day, editing in
                                         if editing { editingDays.insert(day) } else { editingDays.remove(day) }
-                                    }, nowLabelInGutter: isCompact, tray: app.tray)
+                                    }, nowLabelInGutter: isCompact, tray: app.tray,
+                                    trailingReserve: isCompact ? TW.Size.addButtonReserve : 0)
                             .transition(calendarSwipeTransition)
                             .frame(minWidth: 0, maxWidth: .infinity)
                             .background(Calendar.current.isDate(day, inSameDayAs: Day.today)
@@ -334,7 +352,7 @@ struct CalendarView: View {
             }
         }
         .overlay(alignment: .topTrailing) { if !phoneLandscape { resetZoomButton } }
-        .padding(.bottom, phoneLandscape || isCompact ? 0 : TW.Space.m)
+        .padding(.bottom, phoneLandscape || isCompact ? 0 : Self.gridBottomSpace)
         .frame(maxHeight: .infinity)
         .padding(.horizontal, isCompact ? -TW.Space.m : 0)
         .layoutPriority(1)
@@ -349,11 +367,20 @@ struct CalendarView: View {
         .onAppear { app.tray.hourHeight = hourHeight }
     }
 
+    /// iPad: Das Raster endet über dem schwebenden Plus. Am Mac liegt das Plus ohnehin darunter.
+    private static var gridBottomSpace: CGFloat {
+        #if os(iOS)
+        TW.Size.addButtonReserve
+        #else
+        TW.Space.m
+        #endif
+    }
+
     /// Erscheint nur, wenn gezoomt wurde: stellt die Standard-Stundenhöhe wieder her.
     @ViewBuilder private var resetZoomButton: some View {
         if abs(hourHeight - TW.Size.hourHeight) > 1 {
             Button {
-                withAnimation(.snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
+                withAnimation(reduceMotion ? nil : .snappy) { storedHourHeight = Double(TW.Size.hourHeight) }
                 app.tray.hourHeight = TW.Size.hourHeight
             } label: {
                 Label("Standardgröße", systemImage: Icon.resetZoom).labelStyle(.iconOnly)
@@ -465,9 +492,17 @@ struct CalendarView: View {
 
     /// „Kalender“ ganz oben, rechts Gerätekalender sowie eine Glas-Kapsel mit Monatsansicht und Menü „…“.
     private var titleRow: some View {
-        HStack(alignment: .center, spacing: TW.Space.xs) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xs))
+                                                  : AnyLayout(HStackLayout(alignment: .center, spacing: TW.Space.xs))
+        return layout {
             Text("Kalender").font(.twLargeTitle).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: TW.Space.s)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: TW.Space.s) }
+            titleActions
+        }
+    }
+
+    private var titleActions: some View {
+        HStack(spacing: TW.Space.xs) {
             SystemFocusChip()
             DeviceCalendarMenu(store: deviceCalendars)
             HStack(spacing: 0) {
@@ -477,7 +512,7 @@ struct CalendarView: View {
                     }
                     .accessibilityLabel("Zu heute springen")
                 }
-                Button { withAnimation(TW.Motion.standard) { showMonth.toggle() } } label: {
+                Button { withAnimation(reduceMotion ? nil : TW.Motion.standard) { showMonth.toggle() } } label: {
                     Image(systemName: showMonth ? Icon.calendar : Icon.month)
                         .frame(width: 44, height: 44)
                 }
@@ -501,22 +536,19 @@ struct CalendarView: View {
         Button("Rückblick", systemImage: Icon.review) { app.section = .review }
     }
 
-    /// „So 06.12“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
+    /// „So. 6. Dez.“, daneben der Wochenring; rechts der Schalter Aufgaben | Quests.
     private var dateRow: some View {
-        HStack(spacing: TW.Space.xs) {
-            Text(shortDate(selectedDay))
-                .font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xs))
+                             : AnyLayout(HStackLayout(spacing: TW.Space.xs))
+        return layout {
+            Text(TWFormat.shortDay(selectedDay))
+                .font(.twTask.weight(.semibold)).monospacedDigit()
                 .lineLimit(1)
             weekRing
-            Spacer(minLength: TW.Space.s)
-            modePicker.frame(width: 174)
+            if !isLarge { Spacer(minLength: TW.Space.s) }
+            modePicker.frame(width: isLarge ? nil : 174)
         }
-    }
-
-    private func shortDate(_ day: Date) -> String {
-        let weekday = String(day.formatted(.dateTime.weekday(.abbreviated)).prefix(2))
-        let parts = Calendar.current.dateComponents([.day, .month], from: day)
-        return String(format: "%@ %02d.%02d", weekday, parts.day ?? 0, parts.month ?? 0)
     }
 
     /// Ganztägige Gerätetermine des gewählten Tages als Kapseln, nur wenn es welche gibt.
@@ -543,14 +575,14 @@ struct CalendarView: View {
             let planned = plannedQuestSeconds(inWeekOf: Day.weekStart())
             WeekRing(done: pensum.done / goal, planned: planned / goal)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(pensum.goalHours) h Quest-Zeit, \(TWFormat.duration(planned)) geplant")
+                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(TWFormat.duration(minutes: pensum.goalHours * 60)) Quest-Zeit, \(TWFormat.duration(planned)) geplant")
                 .onLongPressGesture { showWeekRingDetails = true }
                 .popover(isPresented: $showWeekRingDetails) {
                     VStack(alignment: .leading, spacing: TW.Space.xs) {
                         Text("Quest-Zeit diese Woche").font(.twMeta.weight(.semibold))
                         Text("\(TWFormat.duration(pensum.done)) erfasst")
                         Text("\(TWFormat.duration(planned)) geplant")
-                        Text("Ziel: \(pensum.goalHours) h").foregroundStyle(Color.twTextSecondary)
+                        Text("Ziel: \(TWFormat.duration(minutes: pensum.goalHours * 60))").foregroundStyle(Color.twTextSecondary)
                     }
                     .font(.twBody).padding(TW.Space.m).presentationCompactAdaptation(.popover)
                 }
@@ -579,14 +611,14 @@ struct CalendarView: View {
     /// Tageskapazität für den Tagesbalken (Standard 6 h).
     private static let dayCapacity: TimeInterval = 6 * 3600
 
-    /// Wochensumme über die ganze Breite: „Woche 02:36 / 20 h Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
+    /// Wochensumme über die ganze Breite: „Woche 2:36 / 20:00 Quest-Zeit“ mit Balken (ohne Ziel nur der Text).
     private var weekRow: some View {
         let pensum = Quest.weekPensum(of: quests, weekStart: Day.weekStart())
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("Woche")
-                Text(TWFormat.hm(weekQuestTime)).bold().monospacedDigit()
-                Text(pensum.map { "/ \($0.goalHours) h Quest-Zeit" } ?? "Quest-Zeit")
+                Text(TWFormat.duration(weekQuestTime)).bold().monospacedDigit()
+                Text(pensum.map { "/ \(TWFormat.duration(minutes: $0.goalHours * 60)) Quest-Zeit" } ?? "Quest-Zeit")
             }
             .font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1).minimumScaleFactor(0.8)
             if let pensum {
@@ -598,10 +630,24 @@ struct CalendarView: View {
 
     /// Sieben Tage je Seite, seitenweise wischbar in Vergangenheit und Zukunft; Tippen wählt den Tag.
     /// Beim Wischen wandert die Auswahl auf denselben Wochentag der neuen Seite.
-    private var weekStrip: some View {
+    @ViewBuilder private var weekStrip: some View {
         // Eine unsichtbare Kachel gibt der Leiste ihre Höhe (auch bei großer Schrift); das Wischen liegt darüber.
         // Feste Zahlen schnitten die Kacheln ab, fixedSize ließ eine Lücke über dem Raster.
-        dayButton(selectedDay).hidden().overlay { weekPager }
+        if typeSize.isAccessibilitySize {
+            // Sehr große Schrift: Die Kacheln brauchen mehr als ein Siebtel der Breite, die Woche lässt sich schieben.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: TW.Space.xs) {
+                        ForEach(days, id: \.self) { dayButton($0).fixedSize().id($0) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onAppear { proxy.scrollTo(selectedDay, anchor: .center) }
+                .onChange(of: selectedDay) { proxy.scrollTo(selectedDay, anchor: .center) }
+            }
+        } else {
+            dayButton(selectedDay).hidden().overlay { weekPager }
+        }
     }
 
     /// Sieben Kacheln der aktuellen Woche; Wischen nach links/rechts blättert um sieben Tage und verschiebt die Auswahl
@@ -646,7 +692,7 @@ struct CalendarView: View {
                     .lineLimit(1)
                     .foregroundStyle(isSelected ? Color.twAccentText : Color.twTextSecondary)
                 Text(day.formatted(.dateTime.day()))
-                    .font(.system(.body, design: .rounded, weight: .semibold)).monospacedDigit()
+                    .font(.twTask.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(isSelected ? Color.twOnAccent : (isToday ? Color.twAccentText : Color.twTextPrimary))
                     .frame(width: dayCircle, height: dayCircle)
                     .background(Circle().fill(isSelected ? Color.twAccent : Color.clear))
@@ -674,6 +720,8 @@ struct CalendarView: View {
     }
 
     private var calendarSwipeTransition: AnyTransition {
+        // „Bewegung reduzieren“: nur überblenden, nichts schieben.
+        if reduceMotion { return .asymmetric(insertion: .opacity, removal: .identity) }
         // Auf dem iPhone wird die Zeitachse beim Tageswechsel neu positioniert. Alte
         // Karten herauszuschieben ließ sie während dieses Scrolls kurz als Geister stehen.
         // Die neue Seite gleitet weiterhin sichtbar herein, die alte wird direkt ersetzt.
@@ -689,7 +737,7 @@ struct CalendarView: View {
         )
     }
 
-    /// Mac: „Woche 2 h 36 / 20 h Quest-Zeit“ als eine Zeile mit schmalem Balken.
+    /// Mac: „Woche 2:36 / 20:00 Quest-Zeit“ als eine Zeile mit schmalem Balken.
     private var weekTotal: some View {
         weekRow.frame(width: TW.Size.weekSumWidth)
     }
@@ -725,7 +773,7 @@ struct CalendarView: View {
                     Spacer(minLength: 0)
                     if tracked > 0 && !phoneLandscape {
                         ViewThatFits(in: .horizontal) {
-                            Text(TWFormat.hmm(tracked))
+                            Text(TWFormat.duration(tracked))
                                 .font(.twCaption).monospacedDigit()
                                 .foregroundStyle(isToday ? Color.twAccentText : Color.twTextSecondary)
                             Color.clear.frame(width: 0, height: 0)

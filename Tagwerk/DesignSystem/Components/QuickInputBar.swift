@@ -180,7 +180,7 @@ struct QuickInputBar: View {
                 .contentShape(Rectangle())
         }
         .twPlainButtonStyle()
-        .foregroundStyle(Color.twAccent)
+        .foregroundStyle(Color.twAccentText)
         .accessibilityLabel("Zu Habit wechseln")
         .popover(isPresented: $showHabits) {
             VStack(spacing: 0) {
@@ -193,7 +193,7 @@ struct QuickInputBar: View {
                                 .frame(minHeight: TW.Size.tapTarget)
                         }
                         .twPlainButtonStyle()
-                        .foregroundStyle(Color.twAccent)
+                        .foregroundStyle(Color.twAccentText)
                         Spacer()
                     }
                 }
@@ -253,7 +253,7 @@ struct QuickInputBar: View {
                 .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
         }
         .twPlainButtonStyle()
-        .foregroundStyle(pickedDay == nil && !pickedSomeday ? Color.twTextSecondary : Color.twAccent)
+        .foregroundStyle(pickedDay == nil && !pickedSomeday ? Color.twTextSecondary : Color.twAccentText)
         .accessibilityLabel("Tag wählen")
         .accessibilityValue(targetDay.map { $0.formatted(.dateTime.weekday().day().month()) } ?? "Irgendwann")
         .popover(isPresented: $showDayPicker) {

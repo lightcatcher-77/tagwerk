@@ -23,19 +23,23 @@ struct DeliverableSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Name", text: $name)
-                        .onSubmit(save)
-                }
-                Section {
-                    if hasDue {
-                        TWDateField(title: "Frist", date: $date)
-                        Button("Frist entfernen", role: .destructive) { hasDue = false }
-                    } else {
-                        Button("Frist setzen", systemImage: Icon.week) { hasDue = true }
+                Group {
+                    Section {
+                        TextField("Name", text: $name)
+                            .onSubmit(save)
+                    }
+                    Section {
+                        if hasDue {
+                            TWDateField(title: "Frist", date: $date)
+                            Button("Frist entfernen", role: .destructive) { hasDue = false }
+                        } else {
+                            Button("Frist setzen", systemImage: Icon.week) { hasDue = true }
+                        }
                     }
                 }
+                .twFormRows()
             }
+            .twFormBackground()
             .formStyle(.grouped)
             .navigationTitle("Deliverable bearbeiten")
             #if os(iOS)

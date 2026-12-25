@@ -39,6 +39,9 @@ struct TagwerkApp: App {
         TheoSync.importDebugPairing()
         #endif
         Font.registerTagwerkFonts()
+        #if os(iOS)
+        Font.applyNavigationTitleFont()
+        #endif
         let toasts = ToastCenter()
         _toasts = State(initialValue: toasts)
         let timer = TimerStore(toasts: toasts)
@@ -80,6 +83,9 @@ struct TagwerkApp: App {
                 .tint(.twAccent)
                 .font(.twBody) // Standard für Texte ohne eigene Schrift (Obsidian: Nunito Sans)
                 .id("\(designStyle)-\(dayStartMinutes)")
+                #if os(iOS)
+                .onChange(of: designStyle) { Font.applyNavigationTitleFont() }
+                #endif
         }
         .modelContainer(container)
         #if os(macOS)
@@ -352,7 +358,7 @@ struct ControlLayer: View {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last :
                     (app.section == .today ? quests.first { $0.persistentModelID == app.effectiveQuestFilter } : nil)) { app.showQuickInput = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
+            } else if app.section != .review {   // Im Rückblick läge es auf den Karten.
                 // Schwebendes Plus unten rechts, über Toast und Timer-Pille.
                 HStack(alignment: .bottom) {
                     // Reserviert die offene Ablagehöhe, damit ihre nach oben wachsenden Karten Touches abfangen.
@@ -400,9 +406,9 @@ struct ControlLayer: View {
         }
         .padding(.horizontal, TW.Space.m)
         .padding(.bottom, TW.Space.xs)
-        .animation(TW.Motion.morph, value: timer.isActive)
-        .animation(TW.Motion.standard, value: app.showQuickInput)
-        .animation(TW.Motion.standard, value: app.selecting)
+        .animation(reduceMotion ? nil : TW.Motion.morph, value: timer.isActive)
+        .animation(reduceMotion ? nil : TW.Motion.standard, value: app.showQuickInput)
+        .animation(reduceMotion ? nil : TW.Motion.standard, value: app.selecting)
         .animation(TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion), value: app.tray.state)
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
