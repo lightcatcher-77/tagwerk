@@ -131,6 +131,8 @@ enum AblageTab: String, CaseIterable {
     func beginTrayDrag(_ quest: Quest) { begin(usesAbort: true) { draggedQuest = quest } }
 
     private func begin(usesAbort: Bool, _ set: () -> Void) {
+        // SwiftUI ruft die onDrag-Closure nach dem Ablegen noch einmal auf. Aus der geschlossenen Ablage beginnt kein neuer Zug.
+        guard !(usesAbort && state == .closed) else { return }
         dragSequence += 1
         draggedTaskID = nil
         draggedTasks = []
