@@ -81,7 +81,7 @@ struct TimerLiveActivity: Widget {
                 TimerText(state: state)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 46)
+                    .frame(width: 46, alignment: .trailing)
             } minimal: {
                 TimerText(state: state, alignment: .center)
                     .font(.system(size: 13, weight: .semibold))
