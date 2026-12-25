@@ -83,11 +83,10 @@ struct TimerLiveActivity: Widget {
                     .foregroundStyle(accent)
                     .frame(width: 46)
             } minimal: {
-                // Neben einer zweiten Live-Aktivität (z. B. Spotify); iOS gibt hier höchstens 45 pt Breite.
                 TimerText(state: state, alignment: .center)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 42)
+                    .frame(width: 36)
             }
         }
     }
