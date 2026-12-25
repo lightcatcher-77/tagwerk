@@ -10,8 +10,6 @@ struct TimerActivityAttributes: ActivityAttributes {
         var questName: String?
         /// Dunkel-Variante der Quest-Farbe als Hex-Text („5AE0CF“).
         var questColorHex: String?
-        /// Hell-Variante für den hellen Sperrbildschirm.
-        var questColorLightHex: String?
         /// „Fokus 2 von 4“ bzw. „Pause“ im Pomodoro-Modus, sonst nil.
         var phaseLabel: String?
         /// Die Zeit läuft ab `start`; `end` ist das Ziel für den Fortschrittsbalken

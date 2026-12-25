@@ -12,7 +12,7 @@ struct TagwerkLiveActivityBundle: WidgetBundle {
 
 /// Laufender Timer auf dem Sperrbildschirm und in der Dynamic Island (Design-System 5.18).
 /// Die App-Tokens liegen nicht in dieser Extension; die Werte stammen aus 5.18
-/// (Island immer schwarz, dort die Dunkel-Werte; Sperrbildschirm hell oder dunkel).
+/// (immer dunkel, auch auf dem Sperrbildschirm im hellen Modus; Daniel, 25.12.).
 struct TimerLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
@@ -38,7 +38,7 @@ struct TimerLiveActivity: Widget {
                 }
                 .padding(.top, 13)
                 .frame(height: 88, alignment: .top)
-                ControlButtons(state: state)
+                ControlButtons(state: state, size: 48, mainSize: 54)
                     .frame(height: 72)
             }
             .padding(.horizontal, 16)
@@ -60,6 +60,7 @@ struct TimerLiveActivity: Widget {
                     .frame(height: 10)
                     .offset(y: 83)
             }
+            .environment(\.colorScheme, .dark)
             .activityBackgroundTint(Sky.background)
             .activitySystemActionForegroundColor(Sky.ink)
         } dynamicIsland: { context in
@@ -71,7 +72,6 @@ struct TimerLiveActivity: Widget {
                         PhaseLabel(state: state)
                     }
                     .padding(.leading, 6)
-                    .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
@@ -94,7 +94,7 @@ struct TimerLiveActivity: Widget {
                         .background(alignment: .bottomTrailing) {
                             Sun(radius: 17, glow: 37).offset(x: -26, y: -5)
                         }
-                        ControlButtons(state: state)
+                        ControlButtons(state: state, size: 44, mainSize: 48)
                             .background {
                                 // Boden unter dem Horizont, läuft nach allen Seiten ins Schwarz aus.
                                 LinearGradient(colors: [Sky.ground.opacity(0.2), .clear],
@@ -105,7 +105,6 @@ struct TimerLiveActivity: Widget {
                             }
                     }
                     .padding(.horizontal, 6)
-                    .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
                 HStack(spacing: 6) {
@@ -138,25 +137,19 @@ struct TimerLiveActivity: Widget {
 /// Akzent #0A84FF (Dunkel-Wert).
 private let accent = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
 
-/// Farben des Sonnenthemas (Werte wie im Fokus „Horizont“), hell und dunkel.
+/// Farben des Sonnenthemas, Dunkel-Werte wie im Fokus „Horizont“.
 private enum Sky {
-    static let background = color(light: 0xEEE6DD, dark: 0x070C1A)
-    static let ink = color(light: 0x575279, dark: 0xE6EAFB)
-    static let ground = color(light: 0x5FA3DC, dark: 0x409CFF)
-    static let gold = color(light: 0xE9A90F, dark: 0xFFD54A)
-    static let glow = color(light: 0xFFD23C, dark: 0xFFD54A)
-    static let core = color(light: 0xFFE58F, dark: 0xFFEBA6)
-    static let control = color(light: 0xF8F6F4, dark: 0x23304F)
-    static let controlIcon = color(light: 0x2B2940, dark: 0xFFFFFF)
-    static let accent = color(light: 0x3561CF, dark: 0x3F6BD6)
+    static let background = color(0x070C1A)
+    static let ink = color(0xE6EAFB)
+    static let ground = color(0x409CFF)
+    static let gold = color(0xFFD54A)
+    static let core = color(0xFFEBA6)
+    static let accent = color(0x3F6BD6)
 
-    static func color(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { trait in
-            let hex = trait.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
-                           green: CGFloat((hex >> 8) & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        })
+    static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255,
+              green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
     }
 }
 
@@ -170,12 +163,12 @@ private struct Sun: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(stops: [.init(color: Sky.glow.opacity(0.5), location: 0),
-                                             .init(color: Sky.glow.opacity(0.27), location: 0.3),
-                                             .init(color: Sky.glow.opacity(0.07), location: 0.65),
-                                             .init(color: Sky.glow.opacity(0), location: 1)],
+                .fill(RadialGradient(stops: [.init(color: Sky.gold.opacity(0.5), location: 0),
+                                             .init(color: Sky.gold.opacity(0.27), location: 0.3),
+                                             .init(color: Sky.gold.opacity(0.07), location: 0.65),
+                                             .init(color: Sky.gold.opacity(0), location: 1)],
                                      center: .center, startRadius: 0, endRadius: glow))
-            half(radius + 11).fill(Sky.glow.opacity(0.22))
+            half(radius + 11).fill(Sky.gold.opacity(0.22))
             half(radius).fill(RadialGradient(colors: [Sky.core, Sky.gold], center: .center,
                                              startRadius: 0, endRadius: radius))
         }
@@ -191,11 +184,10 @@ private struct Sun: View {
     }
 }
 
-/// Quest-Farbe aus „RRGGBB“ passend zu Hell/Dunkel, ohne Quest der Akzent.
+/// Quest-Farbe aus „RRGGBB“, ohne Quest der Akzent.
 private func questColor(_ state: TimerActivityAttributes.ContentState) -> Color {
-    guard let raw = state.questColorHex, let dark = UInt32(raw, radix: 16) else { return Sky.accent }
-    let light = state.questColorLightHex.flatMap { UInt32($0, radix: 16) }
-    return Sky.color(light: light ?? dark, dark: dark)
+    guard let raw = state.questColorHex, let hex = UInt32(raw, radix: 16) else { return accent }
+    return Sky.color(hex)
 }
 
 /// Quest mit Farbpunkt, 13 pt.
@@ -258,9 +250,11 @@ private struct TimerText: View {
 /// Stopp, Start/Pause und Abschließen als runde Knöpfe, mittig (Design-System 5.18).
 private struct ControlButtons: View {
     let state: TimerActivityAttributes.ContentState
+    let size: CGFloat
+    let mainSize: CGFloat
 
     var body: some View {
-        HStack(spacing: 21) {
+        HStack(spacing: 20) {
             button("Stoppen", symbol: "stop.fill", action: .stop)
             button(state.pausedAt == nil ? "Pausieren" : "Fortsetzen",
                    symbol: state.pausedAt == nil ? "pause.fill" : "play.fill",
@@ -274,13 +268,33 @@ private struct ControlButtons: View {
                         isMain: Bool = false) -> some View {
         Button(intent: TimerControlIntent(action)) {
             Image(systemName: symbol)
-                .font(.system(size: isMain ? 18 : 15, weight: .semibold))
-                .foregroundStyle(isMain ? .white : Sky.controlIcon)
-                .frame(width: isMain ? 42 : 40, height: isMain ? 42 : 40)
-                .background(Circle().fill(isMain ? Sky.accent : Sky.control))
+                .font(.system(size: isMain ? 22 : 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: isMain ? mainSize : size, height: isMain ? mainSize : size)
+                .background { GlassCircle(tint: isMain ? Sky.accent : nil) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+}
+
+/// Nachgebautes Glas aus Verläufen: durchscheinende Fläche, Lichtkante oben, Reflex unten.
+/// Echtes Glas (glassEffect, buttonStyle(.glass)) lässt in Live-Aktivitäten den ganzen Knopf verschwinden (iOS 27.2).
+private struct GlassCircle: View {
+    var tint: Color?
+
+    var body: some View {
+        Circle()
+            .fill(tint?.opacity(0.75) ?? .clear)
+            .overlay {
+                Circle().fill(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.10), .white.opacity(0.16)],
+                                             startPoint: .top, endPoint: .bottom))
+            }
+            .overlay {
+                Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.12), .white.opacity(0.40)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing),
+                                      lineWidth: 1)
+            }
     }
 }
 
