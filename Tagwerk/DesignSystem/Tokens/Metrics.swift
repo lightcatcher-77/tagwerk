@@ -50,19 +50,20 @@ enum TW {
         static let toastButton:    CGFloat = 36
         static let focusHeader:    CGFloat = 44
         static let focusControl:   CGFloat = 56
-        static let focusRingPhone: CGFloat = 340
-        static let focusRingMac:   CGFloat = 340
-        /// Fokus im Querformat (Timer links, Notizen rechts): größter Ring, Anteil der Timer-Spalte
+        /// Fokus-Bogen (Halbkreis, halb so hoch): größte Breite iPhone, iPad/Mac hoch und quer, kleinste Breite im kleinen Fenster
+        static let focusArcPhone:     CGFloat = 340
+        static let focusArcMax:       CGFloat = 600
+        static let focusArcLandscape: CGFloat = 652
+        static let focusArcMin:       CGFloat = 200
+        /// Fokus im Querformat (Timer links, Notizen rechts): Anteil der Timer-Spalte, kleinste Notizenspalte
         /// und ab welchem Verhältnis Breite : Höhe umgeschaltet wird
-        static let focusRingLandscape: CGFloat = 440
-        static let focusTimerColumnRatio: CGFloat = 0.44
+        static let focusTimerColumnRatio: CGFloat = 0.66
+        static let focusNotesColumnMin: CGFloat = 340
         static let focusLandscapeRatio: CGFloat = 1.2
-        /// Kleinster Fokus-Ring, wenn das Fenster schrumpft
-        static let focusRingMin:   CGFloat = 140
-        /// Fokus: Platz für Notizen (Formatleiste + einige Zeilen), der beim Ring freigehalten wird
+        /// Fokus: Platz für Notizen (Formatleiste + einige Zeilen), der beim Bogen freigehalten wird
         static let focusNotesMin:  CGFloat = 160
-        /// Anteil des Ring-Durchmessers, den Zeit und Beschriftung höchstens einnehmen
-        static let focusRingTextRatio: CGFloat = 0.75
+        /// Anteil der Bogenbreite, den Zeit und Beschriftung höchstens einnehmen
+        static let focusArcTextRatio: CGFloat = 0.6
         /// Mac: kleinste Fenstergröße; darunter passt der Fokus-Timer nicht mehr ganz hinein
         static let windowMinWidth:  CGFloat = 400
         static let windowMinHeight: CGFloat = 480
