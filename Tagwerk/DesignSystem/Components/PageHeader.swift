@@ -80,6 +80,7 @@ struct WeekSwitcher: View {
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Vorige Woche")
             Text(range).font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
             Button { weekStart = Day.adding(7, to: weekStart) } label: { arrow("chevron.right") }
                 .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
                 .accessibilityLabel("Nächste Woche")

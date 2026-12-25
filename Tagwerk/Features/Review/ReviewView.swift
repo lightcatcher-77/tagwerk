@@ -96,6 +96,7 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: TW.Space.m) {
                 PageHeader(title: "Rückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.", sidebarSpacing: nil) {
                     WeekSwitcher(weekStart: $weekStart)
+                        .layoutPriority(1)   // Der Zeitraum bleibt einzeilig, eher bricht der Untertitel um.
                 }
                 tiles
                 HabitReviewCard(isWide: isWide)

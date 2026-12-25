@@ -152,11 +152,21 @@ struct CalendarView: View {
         .sheet(isPresented: $showManual) { manualSheet }
         #if os(iOS)
         .navigationDestination(isPresented: $showLogbook) {
-            LogbookView().navigationBarTitleDisplayMode(.inline)
-                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
+            LogbookPage()
         }
         #endif
     }
+
+    #if os(iOS)
+    /// Hülle ohne eigene Werte: Direkt als Ziel entstünde `LogbookView` samt Abfrage bei jedem Durchlauf neu,
+    /// gälte als geändert und zeichnete sich endlos neu (Kalender friert ein).
+    private struct LogbookPage: View {
+        var body: some View {
+            LogbookView().navigationBarTitleDisplayMode(.inline)
+                .contentMargins(.bottom, TW.Size.addButton + TW.Space.m, for: .scrollContent)
+        }
+    }
+    #endif
 
     /// Mac/iPad: Titel mit ‹ Heute ›, Ebenen-Schalter, Gerätekalender und Wochensumme links, Woche|Monat und
     /// „Arbeit erfassen“ rechts. Wird es zu eng, laufen die Elemente in einer waagerechten Zeile unter dem Titel.

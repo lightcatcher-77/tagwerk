@@ -62,7 +62,7 @@ struct PhoneRootView: View {
             .dropDestination(for: String.self) { _ in app.section = .plan; app.questPath = [] }
             .springLoadingBehavior(.enabled)
             Tab("Kalender", systemImage: Icon.calendar, value: TabID.calendar) {
-                page { CalendarView(phoneLandscape: landscapeCalendar) }
+                page(hasSubpages: !landscapeCalendar) { CalendarView(phoneLandscape: landscapeCalendar) }
             }
             .dropDestination(for: String.self) { _ in app.section = .calendar; app.questPath = [] }
             .springLoadingBehavior(.enabled)
@@ -160,6 +160,7 @@ struct PhoneRootView: View {
     }
 
     private func page<Content: View, Route: Hashable>(path: Binding<[Route]>? = Binding<[Quest]>?.none,
+                                                      hasSubpages: Bool = false,
                                                       @ViewBuilder _ content: () -> Content) -> some View {
         // Unten Platz für Tab-Leiste und Plus-Knopf, damit die letzte Zeile erreichbar bleibt.
         let root = HStack(spacing: 0) {
@@ -212,7 +213,7 @@ struct PhoneRootView: View {
         .background(app.section == .today ? Color.twTodayBackdrop : Color.twBackground)
         .toolbarVisibility(landscapeCalendar ? .hidden : .visible, for: .tabBar)
         // iPad-Seiten mit Unterseiten behalten die leere Leiste, sonst rutscht ihr Kopf nach „Zurück“ unter die Tab-Leiste.
-        .toolbarVisibility(sizeClass == .regular && path != nil ? .visible : .hidden, for: .navigationBar)
+        .toolbarVisibility(sizeClass == .regular && (path != nil || hasSubpages) ? .visible : .hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(removing: .title)
         return Group {
