@@ -73,14 +73,15 @@ struct TimerLiveActivity: Widget {
                     }
                     Text(state.title)
                         .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(2)
+                        // Passt ein Wort nicht in eine Zeile, lieber kürzen als mitten im Wort umbrechen.
+                        .lineLimit(state.title.split { " -".contains($0) }.contains { $0.count > 16 } ? 1 : 2)
                         .minimumScaleFactor(0.7)
                 }
             } compactTrailing: {
                 TimerText(state: state)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 64)
+                    .frame(width: 46)
             } minimal: {
                 TimerProgress(state: state).progressViewStyle(.circular)
             }
