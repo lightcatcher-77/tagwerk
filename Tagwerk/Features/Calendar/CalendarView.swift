@@ -288,9 +288,13 @@ struct CalendarView: View {
         let contentHeight = TW.Size.hourHeight * 24 + 2 * PlannedTrayModel.topInset
         let target = min(max(0, PlannedTrayModel.topInset + hours * TW.Size.hourHeight - middle),
                          max(0, contentHeight - timelineViewport))
-        withAnimation(reduceMotion ? nil : .snappy) {
-            storedHourHeight = Double(TW.Size.hourHeight)
-            scrollPos.scrollTo(y: target)
+        // Genau am unteren Ende hält SwiftUI das Ziel für erreicht, solange der Inhalt noch klein ist. Ein Punkt Abstand genügt.
+        if hourHeight < TW.Size.hourHeight { scrollPos.scrollTo(y: max(0, timelineOffset - 1)) }
+        Task {
+            withAnimation(reduceMotion ? nil : .snappy) {
+                storedHourHeight = Double(TW.Size.hourHeight)
+                scrollPos.scrollTo(y: target)
+            }
         }
         app.tray.hourHeight = TW.Size.hourHeight
     }
