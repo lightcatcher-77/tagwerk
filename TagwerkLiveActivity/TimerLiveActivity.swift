@@ -55,7 +55,7 @@ struct TimerLiveActivity: Widget {
                 }
             }
             .overlay(alignment: .top) {
-                TimerProgress(state: state)
+                TimerProgress(state: state, isStale: context.isStale)
                     .padding(.horizontal, -2)   // runde Enden liegen außerhalb der Karte
                     .frame(height: 10)
                     .offset(y: 83)
@@ -88,7 +88,7 @@ struct TimerLiveActivity: Widget {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                                 .padding(.trailing, 64)   // Platz für die Sonne
-                            TimerProgress(state: state)
+                            TimerProgress(state: state, isStale: context.isStale)
                                 .frame(height: 10)
                         }
                         .background(alignment: .bottomTrailing) {
@@ -282,14 +282,21 @@ private struct ControlButtons: View {
 /// Fortschritt bis zum Ziel in Gold, zugleich der Horizont.
 private struct TimerProgress: View {
     let state: TimerActivityAttributes.ContentState
+    /// Die Stunde ist um, ohne dass die App aktualisiert hat.
+    let isStale: Bool
+
+    private var interval: ClosedRange<Date> {
+        if isStale, state.hourStart != nil { return state.end...state.end.addingTimeInterval(3600) }
+        return (state.hourStart ?? state.start)...state.end
+    }
 
     var body: some View {
         Group {
             if let pausedAt = state.pausedAt {
-                let total = state.end.timeIntervalSince(state.start)
-                ProgressView(value: min(1, max(0, pausedAt.timeIntervalSince(state.start) / total)))
+                let total = interval.upperBound.timeIntervalSince(interval.lowerBound)
+                ProgressView(value: min(1, max(0, pausedAt.timeIntervalSince(interval.lowerBound) / total)))
             } else {
-                ProgressView(timerInterval: state.start...state.end, countsDown: false) {
+                ProgressView(timerInterval: interval, countsDown: false) {
                     EmptyView()
                 } currentValueLabel: {
                     EmptyView()

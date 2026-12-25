@@ -16,6 +16,9 @@ struct TimerActivityAttributes: ActivityAttributes {
         /// und bei `countsDown` (Pomodoro) das Ende der Phase.
         var start: Date
         var end: Date
+        /// Gesetzt = ohne (offene) geplante Dauer: Der Balken geht ab hier bis `end` eine Stunde
+        /// und beginnt danach für die nächste neu.
+        var hourStart: Date?
         var countsDown: Bool
         /// Gesetzt = pausiert, die Zeit steht auf diesem Zeitpunkt.
         var pausedAt: Date?
