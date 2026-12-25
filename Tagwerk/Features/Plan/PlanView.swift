@@ -122,24 +122,31 @@ struct PlanView: View {
 
     private var planHeader: some View {
         PageHeader(title: "Plan", sidebarSpacing: TW.Space.l) {
-            // Eine gemeinsame Zeile: Wird es eng, kürzt sich nur der Quest-Name im Filter.
-            HStack(spacing: usesBoard ? TW.Space.m : TW.Space.s) {
-                TaskFilterButtons(completedFilter: $hideCompleted)
-                Button("Heute") { jumpToToday += 1 }
-                    .buttonStyle(.borderless)
-                    .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
-                    .foregroundStyle(Color.twAccentText)
-                    .accessibilityLabel("Zu heute springen")
-                    .fixedSize()
-                if usesBoard {
-                    Text(Day.today.formatted(.dateTime.month(.wide).year()))
-                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                        .fixedSize()
-                }
+            // Wird es eng, entfällt erst der Monat; danach kürzt sich nur der Quest-Name im Filter.
+            ViewThatFits(in: .horizontal) {
+                if usesBoard { headerControls(showsMonth: true) }
+                headerControls(showsMonth: false)
             }
             .layoutPriority(-0.5)   // erst der Titel, dann diese Zeile, zuletzt der Leerraum (-1)
         }
         .padding(.horizontal, usesBoard ? TW.Space.l : TW.Space.m)
+    }
+
+    private func headerControls(showsMonth: Bool) -> some View {
+        HStack(spacing: usesBoard ? TW.Space.m : TW.Space.s) {
+            TaskFilterButtons(completedFilter: $hideCompleted)
+            Button("Heute") { jumpToToday += 1 }
+                .buttonStyle(.borderless)
+                .twHoverHighlight(in: Capsule(), outset: TW.Space.xxs)
+                .foregroundStyle(Color.twAccentText)
+                .accessibilityLabel("Zu heute springen")
+                .fixedSize()
+            if showsMonth {
+                Text(Day.today.formatted(.dateTime.month(.wide).year()))
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    .fixedSize()
+            }
+        }
     }
 
     private var inputDay: Date? {
