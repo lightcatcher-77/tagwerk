@@ -338,6 +338,7 @@ struct ControlLayer: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var usesSideTray: Bool {
@@ -348,11 +349,37 @@ struct ControlLayer: View {
         #endif
     }
 
+    private var hidesAddButton: Bool {
+        app.selecting || app.section == .focus || app.planInputActive ||
+            (app.section == .review && !app.habitPath.isEmpty) ||
+            (sizeClass == .compact && app.focusedTaskInput != nil && !app.showQuickInput)
+    }
+
+    private var pillVisible: Bool {
+        showPill && timer.isActive && app.section != .focus && !app.selecting && !isKeyboardVisible
+    }
+
+    private var trayExpanded: Bool {
+        app.tray.state == .open || (app.tray.state == .dragging && app.tray.dragStartedInTray)
+    }
+
+    /// iPhone: Die geschlossene Ablage steht links neben der Timer-Pille. Offen braucht sie die ganze Breite und liegt darüber,
+    /// ebenso bei Bedienungshilfen-Schriftgrößen, weil beide dann nicht nebeneinander passen.
+    private var trayBesidePill: Bool {
+        pillVisible && app.tray.isShown && !usesSideTray && !trayExpanded &&
+            !hidesAddButton && !app.showQuickInput && app.section != .review && !dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// Abstand von der Plus-Zeile hinunter zur Pillen-Zeile, samt Toast dazwischen.
+    private var trayOffset: CGFloat {
+        guard trayBesidePill else { return 0 }
+        let toast = toasts.current != nil && !app.tray.isDragging ? TW.Size.toastHeight + TW.Space.xs : 0
+        return TW.Size.pillPhone + TW.Space.xs + toast
+    }
+
     var body: some View {
         VStack(spacing: TW.Space.xs) {
-            if app.selecting || app.section == .focus || app.planInputActive ||
-                (app.section == .review && !app.habitPath.isEmpty) ||
-                (sizeClass == .compact && app.focusedTaskInput != nil && !app.showQuickInput) {
+            if hidesAddButton {
                 // Mehrfachauswahl, Fokus-Ansicht (Mac) und Habit-Unterseiten ersetzen Plus und Schnelleingabe.
             } else if app.showQuickInput {
                 QuickInputBar(presetQuest: app.section == .quests ? app.questPath.last :
@@ -364,8 +391,7 @@ struct ControlLayer: View {
                     // Reserviert die offene Ablagehöhe, damit ihre nach oben wachsenden Karten Touches abfangen.
                     if app.tray.isShown && !usesSideTray {
                         Color.clear.frame(width: AblageTray.chipSize.width,
-                                          height: app.tray.state == .open ||
-                                            (app.tray.state == .dragging && app.tray.dragStartedInTray)
+                                          height: trayExpanded
                                             ? AblageTray.openHeight : AblageTray.chipSize.height)
                     }
                     Spacer(minLength: 0)
@@ -388,7 +414,9 @@ struct ControlLayer: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if app.tray.isShown && !usesSideTray {
-                        AblageTray(model: app.tray, glassSpace: dockGlassSpace).zIndex(1)
+                        AblageTray(model: app.tray, glassSpace: dockGlassSpace)
+                            .offset(y: trayOffset)
+                            .zIndex(1)
                     }
                 }
             }
@@ -399,8 +427,9 @@ struct ControlLayer: View {
                 SelectionBar()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if showPill && timer.isActive && app.section != .focus && !app.selecting && !isKeyboardVisible {
-                TimerPill { app.showFocus = true }
+            if pillVisible {
+                TimerPill(alignment: trayBesidePill ? .trailing : .center) { app.showFocus = true }
+                    .padding(.leading, trayBesidePill ? AblageTray.chipSize.width + TW.Space.xs : 0)
                     .transition(.scale.combined(with: .opacity))
             }
         }

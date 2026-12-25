@@ -311,6 +311,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 - **Ort:** iPhone `.tabViewBottomAccessory { TimerPill() }`; Mac `ToolbarItem(placement: .principal)`.
 - **Aufbau:** Kapsel aus regulärem Glas, Höhe 48 (iPhone) / 36 (Mac). Live-Punkt 8 pt (`twAccent`, pulsiert) · Aufgabentitel (15 pt Semibold, einzeilig, abgeschnitten) · Zeit (`.twTimerInline`, `twAccent`) · runder Pause-Button 34 / 28 pt (Text-Primär 10 % getönt).
 - **Zustände:** Läuft (wie oben) · Pausiert (Punkt und Zeit `twWarning`, kein Puls, Button zeigt `play.fill`) · Pomodoro-Pause (Label „Pause“, Zeit zählt herunter, Punkt `twSuccess`).
+- **Neben der Ablage (iPhone):** Ist die Ablage zugeklappt, steht sie links in derselben Zeile (gleiche Höhe 48) und die Pille rückt an den rechten Rand. Offene Ablage: Pille wieder mittig darunter.
 - **Tippen** auf die Pille → Fokus-Screen (iPhone: Sheet, iPad und Mac: füllt das ganze App-Fenster).
 - **Morph beim Start:** Der getönte Start-Kreis (Swipe-Aktion, Fokus oder Detail) und die Pille teilen sich eine `glassEffectID` in einem `GlassEffectContainer`; Wechsel mit `withAnimation(TW.Motion.morph)`. Ablauf: (1) getönter Kreis → (2) Kapsel dehnt sich (getönt) → (3) neutrale Glas-Pille mit Zeit → (4) pausiert.
 - **Minimierte Tab-Leiste:** mit `.tabBarMinimizeBehavior(.onScrollDown)` rückt die Pille beim Scrollen in die Zeile der verkleinerten Leiste (System-Verhalten).

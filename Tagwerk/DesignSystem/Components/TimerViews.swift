@@ -65,6 +65,7 @@ struct LiveTimeCapsule: View {
 /// Laufender Timer als Glas-Kapsel (5.6), unten mittig im Fenster.
 struct TimerPill: View {
     var compact = false            // Mac-Toolbar
+    var alignment = Alignment.center   // rechts, wenn die Ablage daneben steht
     var onOpen: () -> Void = {}
     @Environment(TimerStore.self) private var timer
     #if os(macOS)
@@ -133,8 +134,8 @@ struct TimerPill: View {
         .contextMenu {
             Button("Timer beenden", systemImage: Icon.stop, action: timer.clear)
         }
-        .frame(maxWidth: TW.Size.pillMacWidth)
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(maxWidth: TW.Size.pillMacWidth, alignment: alignment)
+        .frame(maxWidth: .infinity, alignment: alignment)
     }
 }
 
