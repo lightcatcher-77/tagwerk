@@ -98,10 +98,9 @@ final class DeviceCalendarStore {
         guard isActive else { return [] }
         let visible = store.calendars(for: .event).filter(isVisible)
         guard !visible.isEmpty else { return [] }
-        let start = Day.start(of: day)
-        let end = Day.end(of: day)
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: visible)
+        let predicate = store.predicateForEvents(withStart: Day.adding(0, to: day), end: Day.end(of: day), calendars: visible)
         return store.events(matching: predicate)
+            .filter { Day.includes(start: $0.startDate, end: $0.endDate, isAllDay: $0.isAllDay, in: day) }
             .sorted { $0.startDate < $1.startDate }
             .map {
                 DeviceEvent(id: "\($0.eventIdentifier ?? UUID().uuidString)-\($0.startDate.timeIntervalSince1970)",
