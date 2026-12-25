@@ -56,7 +56,7 @@ struct TimerLiveActivity: Widget {
             }
             .overlay(alignment: .top) {
                 TimerProgress(state: state)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, -2)   // runde Enden liegen außerhalb der Karte
                     .frame(height: 10)
                     .offset(y: 83)
             }
