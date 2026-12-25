@@ -206,7 +206,7 @@ struct FocusView: View {
         if isLandscape {
             // Scrollt nur, wenn der Block nicht in die Höhe passt (kleines Fenster, große Schrift).
             ScrollView {
-                timerBlock(task)
+                timerBlock(task, landscape: true)
                     .padding(.horizontal, TW.Space.l)
                     .padding(.vertical, verticalInset)
                     .frame(maxWidth: .infinity, minHeight: viewport.height)
@@ -224,7 +224,7 @@ struct FocusView: View {
                 if !isLandscape && !isTypingNotes {
                     // Eingeklappte Notizen liegen unten, der Timer schwebt darüber.
                     if !notesExpanded { Spacer(minLength: 0) }
-                    timerBlock(task)
+                    timerBlock(task, landscape: false)
                     if !notesExpanded {
                         Spacer(minLength: 0)
                         Spacer(minLength: 0)
@@ -294,7 +294,7 @@ struct FocusView: View {
     }
 
     /// Titel, Quest, Uhr mit Bogen und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
-    private func timerBlock(_ task: TaskItem) -> some View {
+    private func timerBlock(_ task: TaskItem, landscape: Bool) -> some View {
         VStack(spacing: TW.Space.focusStack) {
             VStack(spacing: TW.Space.xs) {
                 Text(task.title)
@@ -306,7 +306,7 @@ struct FocusView: View {
             }
 
             TimelineView(.periodic(from: tickStart, by: 1)) { context in
-                clock(task, at: context.date)
+                clock(task, at: context.date, landscape: landscape)
             }
 
             if timer.usesPomodoro {
@@ -337,7 +337,7 @@ struct FocusView: View {
     }
 
     @ViewBuilder
-    private func clock(_ task: TaskItem, at date: Date) -> some View {
+    private func clock(_ task: TaskItem, at date: Date, landscape: Bool) -> some View {
         let pomodoro = timer.usesPomodoro
         let seconds = pomodoro ? timer.remaining(at: date) : timer.elapsedToday(at: date)
         let target = TimeInterval(task.estimatedMinutes * 60)
@@ -346,7 +346,10 @@ struct FocusView: View {
         ZStack(alignment: .bottom) {
             if showsArc {
                 FocusHorizonArc(progress: progress(task, at: date), width: arcWidth, restColor: restColor)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FocusHorizon.space)) } action: { arcFrame = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FocusHorizon.space)) } action: { frame in
+                        // Beim Drehen meldet sich der verschwindende Timer-Block noch einmal; nur der sichtbare zählt.
+                        if landscape == isLandscape { arcFrame = frame }
+                    }
             }
             VStack(spacing: TW.Space.xs) {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
