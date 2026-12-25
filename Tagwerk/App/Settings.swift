@@ -87,6 +87,11 @@ struct SettingsView: View {
     @AppStorage(SettingKey.focusShortcutName) private var focusShortcutName = ""
     @Environment(\.dismiss) private var dismiss
 
+    /// Lädt die Wahl direkt hoch; `.onChange` könnte ausfallen, weil der neue Wert die ganze Ansicht neu aufbaut.
+    private var chosenDayStart: Binding<Int> {
+        Binding(get: { dayStartMinutes }, set: { dayStartMinutes = $0; DayStartSync.push($0) })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -105,12 +110,11 @@ struct SettingsView: View {
                         DeviceReminderSelection()
                     }
                     Section("Tagesbeginn") {
-                        Picker("Ein neuer Tag beginnt um", selection: $dayStartMinutes) {
+                        Picker("Ein neuer Tag beginnt um", selection: chosenDayStart) {
                             ForEach(Array(stride(from: 0, to: 24 * 60, by: 15)), id: \.self) { minute in
                                 Text(String(format: "%02d:%02d", minute / 60, minute % 60)).tag(minute)
                             }
                         }
-                        .onChange(of: dayStartMinutes) { DayStartSync.push(dayStartMinutes) }
                         Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag. Gilt auf allen deinen Geräten.")
                             .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
