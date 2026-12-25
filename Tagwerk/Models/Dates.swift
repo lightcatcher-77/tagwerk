@@ -23,6 +23,12 @@ enum Day {
     static func reminderDay(for due: Date, hasTime: Bool) -> Date {
         hasTime ? label(for: due) : Calendar.current.startOfDay(for: due)
     }
+    /// Gehört ein Termin zu diesem Tag? Ganztägige zählen von Mitternacht bis Mitternacht, auch wenn der Tag später beginnt.
+    static func includes(start: Date, end: Date, isAllDay: Bool, in day: Date) -> Bool {
+        let from = isAllDay ? adding(0, to: day) : self.start(of: day)
+        let to = isAllDay ? adding(1, to: day) : self.end(of: day)
+        return start < to && (end > from || start >= from)
+    }
 
     static var today: Date { label(for: .now) }
 

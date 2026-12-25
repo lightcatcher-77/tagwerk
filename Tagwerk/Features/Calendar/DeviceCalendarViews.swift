@@ -155,7 +155,7 @@ struct DeviceEventLabel: View {
             }
             .padding(.horizontal, TW.Space.xs).padding(.vertical, 2)
             .background(event.color.opacity(0.12), in: Capsule())
-            .overlay(Capsule().stroke(event.color.opacity(0.7), lineWidth: 1.5))
+            .overlay(Capsule().strokeBorder(event.color.opacity(0.7), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .twPlainButtonStyle(in: Capsule())

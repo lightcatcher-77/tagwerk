@@ -510,6 +510,8 @@ struct CalendarView: View {
                 compactAllDay
             }
         }
+        // Der Platz fürs Plus gilt nur dem Raster, in den waagerechten Leisten wäre er eine Lücke.
+        .contentMargins(.bottom, 0, for: .scrollContent)
         .padding(.bottom, TW.Space.s)
     }
 
