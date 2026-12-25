@@ -50,10 +50,10 @@ extension Color {
     static let twGlowGold = Color(light: 0xFFD23C, dark: 0xFFBE16)
     static let twHourOnGold = Color(hex: 0x070C1A)
     static let twHourOnGlowEdge = Color(light: 0x070C1A, dark: 0xFFFFFF)
-    static let twNavigationInk = Color(hex: 0x102F59)
+    static let twNavigationInk = Color(light: 0x102F59, dark: 0xE7F4FF)
     /// Grund der Heute-Ansicht: im Obsidian-Dunkel fast schwarz wie in der Vorlage, damit das Leuchten trägt.
     static var twTodayBackdrop: Color { pick((0xF2F2F7, 0x000000), (0xEEE6DD, 0x080C15)) }
-    static let twNavigationGlass = Color(hex: 0xE7F4FF)
+    static var twNavigationGlass: Color { pick((0xE7F4FF, 0x2C2C2E), (0xE7F4FF, 0x23345A)) }
     // Verläufe der Tab-Icons (oben, unten); „Heute“ nutzt das farbige Logo.
     static let twTabPlan     = (Color(hex: 0xFF8A65), Color(hex: 0xFF4D6D))
     static let twTabCalendar = (Color(hex: 0xC08BFF), Color(hex: 0x6E7BFF))

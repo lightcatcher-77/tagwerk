@@ -13,7 +13,7 @@ struct HabitReviewCard: View {
         let log = HabitLog(doneTasks)
         VStack(alignment: .leading, spacing: TW.Space.s) {
             HStack {
-                Text("HABITS · HEUTE").font(.twCaption).tracking(1)
+                Text("Habits heute").font(.twSection).foregroundStyle(Color.twTextPrimary)
                 Spacer()
                 if !habits.isEmpty {
                     Text("\(habits.filter { log.isDone($0, on: Day.today) }.count) von \(habits.count)").font(.twMeta)

@@ -172,7 +172,7 @@ struct DeviceEventDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
             Text(event.title).font(.twSection)
-            Text(event.isAllDay ? "Ganztägig" : "\(TWFormat.clock(event.start)) – \(TWFormat.clock(event.end))")
+            Text(event.isAllDay ? "Ganztägig" : "\(TWFormat.clock(event.start))–\(TWFormat.clock(event.end))")
                 .font(.twMeta).monospacedDigit()
             if let location = event.location, !location.isEmpty {
                 Text(location).font(.twMeta).foregroundStyle(Color.twTextSecondary)

@@ -66,7 +66,7 @@ struct MonthView: View {
                 HStack(alignment: .firstTextBaseline, spacing: TW.Space.xs) {
                     VStack(alignment: .leading, spacing: TW.Space.xxs) {
                         Text(month.formatted(.dateTime.month(.wide).year())).font(.twSection)
-                        Text("\(Self.spoken(monthTotal)) erfasst")
+                        Text("\(TWFormat.duration(monthTotal)) erfasst")
                             .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
                     }
                     Spacer(minLength: TW.Space.s)
@@ -120,22 +120,16 @@ struct MonthView: View {
         }
     }
 
-    /// „2 h 36 min“
-    private static func spoken(_ seconds: TimeInterval) -> String {
-        let m = Int(seconds) / 60
-        return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min"
-    }
-
     private func dayCell(_ day: Date, total: TimeInterval, planned: Bool) -> some View {
         let isToday = Calendar.current.isDate(day, inSameDayAs: Day.today)
         let isSelected = day == selectedDay
         return Button { onSelect(day) } label: {
             VStack(spacing: TW.Space.xxs) {
                 Text(day.formatted(.dateTime.day()))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .font(.twPillTitle).monospacedDigit().lineLimit(1)
                     .foregroundStyle(isToday ? Color.twAccentText : Color.twTextPrimary)
                 Text(total > 0 ? TWFormat.duration(total) : " ")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded)).monospacedDigit()
+                    .font(.twCaption).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .foregroundStyle(Color.twTextSecondary)
                 Circle().fill(planned ? Color.twAccent : Color.clear).frame(width: 5, height: 5)
@@ -149,6 +143,7 @@ struct MonthView: View {
             .contentShape(RoundedRectangle.tw(TW.Radius.s))
         }
         .twPlainButtonStyle()
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)   // sieben Spalten: größer passt nicht
         .accessibilityLabel(TWFormat.dayTitle(day))
         .accessibilityValue((total > 0 ? TWFormat.duration(total) : "Keine Zeit erfasst") + (planned ? ", Aufgaben geplant" : ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

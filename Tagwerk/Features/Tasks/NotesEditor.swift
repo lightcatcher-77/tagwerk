@@ -99,7 +99,9 @@ struct NotesEditor: View {
                 toggleCheckboxAtCursor(previous: previous)
             }
         }
+        // Hier und nicht am Textfeld: Beim Einklappen verschwindet es, bevor es das Ende melden könnte.
         .onChange(of: editing) { _, isEditing in
+            onEditingChange?(isEditing)
             DispatchQueue.main.async { applyHangingIndent() }
         }
         #if os(macOS)
@@ -196,9 +198,6 @@ struct NotesEditor: View {
                 #endif
                 .onChange(of: caretBottom) {
                     if editing { onCaretChange?() }
-                }
-                .onChange(of: editing) { _, isEditing in
-                    onEditingChange?(isEditing)
                 }
                 #if os(iOS)
                 .onChange(of: editing ? activeFormats : nil) { _, formats in
@@ -802,9 +801,9 @@ struct NotesEditor: View {
                     line[range].baselineOffset = 0
                     if DesignStyle.current == .obsidian {
                         // Offen gedämpft, erledigt Akzent; Text erledigter Zeilen gedämpft statt durchgestrichen.
-                        line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
+                        line[range].foregroundColor = marker.marker == checked ? Color.twAccentText : Color.twTextSecondary
                     } else {
-                        line[range].foregroundColor = Color.twAccent
+                        line[range].foregroundColor = Color.twAccentText
                     }
                     // Offene Zeilen behalten die normale Eingabefarbe, auch nach Enter und erneutem Öffnen.
                     line[range.upperBound..<line.endIndex].foregroundColor =

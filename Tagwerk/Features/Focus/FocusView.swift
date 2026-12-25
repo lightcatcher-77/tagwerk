@@ -53,6 +53,9 @@ struct FocusView: View {
         viewport.width.isFinite && viewport.width >= TW.Size.wideLayoutMinWidth
             && viewport.width >= viewport.height * TW.Size.focusLandscapeRatio
     }
+    /// iPhone und iPad im Hochformat: Beim Tippen gehört der Platz über der Tastatur den Notizen,
+    /// Titel und Zeit rücken neben das X.
+    private var isTypingNotes: Bool { platform == .phone && noteEditing && !isLandscape }
     private var timerColumnWidth: CGFloat { viewport.width * TW.Size.focusTimerColumnRatio }
     private var ringBase: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
     private var ringMax: CGFloat { isLandscape ? TW.Size.focusRingLandscape : ringBase }
@@ -109,6 +112,8 @@ struct FocusView: View {
             if stopped { close() }
         }
         #if os(iOS)
+        // Beim Tippen soll Herunterziehen die Tastatur schließen, nicht den ganzen Fokus.
+        .interactiveDismissDisabled(isTypingNotes)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
@@ -127,9 +132,34 @@ struct FocusView: View {
             .twGlass(in: Circle(), interactive: true)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Fokus schließen")
-            Spacer()
+            if isTypingNotes, let task = timer.task {
+                typingHeader(task)
+            } else {
+                Spacer()
+            }
         }
         .padding(TW.Space.m)
+        .animation(reduceMotion ? nil : TW.Motion.quick, value: isTypingNotes)
+    }
+
+    /// Titel und laufende Zeit in einer Zeile, solange der Timer-Block den Notizen Platz macht.
+    private func typingHeader(_ task: TaskItem) -> some View {
+        HStack(spacing: TW.Space.s) {
+            Text(task.title)
+                .font(.twFocusLabel)
+                .foregroundStyle(Color.twTextPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: tickStart, by: 1)) { context in
+                Text(timer.usesPomodoro ? TWFormat.countdown(timer.remaining(at: context.date))
+                                        : TWFormat.stopwatch(timer.elapsedToday(at: context.date)))
+                    .font(.twFocusLabel)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
+            }
+        }
+        .lineLimit(1)
+        .padding(.leading, TW.Space.xs)
+        .accessibilityElement(children: .combine)
     }
 
     /// Quest als leise Zeile: Farbpunkt und Name, ohne Kapsel.
@@ -172,7 +202,7 @@ struct FocusView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
-                if !isLandscape { timerBlock(task) }
+                if !isLandscape && !isTypingNotes { timerBlock(task) }
 
                 // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
                 NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat,
@@ -196,7 +226,10 @@ struct FocusView: View {
                     .id(task.persistentModelID)
                     .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusRingMac)
                     .onAppear { TheoSync.shared.beginNoteEditing(task.uid) }
-                    .onDisappear { TheoSync.shared.endNoteEditing(task.uid) }
+                    .onDisappear {
+                        TheoSync.shared.endNoteEditing(task.uid)
+                        noteEditing = false
+                    }
             }
             .padding(.horizontal, TW.Space.l)
             .padding(.vertical, verticalInset)
@@ -204,6 +237,7 @@ struct FocusView: View {
             .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
             #endif
             .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
+            .animation(reduceMotion ? nil : TW.Motion.quick, value: isTypingNotes)
             #if os(macOS)
             .background(SubtleScroller())
             #endif
@@ -286,6 +320,8 @@ struct FocusView: View {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
                     .twTimerHero(platform, scale: min(1, ringSize / ringBase))
                     .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
+                    .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
                 if let info = caption(pomodoro: pomodoro, target: target) {
                     Text(info)
                         .font(.twFocusMeta)
@@ -306,7 +342,7 @@ struct FocusView: View {
     /// Pomodoro: Phase (die Runde zeigen die Punkte), sonst die geplante Dauer; ohne Ziel nichts.
     private func caption(pomodoro: Bool, target: TimeInterval) -> String? {
         if pomodoro { return timer.phase == .rest ? "Pause" : "Fokus" }
-        return target > 0 ? "\(TWFormat.hm(target)) geplant" : nil
+        return target > 0 ? "\(TWFormat.duration(target)) geplant" : nil
     }
 
     /// Eine Reihe runder Symbolknöpfe: Starten/Pausieren (Akzent, solange pausiert), Abschließen, Stopp.
@@ -316,7 +352,7 @@ struct FocusView: View {
         if DesignStyle.current == .obsidian { obsidianControls(task) } else { classicControls(task) }
     }
 
-    /// Obsidian: Stopp links, Pause/Weiter groß und gefüllt in der Mitte (einzige getönte Aktion), nächste Aufgabe rechts.
+    /// Obsidian: Stopp links, Pause/Weiter groß und gefüllt in der Mitte (einzige getönte Aktion), Abschließen rechts.
     private func obsidianControls(_ task: TaskItem) -> some View {
         let toggleTitle = timer.isRunning ? "Pausieren" : (timer.elapsedToday() > 0 ? "Fortsetzen" : "Starten")
         return GlassEffectContainer(spacing: 26) {
@@ -335,7 +371,7 @@ struct FocusView: View {
                 .accessibilityLabel(toggleTitle)
                 .help(toggleTitle)
 
-                obsidianCircle("Abschließen", systemImage: "forward.end.fill", size: 56, completing: finishingTask) { complete(task) }
+                obsidianCircle("Abschließen", systemImage: Icon.done, size: 56, completing: finishingTask) { complete(task) }
                     .keyboardShortcut(noteEditing ? nil : KeyboardShortcut(.return, modifiers: .command))
 
                 if timer.usesPomodoro {
