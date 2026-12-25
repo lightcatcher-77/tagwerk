@@ -152,13 +152,23 @@ private struct TimerText: View {
     var alignment = TextAlignment.trailing
 
     var body: some View {
-        Text(timerInterval: state.start...(state.countsDown ? state.end : .distantFuture),
-             pauseTime: state.pausedAt,
-             countsDown: state.countsDown)
+        text
             .monospacedDigit()
             .multilineTextAlignment(alignment)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
+    }
+
+    private var text: Text {
+        // Rückwärts zeigt Text(timerInterval:pauseTime:) pausiert die verstrichene statt der restlichen Zeit.
+        if state.countsDown, let pausedAt = state.pausedAt {
+            let remaining = max(0, state.end.timeIntervalSince(pausedAt))
+            return Text(Duration.seconds(remaining),
+                        format: .time(pattern: remaining < 3600 ? .minuteSecond : .hourMinuteSecond))
+        }
+        return Text(timerInterval: state.start...(state.countsDown ? state.end : .distantFuture),
+                    pauseTime: state.pausedAt,
+                    countsDown: state.countsDown)
     }
 }
 
