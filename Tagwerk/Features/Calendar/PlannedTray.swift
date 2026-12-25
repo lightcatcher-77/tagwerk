@@ -245,9 +245,9 @@ struct AblageTray: View {
     @Environment(\.colorScheme) private var scheme
     @State private var isDropTargeted = false
 
-    static let chipSize = CGSize(width: 132, height: 44)
+    static let chipSize = CGSize(width: 132, height: TW.Size.pillPhone)   // gleich hoch wie die Timer-Pille daneben
     private static let openWidth: CGFloat = 361
-    static let openHeight: CGFloat = 150
+    static let openHeight: CGFloat = 154
     // Die native Drag-Session hängt an der Karten-View. Sie aus der Hierarchie zu nehmen,
     // sobald `beginTrayDrag` den Zustand auf `.dragging` setzt, bricht den Drop auf iOS ab.
     // Während des Ziehens bleibt die offene Ablage daher gerendert, bis das Ziel committed hat.
@@ -260,7 +260,7 @@ struct AblageTray: View {
                 Color.clear
                     .frame(width: isOpen ? Self.openWidth : Self.chipSize.width,
                            height: isOpen ? Self.openHeight : Self.chipSize.height)
-                    .twGlass(in: RoundedRectangle.tw(22),
+                    .twGlass(in: RoundedRectangle.tw(24),
                             tint: scheme == .dark ? Color.twBackgroundDeep.opacity(0.75) : nil, clear: scheme == .dark)
                     .glassEffectID("ablage", in: glassSpace)
             }
