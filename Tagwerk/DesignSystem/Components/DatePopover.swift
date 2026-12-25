@@ -88,7 +88,7 @@ struct TWDatePopover: View {
                 .font(.twBody)
                 .fontWeight(isToday || isSelected ? .semibold : .regular)
                 .foregroundStyle(isSelected ? Color.twBackground
-                                 : isToday ? Color.twAccent
+                                 : isToday ? Color.twAccentText
                                  : inMonth ? Color.twTextPrimary : Color.twTextSecondary)
                 .frame(maxWidth: .infinity, minHeight: 34)
                 .background { if isSelected { RoundedRectangle.tw(TW.Radius.s).fill(Color.twTextPrimary) } }

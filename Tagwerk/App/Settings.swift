@@ -60,56 +60,60 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Design") {
-                    Picker("Design", selection: $designStyle) {
-                        ForEach(DesignStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
-                    }
-                }
-                #if DEBUG // Daniels eigener Abgleich, in der Beta nicht sichtbar.
-                Section("Theo") {
-                    TheoSettings()
-                }
-                #endif
-                Section("Erinnerungen") {
-                    DeviceReminderSelection()
-                }
-                Section("Tagesbeginn") {
-                    Picker("Ein neuer Tag beginnt um", selection: $dayStartMinutes) {
-                        ForEach(Array(stride(from: 0, to: 24 * 60, by: 15)), id: \.self) { minute in
-                            Text(String(format: "%02d:%02d", minute / 60, minute % 60)).tag(minute)
+                Group {
+                    Section("Design") {
+                        Picker("Design", selection: $designStyle) {
+                            ForEach(DesignStyle.allCases) { Text($0.displayName).tag($0.rawValue) }
                         }
                     }
-                    Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag.")
-                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                }
-                Section("Aufgaben") {
-                    Toggle("Ton beim Abschließen", isOn: $completionSound)
-                }
-                Section("Fokus") {
-                    Toggle("Pomodoro", isOn: $pomodoro)
-                    if pomodoro {
-                        Stepper(value: $focusMinutes, in: 15...60, step: 5) {
-                            LabeledContent("Fokus", value: "\(focusMinutes) min")
-                        }
-                        Stepper(value: $breakMinutes, in: 3...30) {
-                            LabeledContent("Pause", value: "\(breakMinutes) min")
-                        }
-                        Stepper(value: $rounds, in: 1...8) {
-                            LabeledContent("Runden", value: "\(rounds)")
-                        }
+                    #if DEBUG // Daniels eigener Abgleich, in der Beta nicht sichtbar.
+                    Section("Theo") {
+                        TheoSettings()
                     }
-                }
-                Section("System-Fokus") {
-                    Toggle("Beim Fokus-Start einschalten", isOn: $focusShortcut)
-                    if focusShortcut {
-                        TextField("Name des Kurzbefehls", text: $focusShortcutName)
-                        Text("Lege in der Kurzbefehle-App einen Kurzbefehl mit der Aktion „Fokus festlegen“ an und trage hier genau seinen Namen ein.")
+                    #endif
+                    Section("Erinnerungen") {
+                        DeviceReminderSelection()
+                    }
+                    Section("Tagesbeginn") {
+                        Picker("Ein neuer Tag beginnt um", selection: $dayStartMinutes) {
+                            ForEach(Array(stride(from: 0, to: 24 * 60, by: 15)), id: \.self) { minute in
+                                Text(String(format: "%02d:%02d", minute / 60, minute % 60)).tag(minute)
+                            }
+                        }
+                        Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag.")
                             .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
-                    Text("Quests für einen Fokus wählst du in den Systemeinstellungen unter Fokus, dort beim jeweiligen Fokus unter „Fokusfilter“ › Tagwerk.")
-                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    Section("Aufgaben") {
+                        Toggle("Ton beim Abschließen", isOn: $completionSound)
+                    }
+                    Section("Fokus") {
+                        Toggle("Pomodoro", isOn: $pomodoro)
+                        if pomodoro {
+                            Stepper(value: $focusMinutes, in: 15...60, step: 5) {
+                                LabeledContent("Fokus", value: TWFormat.duration(minutes: focusMinutes))
+                            }
+                            Stepper(value: $breakMinutes, in: 3...30) {
+                                LabeledContent("Pause", value: TWFormat.duration(minutes: breakMinutes))
+                            }
+                            Stepper(value: $rounds, in: 1...8) {
+                                LabeledContent("Runden", value: "\(rounds)")
+                            }
+                        }
+                    }
+                    Section("System-Fokus") {
+                        Toggle("Beim Fokus-Start einschalten", isOn: $focusShortcut)
+                        if focusShortcut {
+                            TextField("Name des Kurzbefehls", text: $focusShortcutName)
+                            Text("Lege in der Kurzbefehle-App einen Kurzbefehl mit der Aktion „Fokus festlegen“ an und trage hier genau seinen Namen ein.")
+                                .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                        }
+                        Text("Quests für einen Fokus wählst du in den Systemeinstellungen unter Fokus, dort beim jeweiligen Fokus unter „Fokusfilter“ › Tagwerk.")
+                            .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    }
                 }
+                .twFormRows()
             }
+            .twFormBackground()
             .formStyle(.grouped)
             .navigationTitle("Einstellungen")
             #if os(iOS)

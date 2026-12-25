@@ -1,5 +1,8 @@
 import SwiftUI
 import CoreText
+#if os(iOS)
+import UIKit
+#endif
 
 extension Font {
     /// Meldet die mitgelieferten Obsidian-Schriften beim System an (einmal beim Start).
@@ -9,6 +12,19 @@ extension Font {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
     }
+
+    #if os(iOS)
+    /// Titel der System-Navigationsleisten (Logbuch, Einstellungen, neue Quest …): im Obsidian-Design ebenfalls Fraunces.
+    static func applyNavigationTitleFont() {
+        func attributes(_ size: CGFloat, _ style: UIFont.TextStyle) -> [NSAttributedString.Key: Any]? {
+            guard obsidian, let font = UIFont(name: "TagwerkFrauncesSoft-ExtraBold", size: size) else { return nil }
+            return [.font: UIFontMetrics(forTextStyle: style).scaledFont(for: font)]
+        }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = attributes(34, .largeTitle)
+        bar.titleTextAttributes = attributes(17, .headline)
+    }
+    #endif
 
     // Aktuelles Design: SF Rounded. Obsidian-Design: Fraunces (Titel) und Nunito Sans (Text).
     private static var obsidian: Bool { DesignStyle.current == .obsidian }
@@ -23,6 +39,8 @@ extension Font {
     static var twLargeTitle: Font { obsidian ? fraunces(34, .largeTitle) : .system(.largeTitle, design: .rounded, weight: .bold) }
     static var twTitle: Font      { obsidian ? fraunces(22, .title2) : .system(.title2, design: .rounded, weight: .bold) }
     static var twSection: Font    { obsidian ? fraunces(20, .title3) : .system(.title3, design: .rounded, weight: .bold) }
+    /// Große Kennzahl in Kacheln und Quest-Karten.
+    static var twNumber: Font     { obsidian ? nunito(28, .title, bold: true) : .system(.title, design: .rounded, weight: .semibold) }
     static var twTask: Font       { obsidian ? nunito(17, .body) : .system(.body, design: .default, weight: .medium) }
     static var twBody: Font       { obsidian ? nunito(17, .body) : .system(.body) }
     static var twMeta: Font       { obsidian ? nunito(13, .footnote) : .system(.footnote, design: .rounded, weight: .medium) }
@@ -66,6 +84,17 @@ struct TimerHeroFont: ViewModifier {
 }
 
 extension View {
+    /// Formular-Blätter im Obsidian-Design auf den eigenen Flächen statt auf Systemschwarz bzw. -grau.
+    /// Die Zeilen bekommen ihre Fläche über `twFormRows()`.
+    @ViewBuilder func twFormBackground() -> some View {
+        if DesignStyle.current == .obsidian {
+            scrollContentBackground(.hidden).background(Color.twBackground)
+        } else { self }
+    }
+    @ViewBuilder func twFormRows() -> some View {
+        if DesignStyle.current == .obsidian { listRowBackground(Color.twSurface1).tint(.twAccentText) } else { self }
+    }
+
     func twTimerHero(_ platform: TimerHeroFont.Platform = .phone, scale: CGFloat = 1) -> some View {
         modifier(TimerHeroFont(platform, scale: scale))
     }

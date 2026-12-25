@@ -801,9 +801,9 @@ struct NotesEditor: View {
                     line[range].baselineOffset = 0
                     if DesignStyle.current == .obsidian {
                         // Offen gedämpft, erledigt Akzent; Text erledigter Zeilen gedämpft statt durchgestrichen.
-                        line[range].foregroundColor = marker.marker == checked ? Color.twAccent : Color.twTextSecondary
+                        line[range].foregroundColor = marker.marker == checked ? Color.twAccentText : Color.twTextSecondary
                     } else {
-                        line[range].foregroundColor = Color.twAccent
+                        line[range].foregroundColor = Color.twAccentText
                     }
                     // Offene Zeilen behalten die normale Eingabefarbe, auch nach Enter und erneutem Öffnen.
                     line[range.upperBound..<line.endIndex].foregroundColor =

@@ -95,16 +95,21 @@ struct LogRow: View {
 }
 
 /// Arbeit nachträglich erfassen (wie Quests „Arbeit erfassen“) oder eine Timebox für eine Quest planen.
+/// Aufbau wie das Aufgabenfenster: Kopfzeile, großer Titel, Kapseln, Zeitkarte, Leiste unten.
 /// Oben der Schalter Aufgabe | Quest wie „Ereignis | Erinnerung“ in Apples Kalender; er gilt auch beim
 /// Bearbeiten und wandelt einen Eintrag nachträglich in eine Timebox um und umgekehrt.
 /// Vergangene Aufgaben-Zeit wird erfasst; zukünftige Aufgaben-Zeit wird als Plan-Block gespeichert.
 struct ManualEntrySheet: View {
     enum Kind: Hashable { case task, quest }
+    /// Aufgeklappte Auswahl: unter dem Titel (Aufgabe bzw. Quest) oder unter den Kapseln.
+    private enum Choice { case title, quest, deliverable }
+    private enum TimeField { case start, end }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var app
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \TaskItem.createdAt, order: .reverse) private var tasks: [TaskItem]
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }, sort: \Quest.sortIndex)
     private var quests: [Quest]
@@ -129,6 +134,9 @@ struct ManualEntrySheet: View {
     @FocusState private var titleFocused: Bool
     @State private var creatingQuest = false
     @State private var showingTask = false
+    @State private var choosing: Choice?
+    @State private var editingTime: TimeField?
+    @State private var showsDate = false
     @State private var quest: Quest?
     @State private var start: Date
     @State private var end: Date
@@ -200,123 +208,410 @@ struct ManualEntrySheet: View {
     private var pickableTasks: [TaskItem] {
         let candidates = limitsTasksToStartDay ? tasks.filter {
             $0.day.map { Calendar.current.isDate($0, inSameDayAs: Day.label(for: start)) } == true
-        } : Array(tasks.prefix(40))
+        } : Array(tasks.filter { $0.habit == nil }.prefix(40))   // Habit-Erledigungen verdrängten sonst die Aufgaben
         if let task, !candidates.contains(task) { return candidates + [task] }
         return candidates
     }
 
+    /// Quest des Eintrags; bei einer bestehenden Aufgabe deren Quest.
+    private var shownQuest: Quest? { kind == .task && task != nil ? task?.quest : quest }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Art", selection: $kind) {
-                        Text("Aufgabe").tag(Kind.task)
-                        Text("Quest").tag(Kind.quest)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
-                switch kind {
-                case .task:
-                    Section(plansTask ? "Woran willst du arbeiten?" : "Woran hast du gearbeitet?") {
-                        Picker("Aufgabe", selection: $task) {
-                            Text("Neue Aufgabe").tag(TaskItem?.none)
-                            ForEach(pickableTasks) { t in
-                                Text(t.title).tag(Optional(t))
-                            }
-                        }
-                        if isEditing, task != nil {
-                            Button("Aufgabe ansehen", systemImage: Icon.edit) { showingTask = true }
-                        }
-                        if task == nil {
-                            TextField("Titel", text: $newTitle)
-                                .focused($titleFocused)
-                                .taskSuggestionTab(suggestions)
-                                .onSubmit { _ = suggestions.confirmHighlighted() }
-                            if suggestions.isVisible { suggestions }
-                            Picker("Quest", selection: Binding(get: { quest }, set: { selected in
-                                quest = selected
-                                deliverable = nil
-                                titleFocused = true
-                            })) {
-                                Text("Sonstiges").tag(Quest?.none)
-                                if let quest, quest.modelContext == nil { Text(quest.name).tag(Optional(quest)) }
-                                ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
-                            }
-                            if let quest, deliverable != nil || !quest.sortedDeliverables.isEmpty {
-                                Picker("Deliverable", selection: $deliverable) {
-                                    Text("Keines").tag(Deliverable?.none)
-                                    if let deliverable, deliverable.modelContext == nil {
-                                        Text(deliverable.name).tag(Optional(deliverable))
-                                    }
-                                    ForEach(quest.sortedDeliverables) { d in Text(d.name).tag(Optional(d)) }
-                                }
-                            }
-                        }
-                    }
-                case .quest:
-                    Section("Woran willst du arbeiten?") {
-                        if quests.isEmpty {
-                            Button("Neue Quest", systemImage: Icon.add) { creatingQuest = true }
-                        } else {
-                            Picker("Quest", selection: $quest) {
-                                ForEach(quests) { q in Text(q.name).tag(Optional(q)) }
-                            }
-                        }
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: TW.Space.focusStack) {
+                    titleArea
+                    chips
+                    timeCard
+                    if isEditing, kind == .task, task != nil {
+                        Button("Aufgabe öffnen", systemImage: Icon.edit) { showingTask = true }
+                            .twPlainButtonStyle(outset: TW.Space.xxs)
+                            .font(.twBody).foregroundStyle(Color.twAccentText)
+                            .frame(minHeight: TW.Size.tapTarget)
                     }
                 }
-                Section {
-                    DatePicker("Beginn", selection: $start)
-                    DatePicker("Ende", selection: $end, in: start...)
-                    LabeledContent("Dauer", value: TWFormat.duration(TWFormat.span(from: start, to: end)))
-                } footer: {
-                    if kind == .task && entry != nil && end > .now && end != entry?.end {
-                        Text("Erfasste Aufgaben-Zeit reicht nur bis jetzt.")
-                    }
-                }
-                if isEditing {
-                    Section {
-                        Button(timebox != nil ? "Timebox entfernen" : "Zeiteintrag entfernen",
-                               systemImage: Icon.delete, role: .destructive, action: remove)
-                    }
-                }
+                .padding(TW.Space.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .formStyle(.grouped)
-            .navigationTitle(isEditing ? "Bearbeiten" : kind == .quest ? "Quest planen" : plansTask ? "Aufgabe planen" : "Arbeit erfassen")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen", systemImage: Icon.close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isEditing ? "Sichern" : kind == .quest || plansTask ? "Planen" : "Arbeit erfassen",
-                           systemImage: Icon.done, action: save)
-                        .disabled(!canSave)
-                }
-            }
-            .sheet(isPresented: $showingTask) {
-                if let task { TaskEditSheet(task: task) }
-            }
-            .sheet(isPresented: $creatingQuest) {
-                NewQuestSheet(onCreate: { quest = $0 })
-            }
-            .onAppear(perform: preselectQuest)
-            .onChange(of: kind) {
-                if let quest, quest.modelContext == nil { self.quest = nil }
-                deliverable = nil
-                preselectQuest()
-            }
-            .onChange(of: start) { previous, new in
-                if end <= new { end = new.addingTimeInterval(max(60, end.timeIntervalSince(previous))) }
-                if limitsTasksToStartDay, let task,
-                   task.day.map({ Calendar.current.isDate($0, inSameDayAs: Day.label(for: start)) }) != true {
-                    self.task = nil
-                }
+            bottomBar
+        }
+        .background(Color.twBackground)
+        .sheet(isPresented: $showingTask) {
+            if let task { TaskEditSheet(task: task) }
+        }
+        .sheet(isPresented: $creatingQuest) {
+            NewQuestSheet(onCreate: { quest = $0 })
+        }
+        .onAppear(perform: preselectQuest)
+        .onChange(of: kind) {
+            if let quest, quest.modelContext == nil { self.quest = nil }
+            deliverable = nil
+            choosing = nil
+            preselectQuest()
+        }
+        .onChange(of: start) {
+            if limitsTasksToStartDay, let task,
+               task.day.map({ Calendar.current.isDate($0, inSameDayAs: Day.label(for: start)) }) != true {
+                self.task = nil
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.7), .large])
         #if os(macOS)
         .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
         #endif
+    }
+
+    private var header: some View {
+        HStack(spacing: TW.Space.l) {
+            kindTab("Aufgabe", .task)
+            kindTab("Quest", .quest)
+            Spacer()
+            Button("Schließen", systemImage: Icon.close) { dismiss() }
+                .labelStyle(.iconOnly).twPlainButtonStyle(outset: TW.Space.xxs)
+                .foregroundStyle(Color.twTextSecondary)
+                .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, TW.Space.l)
+        .padding(.vertical, TW.Space.xs)
+        .background(Color.twSurface1)
+    }
+
+    private func kindTab(_ title: String, _ value: Kind) -> some View {
+        Button { kind = value } label: {
+            Text(title).font(.twPillTitle)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .foregroundStyle(kind == value ? Color.twTextPrimary : Color.twTextSecondary)
+                .frame(minHeight: TW.Size.tapTarget)
+                .overlay(alignment: .bottom) {
+                    if kind == value {
+                        Capsule().fill(Color.twAccent).frame(height: TW.Size.ringMinStroke)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .twPlainButtonStyle()
+        .accessibilityAddTraits(kind == value ? .isSelected : [])
+    }
+
+    @ViewBuilder private var titleArea: some View {
+        if kind == .quest && quests.isEmpty {
+            Button("Neue Quest", systemImage: Icon.add) { creatingQuest = true }
+                .twPlainButtonStyle(outset: TW.Space.xxs)
+                .font(.twBody).foregroundStyle(Color.twAccentText)
+                .frame(minHeight: TW.Size.tapTarget)
+        } else {
+            VStack(alignment: .leading, spacing: TW.Space.s) {
+                HStack(spacing: TW.Space.s) {
+                    Capsule().fill(shownQuest?.color.color ?? Color.twTextSecondary)
+                        .frame(width: TW.Size.logColorBar)
+                    if kind == .task && task == nil {
+                        TextField(plansTask ? "Was steht an?" : "Was war es?", text: $newTitle)
+                            .textFieldStyle(.plain).font(.twLargeTitle)
+                            .focused($titleFocused)
+                            .taskSuggestionTab(suggestions)
+                            .onSubmit {
+                                if suggestions.confirmHighlighted() { return }
+                                #if os(macOS)
+                                if canSave { save() }   // Das Textfeld fängt Return ab, „Sichern“ bekäme es nicht.
+                                #endif
+                            }
+                        Button { toggle(.title) } label: {
+                            disclosure.frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                                .contentShape(Rectangle())
+                        }
+                        .twPlainButtonStyle()
+                        .accessibilityLabel("Vorhandene Aufgabe wählen")
+                    } else {
+                        Button { toggle(.title) } label: {
+                            HStack(spacing: TW.Space.s) {
+                                Text(kind == .quest ? quest?.name ?? "Quest wählen" : task?.title ?? "")
+                                    .font(.twLargeTitle).foregroundStyle(Color.twTextPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                disclosure
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .twPlainButtonStyle()
+                        .accessibilityHint(kind == .quest ? "Andere Quest wählen" : "Andere Aufgabe wählen")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if kind == .task, task == nil, suggestions.isVisible { suggestions }
+                if choosing == .title {
+                    optionList {
+                        if kind == .quest {
+                            questOptions
+                        } else {
+                            Button {
+                                task = nil
+                                choosing = nil
+                                titleFocused = true
+                            } label: {
+                                Label("Neue Aufgabe", systemImage: Icon.add)
+                                    .font(.twBody).foregroundStyle(Color.twAccentText)
+                                    .padding(.horizontal, TW.Space.s)
+                                    .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .twPlainButtonStyle()
+                            ForEach(pickableTasks) { t in
+                                option(t.title, color: t.quest?.color.color, selected: task == t) { task = t }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var disclosure: some View {
+        Image(systemName: Icon.disclosure).foregroundStyle(Color.twTextSecondary)
+    }
+
+    @ViewBuilder private var chips: some View {
+        VStack(alignment: .leading, spacing: TW.Space.s) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: TW.Space.xs) { questChip; deliverableChip; dayChip }
+                VStack(alignment: .leading, spacing: TW.Space.xs) { questChip; deliverableChip; dayChip }
+            }
+            if choosing == .quest {
+                optionList {
+                    option("Sonstiges", color: nil, selected: quest == nil) { selectQuest(nil) }
+                    if let quest, quest.modelContext == nil {
+                        option(quest.name, color: quest.color.color, selected: true) {}
+                    }
+                    questOptions
+                }
+            }
+            if choosing == .deliverable, let quest {
+                optionList {
+                    option("Kein Deliverable", color: nil, selected: deliverable == nil) { deliverable = nil }
+                    if let deliverable, deliverable.modelContext == nil {
+                        option(deliverable.name, color: quest.color.color, selected: true) {}
+                    }
+                    ForEach(quest.sortedDeliverables) { d in
+                        option(d.name, color: quest.color.color, selected: deliverable == d) { deliverable = d }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Bei einer bestehenden Aufgabe nur Anzeige, bei einer neuen wählbar.
+    @ViewBuilder private var questChip: some View {
+        if kind == .task {
+            let label = HStack(spacing: TW.Space.dot) {
+                Circle().fill(shownQuest?.color.color ?? Color.twTextSecondary)
+                    .frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                Text(shownQuest?.name ?? "Sonstiges").lineLimit(1)
+                if task == nil { disclosure.font(.twCaption) }
+            }
+            .taskChip()
+            if task == nil {
+                Button { toggle(.quest) } label: { label }.twPlainButtonStyle(in: Capsule())
+            } else {
+                label
+            }
+        }
+    }
+
+    @ViewBuilder private var deliverableChip: some View {
+        if kind == .task, task == nil, let quest, deliverable != nil || !quest.sortedDeliverables.isEmpty {
+            Button { toggle(.deliverable) } label: {
+                HStack(spacing: TW.Space.dot) {
+                    Text(deliverable?.name ?? "Deliverable").lineLimit(1)
+                    disclosure.font(.twCaption)
+                }
+                .taskChip()
+            }
+            .twPlainButtonStyle(in: Capsule())
+        }
+    }
+
+    private var dayChip: some View {
+        Button { showsDate = true } label: {
+            Label(TWFormat.shortDay(start), systemImage: Icon.week).taskChip()
+        }
+        .twPlainButtonStyle(in: Capsule())
+        .popover(isPresented: $showsDate) {
+            TWDatePopover(selection: Binding(get: { start }, set: moveToDay), onPick: { showsDate = false })
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var questOptions: some View {
+        ForEach(quests) { q in
+            option(q.name, color: q.color.color, selected: quest == q) { selectQuest(q) }
+        }
+    }
+
+    private func optionList(@ViewBuilder content: () -> some View) -> some View {
+        LazyVStack(spacing: 0, content: content)
+            .padding(TW.Space.dot)
+            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.field))
+    }
+
+    private func option(_ name: String, color: Color?, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            choosing = nil
+        } label: {
+            HStack(spacing: TW.Space.s) {
+                Circle().fill(color ?? Color.twTextSecondary)
+                    .frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                Text(name).font(.twBody).foregroundStyle(Color.twTextPrimary).multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, TW.Space.s)
+            .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget, alignment: .leading)
+            .background(selected ? Color.twSurface2 : Color.clear, in: RoundedRectangle.tw(TW.Radius.s))
+            .contentShape(Rectangle())
+        }
+        .twPlainButtonStyle()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func toggle(_ choice: Choice) {
+        withAnimation(reduceMotion ? nil : TW.Motion.quick) {
+            choosing = choosing == choice ? nil : choice
+            editingTime = nil
+        }
+    }
+
+    private func selectQuest(_ selected: Quest?) {
+        quest = selected
+        deliverable = nil
+        if kind == .task { titleFocused = true }
+    }
+
+    private var timeCard: some View {
+        VStack(alignment: .leading, spacing: TW.Space.xs) {
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    timeButton("Beginn", start, .start)
+                    Image(systemName: "arrow.right").foregroundStyle(Color.twTextSecondary)
+                        .accessibilityHidden(true)
+                    timeButton("Ende", end, .end)
+                }
+                .padding(TW.Space.dot)
+                if let editingTime {
+                    DatePicker(editingTime == .start ? "Beginn" : "Ende",
+                               selection: editingTime == .start ? Binding(get: { start }, set: setStart)
+                                                                : Binding(get: { end }, set: { end = resolvedEnd($0) }),
+                               displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                        #if os(iOS)
+                        .datePickerStyle(.wheel)
+                        #else
+                        .datePickerStyle(.stepperField)
+                        .padding(.vertical, TW.Space.s)
+                        #endif
+                        .id(editingTime)
+                }
+                Divider().padding(.horizontal, TW.Space.m)
+                HStack {
+                    Text(kind == .quest || plansTask ? "Geplant" : "Erfasst")
+                        .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                    Spacer()
+                    Text(end > start ? TWFormat.duration(TWFormat.span(from: start, to: end)) : "–")
+                        .font(.twPillTitle).monospacedDigit()
+                }
+                .padding(.horizontal, TW.Space.m)
+                .padding(.vertical, TW.Space.s)
+                .accessibilityElement(children: .combine)
+            }
+            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.card))
+            if end <= start {
+                Text("Das Ende muss nach dem Beginn liegen.")
+                    .font(.twMeta).foregroundStyle(Color.twDanger)
+            } else if kind == .task && entry != nil && end > .now && end != entry?.end {
+                Text("Erfasste Aufgaben-Zeit reicht nur bis jetzt.")
+                    .font(.twMeta).foregroundStyle(Color.twDanger)
+            }
+        }
+    }
+
+    private func timeButton(_ title: String, _ date: Date, _ field: TimeField) -> some View {
+        let isOpen = editingTime == field
+        return Button {
+            titleFocused = false
+            withAnimation(reduceMotion ? nil : TW.Motion.quick) {
+                editingTime = isOpen ? nil : field
+                choosing = nil
+            }
+        } label: {
+            VStack(alignment: field == .start ? .leading : .trailing, spacing: 0) {
+                Text(field == .end && !Calendar.current.isDate(start, inSameDayAs: end)
+                     ? "\(title) \(TWFormat.shortDay(end))" : title)
+                    .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                Text(TWFormat.clock(date))
+                    .twTimerHero(scale: 0.625)   // 40 pt
+                    .foregroundStyle(isOpen ? Color.twAccentText : Color.twTextPrimary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, TW.Space.s)
+            .padding(.vertical, TW.Space.xs)
+            .frame(maxWidth: .infinity, alignment: field == .start ? .leading : .trailing)
+            .background(isOpen ? Color.twSurface2 : Color.clear, in: RoundedRectangle.tw(TW.Radius.field))
+            .contentShape(Rectangle())
+        }
+        .twPlainButtonStyle(in: RoundedRectangle.tw(TW.Radius.field))
+        .accessibilityHint("Uhrzeit ändern")
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: TW.Space.s) {
+            if isEditing {
+                Button("Entfernen", systemImage: Icon.delete, role: .destructive, action: remove)
+                    .twPlainButtonStyle(outset: TW.Space.xxs)
+                    .font(.twBody).foregroundStyle(Color.twDanger)
+                    .frame(minHeight: TW.Size.tapTarget)
+                    .accessibilityLabel(timebox != nil ? "Timebox entfernen" : "Zeiteintrag entfernen")
+            }
+            Button("Sichern", systemImage: Icon.done, action: save)
+                .buttonStyle(.borderedProminent)
+                .tint(.twAccent)
+                .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSave)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .lineLimit(1).minimumScaleFactor(0.5)   // große Schrift: kleiner statt mitten im Wort getrennt
+        .padding(.horizontal, TW.Space.l)
+        .padding(.vertical, TW.Space.s)
+        .background(Color.twSurface1)
+    }
+
+    /// Verschiebt Beginn und Ende gemeinsam auf den gewählten Tag.
+    private func moveToDay(_ day: Date) {
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                           to: calendar.startOfDay(for: day)).day ?? 0
+        let newEnd = calendar.date(byAdding: .day, value: days, to: end) ?? end
+        start = calendar.date(byAdding: .day, value: days, to: start) ?? start
+        end = newEnd
+    }
+
+    /// Neuer Beginn am selben Tag; läge das Ende davor, wandert es mit gleicher Dauer mit.
+    private func setStart(_ new: Date) {
+        let length = max(60, end.timeIntervalSince(start))
+        let crossesMidnight = !Calendar.current.isDate(start, inSameDayAs: end)
+        start = new
+        if crossesMidnight { end = resolvedEnd(end) }
+        if end <= new { end = new.addingTimeInterval(length) }
+    }
+
+    /// Gewählt wird nur die Uhrzeit: gleicher Tag wie der Beginn, bei Zeiten über Mitternacht
+    /// (höchstens zwölf Stunden) der Folgetag.
+    private func resolvedEnd(_ time: Date) -> Date {
+        let calendar = Calendar.current
+        let clock = calendar.dateComponents([.hour, .minute], from: time)
+        let midnight = calendar.startOfDay(for: start)
+        guard let sameDay = calendar.date(bySettingHour: clock.hour ?? 0, minute: clock.minute ?? 0, second: 0, of: midnight),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: sameDay) else { return time }
+        return sameDay <= start && nextDay.timeIntervalSince(start) <= 12 * 3600 ? nextDay : sameDay
     }
 
     /// Standard für Timeboxen: die aktive Quest, sonst die erste.

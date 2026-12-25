@@ -74,7 +74,6 @@ struct PlanView: View {
             if usesBoard {
                 VStack(alignment: .leading, spacing: 0) {
                     planHeader
-                        .background { Rectangle().fill(.bar).ignoresSafeArea(edges: .top) }
                     board.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
@@ -82,7 +81,7 @@ struct PlanView: View {
                     .overlay(alignment: .top) {
                         planHeader
                             .background {
-                                Rectangle().fill(.bar)
+                                Color.twBackground
                                 .ignoresSafeArea(edges: .top)
                                 .allowsHitTesting(false)
                             }
@@ -95,7 +94,7 @@ struct PlanView: View {
             Color.twBackground
             PageGlow(placement: .plan)
         }
-        .navigationTitle("Woche planen")
+        .navigationTitle("Plan")
         #if os(iOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !usesBoard, activeNoteDayID != nil {
@@ -122,7 +121,7 @@ struct PlanView: View {
     }
 
     private var planHeader: some View {
-        PageHeader(title: "Woche planen", sidebarSpacing: TW.Space.l) {
+        PageHeader(title: "Plan", sidebarSpacing: TW.Space.l) {
             TaskFilterButtons(completedFilter: $hideCompleted)
                 .layoutPriority(-0.5)   // erst Titel, „Heute“ und Monat, dann der Quest-Name, zuletzt der Leerraum (-1)
             Button("Heute") { jumpToToday += 1 }
@@ -538,7 +537,7 @@ struct PlanView: View {
                 Button { toggleNoteField(for: day) } label: {
                     Image(systemName: Icon.add)
                         .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
-                        .foregroundStyle(Color.twAccent)
+                        .foregroundStyle(Color.twAccentText)
                 }
                 .twPlainButtonStyle()
                 .accessibilityLabel("Aufgabe zu \(title) hinzufügen")
@@ -596,7 +595,7 @@ struct PlanView: View {
                                 ScrollView {
                                     LazyVStack(spacing: TW.Space.xs) {
                                         ForEach(later) { task in
-                                            TaskRow(task: task, showsDate: true, showsPlannedTimebox: true)
+                                            TaskRow(task: task, showsDate: true, showsPlannedTimebox: true, timerOnHover: true)
                                         }
                                     }
                                 }
@@ -873,7 +872,7 @@ struct DayColumn: View {
 
     private func card(_ task: TaskItem) -> some View {
         let index = tasks.firstIndex(of: task) ?? tasks.count
-        return TaskRow(task: task, showsPlannedTimebox: true)
+        return TaskRow(task: task, showsPlannedTimebox: true, timerOnHover: true)
             .opacity(app.tray.draggedTasks.contains(task) ? 0.25 : 1)
             #if os(macOS)
             .anchorPreference(key: PlanCardBounds.self, value: .bounds) { [index: $0] }

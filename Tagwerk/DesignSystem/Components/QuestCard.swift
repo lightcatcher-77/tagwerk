@@ -4,6 +4,7 @@ import SwiftUI
 /// groß die Zeit dieser Woche, klein die Gesamtzeit. Darunter (Tagwerk) die Deliverables.
 struct QuestCard: View {
     let quest: Quest
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var weekStart: Date {
         Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
@@ -25,13 +26,15 @@ struct QuestCard: View {
                 Spacer(minLength: 0)
             }
             Spacer(minLength: 0)
-            HStack(alignment: .lastTextBaseline) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xxs))
+                                                      : AnyLayout(HStackLayout(alignment: .lastTextBaseline))
+            layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(TWFormat.duration(quest.trackedTime(since: weekStart)))
-                        .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
-                    Text("DIESE WOCHE").font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
+                        .font(.twNumber).monospacedDigit()
+                    Text("diese Woche").font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Text("\(TWFormat.duration(quest.trackedTime(since: .distantPast))) insgesamt")
                     .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }

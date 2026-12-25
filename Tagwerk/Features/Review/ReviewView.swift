@@ -16,6 +16,7 @@ struct ReviewView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var app
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var weekStart = Day.weekStart()
     @State private var reflection: WeekReflection?
     @State private var isWideWindow = true
@@ -93,8 +94,9 @@ struct ReviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TW.Space.m) {
-                PageHeader(title: "Wochenrückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.", sidebarSpacing: nil) {
+                PageHeader(title: "Rückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.", sidebarSpacing: nil) {
                     WeekSwitcher(weekStart: $weekStart)
+                        .layoutPriority(1)   // Der Zeitraum bleibt einzeilig, eher bricht der Untertitel um.
                 }
                 tiles
                 HabitReviewCard(isWide: isWide)
@@ -120,6 +122,7 @@ struct ReviewView: View {
                 }
                 Button("Woche planen", systemImage: Icon.week) { app.section = .plan }
                     .buttonStyle(.glassProminent)
+                    .tint(.twAccent)
                     .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
                     .frame(maxWidth: .infinity)
             }
@@ -155,9 +158,9 @@ struct ReviewView: View {
             : 7
         // Ziel-Kachel nur, wenn aktive Quests ein Wochenpensum haben.
         let goalTile = Quest.weekPensum(of: quests, weekStart: weekStart).map { pensum in
-            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(pensum.goalHours) h",
+            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60))",
                      detail: "\(TWFormat.percent(pensum.done / TimeInterval(pensum.goalHours * 3600))) des Ziels",
-                     valueColor: .twAccent)
+                     valueColor: .twAccentText)
         }
         let otherTiles = Group {
             StatTile(label: "Tagesdurchschnitt", value: TWFormat.duration(totalSeconds / daysSoFar))
@@ -166,7 +169,9 @@ struct ReviewView: View {
         }
         // Schmal (iPhone): Ziel-Kachel über die volle Breite, die anderen beiden darunter.
         return Group {
-            if isWide {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: TW.Space.s) { goalTile; otherTiles }
+            } else if isWide {
                 HStack(spacing: TW.Space.s) { goalTile; otherTiles }
             } else {
                 VStack(spacing: TW.Space.s) {
@@ -179,7 +184,7 @@ struct ReviewView: View {
 
     private var dayChart: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Quest-Stunden · pro Tag")
+            CardTitle("Quest-Stunden pro Tag")
             Chart(perDay) { value in
                 BarMark(x: .value("Tag", value.day, unit: .day), y: .value("Stunden", value.hours))
                     .foregroundStyle(Calendar.current.isDateInToday(value.day) ? Color.twAccentText : Color.twTextSecondary)
@@ -226,8 +231,10 @@ struct ReviewView: View {
     private var questVersusOther: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
             CardTitle("Quest-Arbeit und Sonstiges")
-            ProgressBarTW(value: totalSeconds > 0 ? questSeconds / totalSeconds : 0, color: .twAccent)
-            HStack(spacing: TW.Space.m) {
+            shareBar
+            let legend = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xxs))
+                                                      : AnyLayout(HStackLayout(spacing: TW.Space.m))
+            legend {
                 Label("Quest-Arbeit · \(TWFormat.duration(questSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twAccentText)
                 Label("Sonstiges · \(TWFormat.duration(otherSeconds))", systemImage: "circle.fill")
@@ -238,10 +245,24 @@ struct ReviewView: View {
         .reviewCard()
     }
 
+    /// Anteile von Quest-Arbeit und Sonstigem in den Farben der Legende.
+    private var shareBar: some View {
+        GeometryReader { geo in
+            HStack(spacing: 2) {
+                if questSeconds > 0 {
+                    Capsule().fill(Color.twAccentText).frame(width: geo.size.width * questSeconds / totalSeconds)
+                }
+                if otherSeconds > 0 { Capsule().fill(Color.twTextSecondary) }
+            }
+        }
+        .frame(height: TW.Size.progressBar)
+        .accessibilityHidden(true)
+    }
+
     private var weeksChart: some View {
         let average = lastWeeks.map(\.hours).reduce(0, +) / Double(lastWeeks.count)
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Quest-Stunden · Letzte Wochen")
+            CardTitle("Quest-Stunden der letzten Wochen")
             VStack(alignment: .trailing, spacing: 0) {
                 Text("Durchschnitt über \(lastWeeks.count) Wochen")
                     .font(.twCaption).foregroundStyle(Color.twTextSecondary)
@@ -275,7 +296,7 @@ struct ReviewView: View {
             }
             ForEach(donePerDay) { group in
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                    Text(group.day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                    Text(TWFormat.shortDay(group.day))
                         .font(.twMeta.weight(.semibold))
                     ForEach(group.tasks) { task in
                         HStack(spacing: TW.Space.xs) {
@@ -345,8 +366,9 @@ private struct ReflectionForm: View {
     private func field(_ question: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             Text(question).font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            TextField(question, text: text, axis: .vertical)
+            TextField("Ein, zwei Sätze genügen.", text: text, axis: .vertical)
                 .labelsHidden()
+                .accessibilityLabel(question)
                 .textFieldStyle(.plain)
                 .lineLimit(3...8)
                 .frame(minHeight: TW.Size.reflectionMinHeight, alignment: .top)
@@ -356,12 +378,12 @@ private struct ReflectionForm: View {
     }
 }
 
-/// Kartenkopf in Versalien wie bei Quest („QUEST-STUNDEN · PRO TAG“).
+/// Kartenkopf, z. B. „Quest-Stunden pro Tag“.
 private struct CardTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text.uppercased()).font(.twCaption).tracking(1).foregroundStyle(Color.twTextSecondary)
+        Text(text).font(.twSection)
     }
 }
 
