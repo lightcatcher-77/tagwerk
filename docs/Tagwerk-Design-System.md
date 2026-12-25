@@ -141,7 +141,7 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 | `.twFocusMeta` | Quest und Angaben im Fokus | `.footnote` | 13 / 18 | Medium | Default |
 
 - Die Timer-Ziffern skalieren über `@ScaledMetric(relativeTo: .largeTitle)` bis höchstens 1,35×, Laufweite −2 pt (iPhone) bzw. −3 pt (Mac).
-- Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Ring im Fokus wird ausgeblendet (nur Ziffern + Fortschrittsbalken).
+- Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Bogen im Fokus wird ausgeblendet (nur Ziffern).
 - **Titel überall:** normale Groß- und Kleinschreibung, keine Versalien, keine gesperrte Laufweite. Seiten- und Kartentitel `.twSection` bzw. `.twLargeTitle`; im Obsidian-Design Fraunces, auch in System-Navigationsleisten. Seiten heißen wie ihr Tab.
 - **Sehr große Schrift** (`dynamicTypeSize.isAccessibilitySize`): Zeilen rücken untereinander, nichts wird abgeschnitten.
 - **Fokus-Screen:** in beiden Designs (Aktuell und Obsidian) nur SF Pro, keine Rounded-, Fraunces- oder Nunito-Schnitte. Normale Groß- und Kleinschreibung mit großem Anfangsbuchstaben („0:45 geplant“), keine Versalien, keine gesperrte Laufweite.
@@ -215,7 +215,7 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Motion.pulse` | 2 s ease-in-out, Deckkraft 1 → 0,35 | Live-Punkt eines laufenden Timers (einzige Daueranimation) |
 | Toast-Dauer | 4 s | Undo-Toast |
 
-- Ziffern: im Fokus `contentTransition(.numericText)` mit `TW.Motion.quick`, bei „Bewegung reduzieren“ ohne; der Ring läuft linear.
+- Ziffern: im Fokus `contentTransition(.numericText)` mit `TW.Motion.quick`, bei „Bewegung reduzieren“ ohne.
 - **Bewegung reduzieren** (`accessibilityReduceMotion`): Morph → Überblendung (`TW.Motion.quick`), kein seitliches Schieben (Kalender, Ablage, Plus), kein Pulsieren.
 - **Haptik (iOS):** `.sensoryFeedback(.start, …)` beim Timer-Start, `.stop` bei Stopp, `.success` bei „Aufgabe erledigt“ und Pomodoro-Phase vorbei, `.selection` beim Sortieren/Segmentwechsel. Haptik bleibt auch bei „Bewegung reduzieren“.
 
@@ -359,13 +359,15 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 ### 5.12 FocusTimerView
 
-- **Hintergrund:** `AmbientBackground(quest:)` – `twBackground` plus zwei stark weichgezeichnete Flächen (Blur ~70 pt): Gold (18 % / Hell 20 %) und Blau (18 % / Hell 16 %). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur `twBackground`.
+- **Hintergrund (Horizont, Daniel, 25.12.):** `FocusHorizonBackground`: goldener Schein um die Sonne, weiche Horizontlinie über die ganze Breite, darunter ein Boden in `twSunriseBlue` (16 % / Dunkel 20 %), der nach unten ausläuft. Beim Tippen in den Notizen, bei sehr großer Schrift und ohne Aufgabe `AmbientBackground` (Gold und Blau). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur Grundfläche und Linie.
 - **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern rollen bei jedem Sekundenwechsel kurz weiter (`contentTransition(.numericText)`, `TW.Motion.quick`; Wunsch von Daniel, 24.12.), sonst bewegt sich nichts. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
-- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Ring bis 340 pt, Strich 4 pt mit runden Enden, Spur `twTextPrimary` 12 % · in der Mitte Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
+- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Bogen (`FocusHorizonArc`): immer ein echter Halbkreis, nie oval, bis 600 pt breit (quer 652), Strich 5 pt mit leicht weichen Kanten, Spur `twTextPrimary` 14 %; die Sonne wandert als Fortschritt von links nach rechts · darin Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
+- **Dauer des Bogens:** Pomodoro-Phase, sonst geplante Dauer, sonst eine Stunde (danach beginnt er für die nächste Stunde neu).
+- **Notizen:** hoch offen, wenn etwas darin steht, sonst eingeklappt am unteren Rand; am Mac und quer immer offen in einer eigenen Spalte (Timer 66 %, Notizen mindestens 340 pt).
 - **Kopfzeile:** nur `xmark` (Schließen) links, Glas-Kreis 44. Mac: Zurück in der Fensterleiste.
-- **Notizen tippen (iPhone, iPad hoch):** Solange der Cursor in den Notizen steht, macht der Block aus Titel, Ring und Knöpfen den Notizen Platz. Titel und Zeit stehen dann einzeilig neben dem `xmark` (`.twFocusLabel`). Tastatur zu → alles wieder da.
+- **Notizen tippen (iPhone, iPad hoch):** Solange der Cursor in den Notizen steht, macht der Block aus Titel, Bogen und Knöpfen den Notizen Platz. Titel und Zeit stehen dann einzeilig neben dem `xmark` (`.twFocusLabel`). Tastatur zu → alles wieder da.
 - **Mac:** eigenes Fenster bzw. Vollbild; rechts ein Glas-Panel (Radius 24, Breite 290) mit „Sitzung“ (Notiz) und „Als Nächstes“ (eine TaskCard).
-- **Verhalten:** Ziffern zählen herunter (Pomodoro) bzw. hoch (freier Timer). Phase vorbei → Haptik `.success`, Ziffern wechseln auf Pause-Countdown, Ring färbt sich `twSuccess`.
+- **Verhalten:** Ziffern zählen herunter (Pomodoro) bzw. hoch (freier Timer). Phase vorbei → Haptik `.success`, Ziffern wechseln auf Pause-Countdown, Bogen und Sonne färben sich `twSuccess`.
 - **Bildschirm bleibt an** (`isIdleTimerDisabled`) solange der Fokus-Screen offen ist.
 - **A11y:** Ziffern als ein Element „14 Minuten 32 Sekunden verbleibend“, Aktualisierung höchstens minütlich für VoiceOver.
 

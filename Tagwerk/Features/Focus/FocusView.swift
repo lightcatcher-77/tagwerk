@@ -24,11 +24,13 @@ struct FocusView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: [SortDescriptor(\TaskItem.sortIndex), SortDescriptor(\TaskItem.createdAt)])
     private var allTasks: [TaskItem]
-    /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Ring: daraus ergibt sich die Ringgröße,
-    /// damit Ring, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
+    /// Sichtbare Fläche und Höhe des Timer-Blocks ohne Bogen: daraus ergibt sich die Bogengröße,
+    /// damit Bogen, Zeit und Knöpfe auch im kleinen Fenster ohne Scrollen sichtbar bleiben.
     @State private var viewport = CGSize(width: CGFloat.infinity, height: .infinity)
     @State private var chromeHeight: CGFloat = 0
-    /// iPhone: Notizen eingeklappt, damit der Ring groß sein kann. Mac: ausgeklappt.
+    /// Lage des Bogens; Himmel, Horizont und Boden richten sich danach.
+    @State private var arcFrame = CGRect.zero
+    /// iPhone und iPad hoch: Notizen nur offen, wenn etwas darin steht. Mac und quer: ausgeklappt.
     @State private var notesExpanded: Bool
     @State private var noteEditing = false
     @State private var noteToolbar: AnyView?
@@ -56,17 +58,25 @@ struct FocusView: View {
     /// iPhone und iPad im Hochformat: Beim Tippen gehört der Platz über der Tastatur den Notizen,
     /// Titel und Zeit rücken neben das X.
     private var isTypingNotes: Bool { platform == .phone && noteEditing && !isLandscape }
-    private var timerColumnWidth: CGFloat { viewport.width * TW.Size.focusTimerColumnRatio }
-    private var ringBase: CGFloat { platform == .phone ? TW.Size.focusRingPhone : TW.Size.focusRingMac }
-    private var ringMax: CGFloat { isLandscape ? TW.Size.focusRingLandscape : ringBase }
+    private var timerColumnWidth: CGFloat {
+        min(viewport.width * TW.Size.focusTimerColumnRatio, viewport.width - TW.Size.focusNotesColumnMin)
+    }
+    private var arcMax: CGFloat { isLandscape ? TW.Size.focusArcLandscape : TW.Size.focusArcMax }
     /// Innenabstand des Inhalts oben und unten.
     private let verticalInset = TW.Space.m
-    private var ringSize: CGFloat {
+    /// Breite des Halbkreises; er ist immer halb so hoch.
+    private var arcWidth: CGFloat {
         let notesHeight = isLandscape ? 0 : (notesExpanded ? TW.Size.focusNotesMin : TW.Size.tapTarget)
         let fitsHeight = viewport.height - 2 * verticalInset - chromeHeight - notesHeight
         let fitsWidth = (isLandscape ? timerColumnWidth : viewport.width) - 2 * TW.Space.l
-        return min(ringMax, fitsHeight, fitsWidth).clamped(to: TW.Size.focusRingMin...ringMax)
+        return min(arcMax, 2 * fitsHeight, fitsWidth).clamped(to: TW.Size.focusArcMin...arcMax)
     }
+    private var heroScale: CGFloat {
+        platform == .phone ? min(1.3, arcWidth / TW.Size.focusArcPhone) : min(1.1, arcWidth / TW.Size.focusArcMax)
+    }
+    /// Bei sehr großer Schrift gibt es keinen Bogen, nur die Ziffern.
+    private var showsArc: Bool { !typeSize.isAccessibilitySize }
+    private var restColor: Color? { timer.usesPomodoro && timer.phase == .rest ? .twSuccess : nil }
 
     var body: some View {
         ZStack {
@@ -101,7 +111,16 @@ struct FocusView: View {
             if onClose == nil { topBar }
             #endif
         }
-        .background(AmbientBackground(lightOverride: timer.usesPomodoro && timer.phase == .rest ? Color.twSuccess : nil))
+        .background {
+            if let task = timer.task, showsArc, !isTypingNotes, arcFrame.width > 0 {
+                TimelineView(.periodic(from: tickStart, by: 1)) { context in
+                    FocusHorizonBackground(arc: arcFrame, progress: progress(task, at: context.date), restColor: restColor)
+                }
+            } else {
+                AmbientBackground(lightOverride: restColor)
+            }
+        }
+        .coordinateSpace(.named(FocusHorizon.space))
         .sensoryFeedback(.success, trigger: timer.phaseChanges)
         .sensoryFeedback(.success, trigger: finishingTask) { _, new in new }
         .onAppear {
@@ -202,11 +221,20 @@ struct FocusView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(spacing: TW.Space.focusStack) {
-                if !isLandscape && !isTypingNotes { timerBlock(task) }
+                if !isLandscape && !isTypingNotes {
+                    // Eingeklappte Notizen liegen unten, der Timer schwebt darüber.
+                    if !notesExpanded { Spacer(minLength: 0) }
+                    timerBlock(task)
+                    if !notesExpanded {
+                        Spacer(minLength: 0)
+                        Spacer(minLength: 0)
+                    }
+                }
 
-                // Der Ring lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
+                // Der Bogen lässt Platz für den Anfang der Notizen; der Rest ist scrollbar.
                 NotesEditor(notes: Bindable(task).notes, format: Bindable(task).notesFormat,
-                            isExpanded: $notesExpanded, focusCard: true, fillsHeight: isLandscape,
+                            isExpanded: $notesExpanded, focusCard: true,
+                            fillsHeight: isLandscape || (notesExpanded && !isTypingNotes),
                             onEditingChange: { isEditing in
                                 noteEditing = isEditing
                                 if isEditing {
@@ -224,7 +252,7 @@ struct FocusView: View {
                             },
                             onToolbarChange: { noteToolbar = $0 })
                     .id(task.persistentModelID)
-                    .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusRingMac)
+                    .frame(maxWidth: isLandscape ? .infinity : TW.Size.focusArcMax)
                     .onAppear { TheoSync.shared.beginNoteEditing(task.uid) }
                     .onDisappear {
                         TheoSync.shared.endNoteEditing(task.uid)
@@ -236,7 +264,7 @@ struct FocusView: View {
             #if os(iOS)
             .padding(.bottom, noteEditing ? TW.Size.tapTarget : 0)
             #endif
-            .frame(maxWidth: .infinity, minHeight: isLandscape ? viewport.height : nil, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: isTypingNotes ? nil : viewport.height, alignment: .top)
             .animation(reduceMotion ? nil : TW.Motion.quick, value: isTypingNotes)
             #if os(macOS)
             .background(SubtleScroller())
@@ -250,17 +278,22 @@ struct FocusView: View {
         #endif
         }
         }
-        // Ohne Tastatur gemessen, damit der Ring beim Tippen nicht schrumpft.
+        // Ohne Tastatur gemessen, damit der Bogen beim Tippen nicht schrumpft.
         .background {
             Color.clear
                 .ignoresSafeArea(.keyboard)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         }
         // Im Querformat haben die Notizen eine eigene Spalte und sind deshalb offen; beim Tippen bleiben sie es auch nach dem Drehen.
-        .onChange(of: isLandscape) { _, landscape in notesExpanded = landscape || platform == .mac || noteEditing }
+        .onChange(of: isLandscape) { _, _ in notesExpanded = opensNotes(task) || noteEditing }
+        .onChange(of: task.persistentModelID, initial: true) { notesExpanded = opensNotes(task) }
     }
 
-    /// Titel, Quest, Uhr mit Ring und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
+    private func opensNotes(_ task: TaskItem) -> Bool {
+        isLandscape || platform == .mac || !task.notes.isEmpty
+    }
+
+    /// Titel, Quest, Uhr mit Bogen und Knöpfe: im Hochformat über den Notizen, im Querformat links daneben.
     private func timerBlock(_ task: TaskItem) -> some View {
         VStack(spacing: TW.Space.focusStack) {
             VStack(spacing: TW.Space.xs) {
@@ -284,13 +317,13 @@ struct FocusView: View {
             controls(task)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            chromeHeight = height - (hasRing(task) ? ringSize : 0)
+            chromeHeight = height - (showsArc ? arcWidth / 2 : 0)
         }
     }
 
-    /// Ring nur mit Ziel (geplante Dauer oder Pomodoro); ohne Ring nimmt die Uhr keine Ringhöhe ein.
-    private func hasRing(_ task: TaskItem) -> Bool {
-        (timer.usesPomodoro || task.estimatedMinutes > 0) && !typeSize.isAccessibilitySize
+    private func progress(_ task: TaskItem, at date: Date) -> Double {
+        timer.usesPomodoro ? timer.phaseProgress(at: date).clamped(to: 0...1)
+            : FocusHorizon.progress(elapsed: timer.elapsedToday(at: date), target: TimeInterval(task.estimatedMinutes * 60))
     }
 
     /// Takt knapp nach jeder vollen Sekunde der Uhr, damit sie in derselben Sekunde springt
@@ -308,21 +341,20 @@ struct FocusView: View {
         let pomodoro = timer.usesPomodoro
         let seconds = pomodoro ? timer.remaining(at: date) : timer.elapsedToday(at: date)
         let target = TimeInterval(task.estimatedMinutes * 60)
-        let progress: Double? = pomodoro ? timer.phaseProgress(at: date) : (target > 0 ? seconds / target : nil)
-        let ringColor: Color = pomodoro && timer.phase == .rest ? .twSuccess : questColor.color
+        let info = caption(pomodoro: pomodoro, target: target)
 
-        ZStack {
-            if let progress, hasRing(task) {
-                ProgressRingTW(value: progress, color: ringColor, size: ringSize,
-                               lineWidth: 4, sunrise: !(pomodoro && timer.phase == .rest))
+        ZStack(alignment: .bottom) {
+            if showsArc {
+                FocusHorizonArc(progress: progress(task, at: date), width: arcWidth, restColor: restColor)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FocusHorizon.space)) } action: { arcFrame = $0 }
             }
             VStack(spacing: TW.Space.xs) {
                 Text(pomodoro ? TWFormat.countdown(seconds) : TWFormat.stopwatch(seconds))
-                    .twTimerHero(platform, scale: min(1, ringSize / ringBase))
+                    .twTimerHero(platform, scale: showsArc ? heroScale : 1)
                     .foregroundStyle(Color.twTextPrimary.opacity(timer.isRunning ? 1 : 0.55))
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: pomodoro))
                     .animation(reduceMotion ? nil : TW.Motion.quick, value: Int(seconds))
-                if let info = caption(pomodoro: pomodoro, target: target) {
+                if let info {
                     Text(info)
                         .font(.twFocusMeta)
                         .foregroundStyle(Color.twTextSecondary)
@@ -330,9 +362,11 @@ struct FocusView: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .frame(maxWidth: hasRing(task) ? ringSize * TW.Size.focusRingTextRatio : nil)
+            .frame(maxWidth: showsArc ? arcWidth * TW.Size.focusArcTextRatio : nil)
+            .padding(.bottom, showsArc ? arcWidth * (info == nil ? 0.11 : 0.07) : 0)
         }
-        .frame(height: hasRing(task) ? ringSize : nil)
+        .frame(height: showsArc ? arcWidth / 2 : nil)
+        .padding(.bottom, showsArc ? TW.Space.l : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pomodoro
             ? "\(Int(seconds) / 60) Minuten \(Int(seconds) % 60) Sekunden verbleibend"
