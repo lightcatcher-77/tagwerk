@@ -33,7 +33,7 @@ struct TimerLiveActivity: Widget {
                     Spacer()
                     TimerText(state: state)
                         .font(.system(size: 40, weight: .semibold))
-                        .opacity(state.pausedAt == nil ? 1 : 0.6)
+                        .opacity(state.pausedAt == nil ? 1 : 0.7)
                         .frame(width: 130, alignment: .trailing)
                 }
                 .padding(.top, 13)
@@ -76,8 +76,8 @@ struct TimerLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
                         .font(.system(size: 34, weight: .semibold))
-                        .opacity(state.pausedAt == nil ? 1 : 0.6)
-                        .frame(width: 130, alignment: .trailing)
+                        .opacity(state.pausedAt == nil ? 1 : 0.7)
+                        .frame(width: 104, alignment: .trailing)   // breiter schneidet iOS an der Kamera ab
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -92,7 +92,7 @@ struct TimerLiveActivity: Widget {
                                 .frame(height: 10)
                         }
                         .background(alignment: .bottomTrailing) {
-                            Sun(radius: 17, glow: 60).offset(x: -26, y: -5)
+                            Sun(radius: 17, glow: 37).offset(x: -26, y: -5)
                         }
                         ControlButtons(state: state)
                             .background {
