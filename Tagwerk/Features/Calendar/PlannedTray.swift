@@ -47,6 +47,9 @@ enum AblageTab: String, CaseIterable {
     private var hoverDay = Date()
     private var abortTask: Task<Void, Never>?
     private var dragSequence = 0
+    /// Karte des laufenden Zugs aus der Ablage und die des zuletzt beendeten (siehe `begin`).
+    private var traySource: AnyHashable?
+    private var finishedSource: (card: AnyHashable, until: Date)?
 
     /// Abstand oben im Scrollbereich der Zeitachse (Padding in `CalendarView.timeline`).
     static let topInset = TW.Space.xs
@@ -121,18 +124,25 @@ enum AblageTab: String, CaseIterable {
     func beginDrag(_ quest: Quest) { begin(usesAbort: false) { draggedQuest = quest } }
 
     func beginReminderDrag(_ reminder: DeviceReminder, inTray: Bool, nativeSession: Bool = false) {
-        begin(usesAbort: inTray) { draggedReminder = reminder }
+        begin(usesAbort: inTray, source: reminder.id) { draggedReminder = reminder }
         // Die native Sitzung meldet ihr Ende selbst; ein Timeout darf keinen aktiven Zug abbrechen.
         if nativeSession { abortTask?.cancel() }
     }
 
-    func beginTrayDrag(_ task: TaskItem) { begin(usesAbort: true) { draggedTaskID = task.uid; draggedTasks = [task] } }
-    func beginTrayDrag(_ habit: Habit) { begin(usesAbort: true) { draggedHabit = habit } }
-    func beginTrayDrag(_ quest: Quest) { begin(usesAbort: true) { draggedQuest = quest } }
+    func beginTrayDrag(_ task: TaskItem) { begin(usesAbort: true, source: task.uid) { draggedTaskID = task.uid; draggedTasks = [task] } }
+    func beginTrayDrag(_ habit: Habit) { begin(usesAbort: true, source: ObjectIdentifier(habit)) { draggedHabit = habit } }
+    func beginTrayDrag(_ quest: Quest) { begin(usesAbort: true, source: ObjectIdentifier(quest)) { draggedQuest = quest } }
 
-    private func begin(usesAbort: Bool, _ set: () -> Void) {
-        // SwiftUI ruft die onDrag-Closure nach dem Ablegen noch einmal auf. Aus der geschlossenen Ablage beginnt kein neuer Zug.
-        guard !(usesAbort && state == .closed) else { return }
+    private func begin(usesAbort: Bool, source: AnyHashable? = nil, _ set: () -> Void) {
+        // SwiftUI ruft die onDrag-Closure der Karte nach dem Ablegen noch einmal auf. Dieser eine Aufruf ist kein neuer Zug;
+        // aus der geschlossenen Ablage beginnt ohnehin keiner.
+        if usesAbort {
+            let finished = finishedSource
+            finishedSource = nil
+            if let finished, finished.card == source, Date.now < finished.until { return }
+            guard state != .closed else { return }
+        }
+        traySource = usesAbort ? source : nil
         dragSequence += 1
         draggedTaskID = nil
         draggedTasks = []
@@ -222,6 +232,8 @@ enum AblageTab: String, CaseIterable {
         draggedHabit = nil
         draggedQuest = nil
         dragStartedInTray = false
+        if let traySource { finishedSource = (traySource, Date.now.addingTimeInterval(2)) }
+        traySource = nil
         suppressTraySwipe = true
         let sequence = dragSequence
         Task { [weak self] in

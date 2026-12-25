@@ -616,6 +616,14 @@ struct TodayView: View {
             moved = TaskItem(title: habit.name, day: today, quest: habit.quest, deliverable: habit.deliverable)
             context.insert(moved)
             moved.habit = habit
+        } else if raw == AblageTray.questPayload, let quest = app.tray.draggedQuest {
+            // Wie auf der Ziel-Leiste: die nächste offene Aufgabe der Quest ohne Tag.
+            guard let task = (quest.tasks ?? []).filter({ !$0.isDone && $0.day == nil }).sorted(by: { $0.sortIndex < $1.sortIndex }).first else {
+                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+                app.tray.finishDrag(reopen: true)
+                return []
+            }
+            moved = task
         } else {
             guard let uid = UUID(uuidString: raw),
                   let task = allTasks.first(where: { $0.uid == uid && !$0.isDone }) else {
@@ -832,7 +840,8 @@ private struct TodayListDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         // Lokale Drags direkt verarbeiten, bevor die Ablage ihre Habit-Referenz freigibt.
         let raw = tray.draggedReminder.map { ReminderDrag.prefix + $0.id }
-            ?? (tray.draggedHabit != nil ? AblageTray.habitPayload : tray.draggedTaskID?.uuidString)
+            ?? (tray.draggedHabit != nil ? AblageTray.habitPayload
+                : tray.draggedQuest != nil ? AblageTray.questPayload : tray.draggedTaskID?.uuidString)
         if let raw {
             commit(raw, info.location.y)
             return true

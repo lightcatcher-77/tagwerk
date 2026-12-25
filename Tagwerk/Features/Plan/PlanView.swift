@@ -85,6 +85,17 @@ struct PlanView: View {
                                 .ignoresSafeArea(edges: .top)
                                 .allowsHitTesting(false)
                             }
+                            .overlay {
+                                // Auf dem Kopf losgelassen: Zug beenden, sonst meldet ihn niemand als abgebrochen.
+                                if app.tray.isDragging {
+                                    Color.clear
+                                        .contentShape(Rectangle())
+                                        .onDrop(of: [.plainText], isTargeted: nil) { _, _ in
+                                            app.tray.finishDrag(reopen: app.tray.dragStartedInTray)
+                                            return false
+                                        }
+                                }
+                            }
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     }
             }
