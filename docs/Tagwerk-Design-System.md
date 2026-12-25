@@ -406,9 +406,11 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 - **Compact leading:** Live-Punkt in `#0A84FF` + Aufgabentitel (13 pt Semibold Weiß, bis zu zwei Zeilen, verkleinert sich bis 70 %; mit einem Wort über 16 Zeichen nur eine Zeile, gekürzt statt mitten im Wort umbrochen). **Compact trailing:** Zeit `Text(timerInterval:countsDown:)`, 15 pt Semibold, `#0A84FF`, 46 pt breit (ab einer Stunde verkleinert sie sich).
 - **Minimal** (eine zweite App nutzt die Island mit): laufende Zeit statt Fortschritts-Kreis, 13 pt Semibold, `#0A84FF`, mittig, 36 pt breit (mehr schneidet iOS ab; ab einer Stunde verkleinert sie sich).
-- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt, 65 % Weiß); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold, eine Zeile, verkleinert sich bis 70 %), Fortschrittsbalken, runde Knöpfe (App Intent) 40 pt, `#2A2A2C`. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
-- **Sperrbildschirm:** Glas-Karte (Radius 26, Innenabstand 16): QuestChip + „Fokus 2 von 4“ · Titel · Fortschrittsbalken (Quest-Farbe) · Zeit 40 pt Semibold rechts.
-- Die Island ist immer schwarz; immer die **Dunkel**-Werte von Akzent und Quest-Farbe verwenden.
+- **Weg zur Sonne (Daniel, 25.12.):** Der Fortschrittsbalken ist der Horizont und läuft in Gold auf die halbe Sonne rechts zu. Sonne und Schein nur aus Verläufen; die Sonne steht still, weil iOS dort nur Timer-Text und Fortschrittsbalken selbst weiterlaufen lässt.
+- **Knöpfe:** immer mittig, Reihenfolge Stopp · Pause/Start · Abschließen (App Intent), 40/42/40 pt, Abstand 21. Pause/Start blau (`#3561CF` / Dunkel `#3F6BD6`), die anderen `#F8F6F4` / Dunkel `#23304F`. Pausiert: Ziffern mit 60 % Deckkraft, kein Statuswort.
+- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold, eine Zeile, verkleinert sich bis 70 %), Horizont mit Sonne, Knöpfe. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
+- **Sperrbildschirm:** 160 pt hoch (Höchstmaß von iOS), Grund `#EEE6DD` / Dunkel `#070C1A`, Boden ab 88 pt in Blau auslaufend. Links Quest + „Fokus 2 von 4“ und Titel (17 pt Semibold, bis zwei Zeilen), rechts Zeit 40 pt Semibold. Quest-Farbe in der Hell- bzw. Dunkel-Variante.
+- Die Island ist immer schwarz; dort immer die **Dunkel**-Werte verwenden.
 
 ### 5.19 MenuBarTimer (macOS)
 
