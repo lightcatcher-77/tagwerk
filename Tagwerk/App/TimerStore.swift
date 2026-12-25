@@ -416,6 +416,7 @@ final class TimerStore {
             title: task.title,
             questName: task.quest?.name,
             questColorHex: task.quest?.color.onBlackHex,
+            questColorLightHex: task.quest?.color.onLightHex,
             phaseLabel: phaseLabel,
             start: start,
             end: end,

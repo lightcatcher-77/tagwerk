@@ -12,31 +12,56 @@ struct TagwerkLiveActivityBundle: WidgetBundle {
 
 /// Laufender Timer auf dem Sperrbildschirm und in der Dynamic Island (Design-System 5.18).
 /// Die App-Tokens liegen nicht in dieser Extension; die Werte stammen aus 5.18
-/// (Island immer schwarz, daher die Dunkel-Werte von Akzent und Quest-Farbe).
+/// (Island immer schwarz, dort die Dunkel-Werte; Sperrbildschirm hell oder dunkel).
 struct TimerLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerActivityAttributes.self) { context in
             let state = context.state
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    QuestLabel(state: state)
-                    PhaseLabel(state: state)
-                    Spacer()
-                    StatusLabel(state: state)
-                }
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(state.title).font(.headline).lineLimit(2)
-                        TimerProgress(state: state)
+            VStack(spacing: 0) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            QuestLabel(state: state)
+                            PhaseLabel(state: state)
+                        }
+                        Text(state.title)
+                            .font(.system(size: 17, weight: .semibold))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
                     }
+                    Spacer()
                     TimerText(state: state)
                         .font(.system(size: 40, weight: .semibold))
-                        .frame(width: 150, alignment: .trailing)
+                        .opacity(state.pausedAt == nil ? 1 : 0.7)
+                        .frame(width: 130, alignment: .trailing)
                 }
+                .padding(.top, 13)
+                .frame(height: 88, alignment: .top)
                 ControlButtons(state: state)
+                    .frame(height: 72)
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .foregroundStyle(Sky.ink)
+            .background {
+                // Himmel mit Sonne, darunter der Boden; die Kante liegt auf dem Fortschrittsbalken.
+                VStack(spacing: 0) {
+                    Color.clear
+                        .overlay(alignment: .bottomTrailing) { Sun(radius: 20, glow: 100).offset(x: -46) }
+                        .frame(height: 88)
+                        .clipped()
+                    LinearGradient(colors: [Sky.ground.opacity(0.34), Sky.ground.opacity(0.08)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .overlay(alignment: .top) {
+                TimerProgress(state: state)
+                    .padding(.horizontal, 16)
+                    .frame(height: 10)
+                    .offset(y: 83)
+            }
+            .activityBackgroundTint(Sky.background)
+            .activitySystemActionForegroundColor(Sky.ink)
         } dynamicIsland: { context in
             let state = context.state
             return DynamicIsland {
@@ -46,23 +71,41 @@ struct TimerLiveActivity: Widget {
                         PhaseLabel(state: state)
                     }
                     .padding(.leading, 6)
+                    .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerText(state: state)
                         .font(.system(size: 34, weight: .semibold))
-                        .frame(width: 130, alignment: .trailing)
+                        .opacity(state.pausedAt == nil ? 1 : 0.7)
+                        .frame(width: 104, alignment: .trailing)   // breiter schneidet iOS an der Kamera ab
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(state.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        TimerProgress(state: state)
+                    VStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(state.title)
+                                .font(.system(size: 16, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .padding(.trailing, 64)   // Platz für die Sonne
+                            TimerProgress(state: state)
+                                .frame(height: 10)
+                        }
+                        .background(alignment: .bottomTrailing) {
+                            Sun(radius: 17, glow: 37).offset(x: -26, y: -5)
+                        }
                         ControlButtons(state: state)
+                            .background {
+                                // Boden unter dem Horizont, läuft nach allen Seiten ins Schwarz aus.
+                                LinearGradient(colors: [Sky.ground.opacity(0.2), .clear],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .mask(LinearGradient(colors: [.clear, .black, .black, .clear],
+                                                         startPoint: .leading, endPoint: .trailing))
+                                    .padding(.top, -13)   // bis an den Balken
+                            }
                     }
                     .padding(.horizontal, 6)
+                    .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
                 HStack(spacing: 6) {
@@ -95,12 +138,64 @@ struct TimerLiveActivity: Widget {
 /// Akzent #0A84FF (Dunkel-Wert).
 private let accent = Color(red: 0x0A / 255, green: 0x84 / 255, blue: 0xFF / 255)
 
-/// Quest-Farbe aus „RRGGBB“, ohne Quest der Akzent.
+/// Farben des Sonnenthemas (Werte wie im Fokus „Horizont“), hell und dunkel.
+private enum Sky {
+    static let background = color(light: 0xEEE6DD, dark: 0x070C1A)
+    static let ink = color(light: 0x575279, dark: 0xE6EAFB)
+    static let ground = color(light: 0x5FA3DC, dark: 0x409CFF)
+    static let gold = color(light: 0xE9A90F, dark: 0xFFD54A)
+    static let glow = color(light: 0xFFD23C, dark: 0xFFD54A)
+    static let core = color(light: 0xFFE58F, dark: 0xFFEBA6)
+    static let control = color(light: 0xF8F6F4, dark: 0x23304F)
+    static let controlIcon = color(light: 0x2B2940, dark: 0xFFFFFF)
+    static let accent = color(light: 0x3561CF, dark: 0x3F6BD6)
+
+    static func color(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { trait in
+            let hex = trait.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                           green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+}
+
+/// Halbe Sonne mit Schein; die Mitte ihrer Unterkante sitzt auf der unteren rechten Ecke des Ankers.
+/// Nur Verläufe, kein Weichzeichner. Sie steht still: Von selbst laufen in Live-Aktivitäten nur
+/// Timer-Texte und Fortschrittsbalken.
+private struct Sun: View {
+    let radius: CGFloat
+    let glow: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(stops: [.init(color: Sky.glow.opacity(0.5), location: 0),
+                                             .init(color: Sky.glow.opacity(0.27), location: 0.3),
+                                             .init(color: Sky.glow.opacity(0.07), location: 0.65),
+                                             .init(color: Sky.glow.opacity(0), location: 1)],
+                                     center: .center, startRadius: 0, endRadius: glow))
+            half(radius + 11).fill(Sky.glow.opacity(0.22))
+            half(radius).fill(RadialGradient(colors: [Sky.core, Sky.gold], center: .center,
+                                             startRadius: 0, endRadius: radius))
+        }
+        .frame(width: 2 * glow, height: 2 * glow)
+        .offset(x: glow, y: glow)
+        .frame(width: 0, height: 0, alignment: .bottomTrailing)
+        .accessibilityHidden(true)
+    }
+
+    private func half(_ radius: CGFloat) -> some Shape {
+        Circle().trim(from: 0.5, to: 1).size(width: 2 * radius, height: 2 * radius)
+            .offset(x: glow - radius, y: glow - radius)
+    }
+}
+
+/// Quest-Farbe aus „RRGGBB“ passend zu Hell/Dunkel, ohne Quest der Akzent.
 private func questColor(_ state: TimerActivityAttributes.ContentState) -> Color {
-    guard let raw = state.questColorHex, let hex = UInt32(raw, radix: 16) else { return accent }
-    return Color(red: Double((hex >> 16) & 0xFF) / 255,
-                 green: Double((hex >> 8) & 0xFF) / 255,
-                 blue: Double(hex & 0xFF) / 255)
+    guard let raw = state.questColorHex, let dark = UInt32(raw, radix: 16) else { return Sky.accent }
+    let light = state.questColorLightHex.flatMap { UInt32($0, radix: 16) }
+    return Sky.color(light: light ?? dark, dark: dark)
 }
 
 /// Quest mit Farbpunkt, 13 pt.
@@ -119,7 +214,7 @@ private struct QuestLabel: View {
     }
 }
 
-/// Pomodoro-Phase, 13 pt, 65 % Weiß.
+/// Pomodoro-Phase, 13 pt, 75 % der Textfarbe.
 private struct PhaseLabel: View {
     let state: TimerActivityAttributes.ContentState
 
@@ -127,20 +222,8 @@ private struct PhaseLabel: View {
         if let phase = state.phaseLabel {
             Text(phase)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.65))
+                .opacity(0.75)
                 .lineLimit(1)
-        }
-    }
-}
-
-private struct StatusLabel: View {
-    let state: TimerActivityAttributes.ContentState
-
-    var body: some View {
-        if state.pausedAt != nil {
-            Label("Pausiert", systemImage: "pause.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.65))
         }
     }
 }
@@ -172,35 +255,36 @@ private struct TimerText: View {
     }
 }
 
-/// Start/Pause, Stopp und Abschließen als runde Knöpfe (40 pt, #2A2A2C, Design-System 5.18).
+/// Stopp, Start/Pause und Abschließen als runde Knöpfe, mittig (Design-System 5.18).
 private struct ControlButtons: View {
     let state: TimerActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 21) {
+            button("Stoppen", symbol: "stop.fill", action: .stop)
             button(state.pausedAt == nil ? "Pausieren" : "Fortsetzen",
                    symbol: state.pausedAt == nil ? "pause.fill" : "play.fill",
-                   action: .togglePause)
-            button("Stoppen", symbol: "stop.fill", action: .stop)
-            Spacer()
+                   action: .togglePause, isMain: true)
             button("Abschließen", symbol: "checkmark", action: .complete)
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func button(_ title: String, symbol: String, action: TimerControlIntent.Action) -> some View {
+    private func button(_ title: String, symbol: String, action: TimerControlIntent.Action,
+                        isMain: Bool = false) -> some View {
         Button(intent: TimerControlIntent(action)) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x2C / 255)))
+                .font(.system(size: isMain ? 18 : 15, weight: .semibold))
+                .foregroundStyle(isMain ? .white : Sky.controlIcon)
+                .frame(width: isMain ? 42 : 40, height: isMain ? 42 : 40)
+                .background(Circle().fill(isMain ? Sky.accent : Sky.control))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 }
 
-/// Fortschritt bis zum Ziel in Quest-Farbe.
+/// Fortschritt bis zum Ziel in Gold, zugleich der Horizont.
 private struct TimerProgress: View {
     let state: TimerActivityAttributes.ContentState
 
@@ -217,6 +301,6 @@ private struct TimerProgress: View {
                 }
             }
         }
-        .tint(questColor(state))
+        .tint(Sky.gold)
     }
 }

@@ -124,6 +124,8 @@ enum QuestColor: String, CaseIterable, Codable, Identifiable {
     var onBlack: Color { Color(hex: hex.dark) }
     /// Dunkel-Variante als Hex-Text (z. B. für Vorssaints Insel).
     var onBlackHex: String { String(format: "%06X", hex.dark) }
+    /// Hell-Variante als Hex-Text (Live-Aktivität auf dem hellen Sperrbildschirm).
+    var onLightHex: String { String(format: "%06X", hex.light) }
 
     #if canImport(UIKit)
     /// Quest-Punkt für Menüs auf iPhone und iPad: Menüs färben Symbole sonst in der Akzentfarbe ein.
