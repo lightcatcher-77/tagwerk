@@ -89,6 +89,7 @@ struct TimerLiveActivity: Widget {
                                 .minimumScaleFactor(0.7)
                                 .padding(.trailing, 64)   // Platz für die Sonne
                             TimerProgress(state: state, isStale: context.isStale)
+                                .padding(.horizontal, -11)   // weiter außen schneidet iOS ab
                                 .frame(height: 10)
                         }
                         .background(alignment: .bottomTrailing) {
