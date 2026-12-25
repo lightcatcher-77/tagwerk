@@ -45,6 +45,36 @@ enum SettingDefault {
     static let rounds = 4
 }
 
+/// Hält den Tagesbeginn über den iCloud-Schlüsselspeicher auf allen Geräten gleich.
+@MainActor
+enum DayStartSync {
+    private static let store = NSUbiquitousKeyValueStore.default
+
+    static func start() {
+        NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main
+        ) { _ in MainActor.assumeIsolated { pull() } }
+        store.synchronize()
+        if store.object(forKey: SettingKey.dayStartMinutes) != nil {
+            pull()
+        } else if let minutes = UserDefaults.standard.object(forKey: SettingKey.dayStartMinutes) as? Int {
+            // Nur eine selbst gewählte Uhrzeit hochladen; der Standardwert überschreibt nichts.
+            push(minutes)
+        }
+    }
+
+    static func push(_ minutes: Int) {
+        store.set(minutes, forKey: SettingKey.dayStartMinutes)
+        store.synchronize()
+    }
+
+    private static func pull() {
+        guard let minutes = store.object(forKey: SettingKey.dayStartMinutes) as? Int,
+              minutes != Day.startMinutes else { return }
+        UserDefaults.standard.set(minutes, forKey: SettingKey.dayStartMinutes)
+    }
+}
+
 struct SettingsView: View {
     @AppStorage(SettingKey.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(SettingKey.completionSound) private var completionSound = true
@@ -80,7 +110,8 @@ struct SettingsView: View {
                                 Text(String(format: "%02d:%02d", minute / 60, minute % 60)).tag(minute)
                             }
                         }
-                        Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag.")
+                        .onChange(of: dayStartMinutes) { DayStartSync.push(dayStartMinutes) }
+                        Text("Bis zu dieser Uhrzeit gehören Zeiten zum vorherigen Tag. Gilt auf allen deinen Geräten.")
                             .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
                     Section("Aufgaben") {

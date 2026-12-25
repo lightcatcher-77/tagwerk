@@ -38,6 +38,7 @@ struct TagwerkApp: App {
         #if DEBUG
         TheoSync.importDebugPairing()
         #endif
+        DayStartSync.start()
         Font.registerTagwerkFonts()
         #if os(iOS)
         Font.applyNavigationTitleFont()
@@ -280,6 +281,7 @@ struct RootView: View {
         .task(id: scenePhase) {
             guard scenePhase != .background else { return }
             if scenePhase == .active {
+                NSUbiquitousKeyValueStore.default.synchronize()
                 timer.refresh()
                 DeviceReminderStore.shared.refresh()
                 await SystemFocusFilter.shared.refresh()
