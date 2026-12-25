@@ -83,7 +83,10 @@ struct TimerLiveActivity: Widget {
                     .foregroundStyle(accent)
                     .frame(width: 46)
             } minimal: {
-                TimerProgress(state: state).progressViewStyle(.circular)
+                TimerText(state: state)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 40)
             }
         }
     }
