@@ -38,7 +38,7 @@ struct TimerLiveActivity: Widget {
                 }
                 .padding(.top, 13)
                 .frame(height: 88, alignment: .top)
-                ControlButtons(state: state)
+                ControlButtons(state: state, size: 48, mainSize: 54)
                     .frame(height: 72)
             }
             .padding(.horizontal, 16)
@@ -94,7 +94,7 @@ struct TimerLiveActivity: Widget {
                         .background(alignment: .bottomTrailing) {
                             Sun(radius: 17, glow: 37).offset(x: -26, y: -5)
                         }
-                        ControlButtons(state: state)
+                        ControlButtons(state: state, size: 44, mainSize: 48)
                             .background {
                                 // Boden unter dem Horizont, läuft nach allen Seiten ins Schwarz aus.
                                 LinearGradient(colors: [Sky.ground.opacity(0.2), .clear],
@@ -250,9 +250,11 @@ private struct TimerText: View {
 /// Stopp, Start/Pause und Abschließen als runde Knöpfe, mittig (Design-System 5.18).
 private struct ControlButtons: View {
     let state: TimerActivityAttributes.ContentState
+    let size: CGFloat
+    let mainSize: CGFloat
 
     var body: some View {
-        HStack(spacing: 21) {
+        HStack(spacing: 20) {
             button("Stoppen", symbol: "stop.fill", action: .stop)
             button(state.pausedAt == nil ? "Pausieren" : "Fortsetzen",
                    symbol: state.pausedAt == nil ? "pause.fill" : "play.fill",
@@ -266,9 +268,9 @@ private struct ControlButtons: View {
                         isMain: Bool = false) -> some View {
         Button(intent: TimerControlIntent(action)) {
             Image(systemName: symbol)
-                .font(.system(size: isMain ? 18 : 15, weight: .semibold))
+                .font(.system(size: isMain ? 22 : 18, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: isMain ? 42 : 40, height: isMain ? 42 : 40)
+                .frame(width: isMain ? mainSize : size, height: isMain ? mainSize : size)
                 .background { GlassCircle(tint: isMain ? Sky.accent : nil) }
         }
         .buttonStyle(.plain)
