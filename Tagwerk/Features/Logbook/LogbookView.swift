@@ -137,6 +137,7 @@ struct ManualEntrySheet: View {
     @State private var choosing: Choice?
     @State private var editingTime: TimeField?
     @State private var showsDate = false
+    @State private var detent = PresentationDetent.fraction(0.7)
     @State private var quest: Quest?
     @State private var start: Date
     @State private var end: Date
@@ -256,7 +257,7 @@ struct ManualEntrySheet: View {
                 self.task = nil
             }
         }
-        .presentationDetents([.fraction(0.7), .large])
+        .presentationDetents([.fraction(0.7), .large], selection: $detent)
         #if os(macOS)
         .frame(minWidth: TW.Size.sheetMinWidth, minHeight: TW.Size.sheetMinHeight)
         #endif
@@ -541,6 +542,7 @@ struct ManualEntrySheet: View {
                 editingTime = isOpen ? nil : field
                 choosing = nil
             }
+            if !isOpen { detent = .large }   // sonst ist das Zeit-Rad unten abgeschnitten
         } label: {
             VStack(alignment: field == .start ? .leading : .trailing, spacing: 0) {
                 Text(field == .end && !Calendar.current.isDate(start, inSameDayAs: end)
