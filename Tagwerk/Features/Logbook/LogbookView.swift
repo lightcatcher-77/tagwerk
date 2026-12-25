@@ -208,7 +208,7 @@ struct ManualEntrySheet: View {
     private var pickableTasks: [TaskItem] {
         let candidates = limitsTasksToStartDay ? tasks.filter {
             $0.day.map { Calendar.current.isDate($0, inSameDayAs: Day.label(for: start)) } == true
-        } : Array(tasks.prefix(40))
+        } : Array(tasks.filter { $0.habit == nil }.prefix(40))   // Habit-Erledigungen verdrängten sonst die Aufgaben
         if let task, !candidates.contains(task) { return candidates + [task] }
         return candidates
     }
