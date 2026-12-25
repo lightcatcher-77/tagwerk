@@ -144,6 +144,7 @@ private enum Sky {
     static let ground = color(0x409CFF)
     static let gold = color(0xFFD54A)
     static let core = color(0xFFEBA6)
+    static let control = color(0x23304F)
     static let accent = color(0x3F6BD6)
 
     static func color(_ hex: UInt32) -> Color {
@@ -271,30 +272,10 @@ private struct ControlButtons: View {
                 .font(.system(size: isMain ? 22 : 18, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: isMain ? mainSize : size, height: isMain ? mainSize : size)
-                .background { GlassCircle(tint: isMain ? Sky.accent : nil) }
+                .background(Circle().fill(isMain ? Sky.accent : Sky.control))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-    }
-}
-
-/// Nachgebautes Glas aus Verläufen: durchscheinende Fläche, Lichtkante oben, Reflex unten.
-/// Echtes Glas (glassEffect, buttonStyle(.glass)) lässt in Live-Aktivitäten den ganzen Knopf verschwinden (iOS 27.2).
-private struct GlassCircle: View {
-    var tint: Color?
-
-    var body: some View {
-        Circle()
-            .fill(tint?.opacity(0.75) ?? .clear)
-            .overlay {
-                Circle().fill(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.10), .white.opacity(0.16)],
-                                             startPoint: .top, endPoint: .bottom))
-            }
-            .overlay {
-                Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.12), .white.opacity(0.40)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing),
-                                      lineWidth: 1)
-            }
     }
 }
 
