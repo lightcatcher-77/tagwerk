@@ -82,7 +82,7 @@ struct TaskRow: View {
         let choices: [UIMenuElement] = [UIAction(title: "Sonstiges") { _ in
             task.quest = nil; task.deliverable = nil
         }] + menuQuests.map { quest in
-            UIAction(title: quest.name, image: quest.color.menuDotImage) { _ in
+            UIAction(title: quest.compactName, image: quest.color.menuDotImage) { _ in
                 task.quest = quest; task.deliverable = nil
             }
         }
@@ -94,6 +94,16 @@ struct TaskRow: View {
         return UIMenu(children: items)
     }
     #endif
+
+    private func activateCard() {
+        if app.selecting {
+            app.toggleSelection(task)
+        } else if startsSelectionByModifier {
+            app.beginSelection(with: task)
+        } else {
+            editing = true
+        }
+    }
 
     private var card: some View {
         TaskCard(task: task, isActive: timer.isCurrent(task),
@@ -107,15 +117,7 @@ struct TaskRow: View {
                  drawsSurface: !showsDragHandle,
                  contextMenuContent: cardMenuContent)
         .clipShape(RoundedRectangle.tw(TW.Radius.card))
-        .onTapGesture {
-            if app.selecting {
-                app.toggleSelection(task)
-            } else if startsSelectionByModifier {
-                app.beginSelection(with: task)
-            } else {
-                editing = true
-            }
-        }
+        .onTapGesture(perform: activateCard)
         .onHover { inside in
             if inside { app.hoveredTask = task } else if app.hoveredTask === task { app.hoveredTask = nil }
         }
@@ -150,6 +152,7 @@ struct TaskRow: View {
     private var accessibleCard: some View {
         popoverCard
         .accessibilityElement(children: .combine)
+        .accessibilityAction(.default, activateCard)
         .accessibilityAction(named: "Timer starten") { TaskActions.startTimer(task, timer: timer, toasts: toasts) }
         .accessibilityAction(named: "Datum wählen") { pickingDate = true }
         .accessibilityAction(named: task.isDone ? "Nicht erledigt" : "Erledigt") {
@@ -159,7 +162,7 @@ struct TaskRow: View {
             let isToday = task.day.map { Calendar.current.isDate($0, inSameDayAs: Day.today) } == true
             TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
         }
-        .accessibilityAction(named: "Irgendwann") { TaskActions.move(task, to: nil, toasts: toasts) }
+        .accessibilityAction(named: "Kein Datum") { TaskActions.move(task, to: nil, toasts: toasts) }
     }
 
     private var row: some View {
@@ -275,7 +278,7 @@ struct TaskRow: View {
                     TaskActions.move(task, to: isToday ? Day.adding(1) : Day.today, toasts: toasts)
                 }
                 if task.day != nil {
-                    Button("Irgendwann", systemImage: Icon.backlog) {
+                    Button("Kein Datum", systemImage: Icon.backlog) {
                         TaskActions.move(task, to: nil, toasts: toasts)
                     }
                     .tint(.twWarning)
@@ -317,7 +320,7 @@ struct TaskMenu: View {
                     task.quest = q
                     task.deliverable = nil
                 } label: {
-                    q.color.menuLabel(q.name)
+                    q.color.menuLabel(q.compactName)
                 }
             }
         } label: {

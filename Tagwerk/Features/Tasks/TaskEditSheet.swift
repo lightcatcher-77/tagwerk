@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+#if os(macOS)
+import AppKit
+#endif
 
 /// Gemeinsame Schreibfläche auf iPhone, iPad und Mac.
 struct TaskEditSheet: View {
@@ -22,6 +25,7 @@ struct TaskEditSheet: View {
     @State private var notes: String
     @State private var notesFormat: Data?
     @State private var plans: [TaskPlanDraft]
+    @State private var entriesExpanded: Bool?
     @State private var removedEntries: Set<PersistentIdentifier> = []
     @State private var showsDate = false
     @State private var showsAssignment = false
@@ -105,10 +109,12 @@ struct TaskEditSheet: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
         }
+        .presentationBackgroundInteraction(.disabled)
         #if os(iOS)
         .presentationDetents([.large])
         #else
         .frame(minWidth: 760, minHeight: 600)
+        .background { TaskSheetOutsideClick { dismiss() } }
         #endif
         .onAppear {
             if let task { TheoSync.shared.beginNoteEditing(task.uid) }
@@ -189,7 +195,7 @@ struct TaskEditSheet: View {
             HStack(spacing: TW.Space.dot) {
                 Circle().fill(quest?.color.color ?? Color.twTextSecondary)
                     .frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-                Text(deliverable.map { "\(quest?.name ?? "") · \($0.name)" } ?? quest?.name ?? "Sonstiges")
+                Text(deliverable.map { "\(quest?.compactName ?? "") · \($0.name)" } ?? quest?.compactName ?? "Sonstiges")
                     .lineLimit(1)
                 Image(systemName: "chevron.down").font(.twCaption).foregroundStyle(Color.twTextSecondary)
             }
@@ -220,7 +226,7 @@ struct TaskEditSheet: View {
                 VStack(alignment: .leading, spacing: TW.Space.xs) {
                     assignmentRow("Sonstiges", color: .twTextSecondary, selected: quest == nil) { selectQuest(nil) }
                     ForEach(quests) { item in
-                        assignmentRow(item.name, color: item.color.color, selected: quest == item) { selectQuest(item) }
+                        assignmentRow(item.compactName, color: item.color.color, selected: quest == item) { selectQuest(item) }
                     }
                 }
             }
@@ -287,7 +293,7 @@ struct TaskEditSheet: View {
 
     private var dateChip: some View {
         Button { showsDate = true } label: {
-            Label(someday ? "Irgendwann" : TWFormat.shortDay(day), systemImage: Icon.week)
+            Label(someday ? "Kein Datum" : TWFormat.shortDay(day), systemImage: Icon.week)
                 .taskChip()
         }
         .twPlainButtonStyle(in: Capsule())
@@ -374,31 +380,50 @@ struct TaskEditSheet: View {
             if let task {
                 let entries = (task.entries ?? []).filter { !$0.isTimerPending && !removedEntries.contains($0.persistentModelID) }
                     .sorted { $0.start > $1.start }
-                sectionLabel("Erfasst")
-                    .padding(.top, TW.Space.m)
+                let expanded = entriesExpanded ?? (entries.count <= 3)
                 if entries.isEmpty {
+                    sectionLabel("Erfasst")
+                        .padding(.top, TW.Space.m)
                     Text("Keine Zeiträume erfasst")
                         .font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                }
-                ForEach(entries) { entry in
-                    HStack(spacing: TW.Space.s) {
-                        VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                            Text(TWFormat.shortDay(entry.start))
-                            Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end)) · \(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))")
-                                .monospacedDigit()
+                } else {
+                    Button {
+                        withAnimation(.snappy) { entriesExpanded = !expanded }
+                    } label: {
+                        HStack(spacing: TW.Space.xs) {
+                            Image(systemName: "chevron.right")
+                                .rotationEffect(.degrees(expanded ? 90 : 0))
+                                .font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                                .accessibilityHidden(true)
+                            sectionLabel("Erfasst (\(entries.count))")
                         }
-                        .font(.twMeta)
-                        Spacer()
-                        Button("Erfassten Zeitraum entfernen", systemImage: Icon.close) {
-                            removedEntries.insert(entry.persistentModelID)
-                        }
-                        .labelStyle(.iconOnly).twPlainButtonStyle()
-                        .foregroundStyle(Color.twTextSecondary)
-                        .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        .frame(maxWidth: .infinity, minHeight: TW.Size.tapTarget, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, TW.Space.m)
-                    .padding(.vertical, TW.Space.xs)
-                    .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.field))
+                    .twPlainButtonStyle()
+                    .accessibilityValue(expanded ? "Ausgeklappt" : "Eingeklappt")
+                }
+                if expanded {
+                    ForEach(entries) { entry in
+                        HStack(spacing: TW.Space.s) {
+                            VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                                Text(TWFormat.shortDay(entry.start))
+                                Text("\(TWFormat.clock(entry.start))–\(TWFormat.clock(entry.end)) · \(TWFormat.duration(TWFormat.span(from: entry.start, to: entry.end)))")
+                                    .monospacedDigit()
+                            }
+                            .font(.twMeta)
+                            Spacer()
+                            Button("Erfassten Zeitraum entfernen", systemImage: Icon.close) {
+                                removedEntries.insert(entry.persistentModelID)
+                            }
+                            .labelStyle(.iconOnly).twPlainButtonStyle()
+                            .foregroundStyle(Color.twTextSecondary)
+                            .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                        }
+                        .padding(.horizontal, TW.Space.m)
+                        .padding(.vertical, TW.Space.xs)
+                        .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.field))
+                    }
                 }
                 HStack(spacing: TW.Space.xs) {
                     Text("Erfasst \(TWFormat.duration(entries.reduce(0) { $0 + TWFormat.span(from: $1.start, to: $1.end) }))")
@@ -515,6 +540,44 @@ struct TaskEditSheet: View {
         if dismissAfter { dismiss() }
     }
 }
+
+#if os(macOS)
+/// Das native Mac-Sheet sperrt den Hintergrund, schließt sich aber bei einem Klick darauf nicht selbst.
+private struct TaskSheetOutsideClick: NSViewRepresentable {
+    let dismiss: () -> Void
+
+    final class Coordinator {
+        var monitor: Any?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak view] event in
+            guard let sheet = view?.window, sheet.attachedSheet == nil else { return event }
+            // Auch aus dem Logbuch kann ein weiteres Sheet geöffnet werden.
+            // Nur Klicks auf die Elternfenster abfangen, Popover und andere Fenster bleiben bedienbar.
+            var parent = sheet.sheetParent
+            while let window = parent {
+                if event.window === window {
+                    dismiss()
+                    return nil
+                }
+                parent = window.sheetParent
+            }
+            return event
+        }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        if let monitor = coordinator.monitor { NSEvent.removeMonitor(monitor) }
+    }
+}
+#endif
 
 private struct TaskPlanDraft: Identifiable {
     let id = UUID()

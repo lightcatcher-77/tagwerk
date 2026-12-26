@@ -23,7 +23,7 @@ final class AppState {
     var planInputActive = false
     /// Geplant-Ablage des Kalenders (Chip und Ablage liegen in `ControlLayer`).
     let tray = PlannedTrayModel()
-    /// Eingeklappte Quest-Gruppen in Ablage und „Irgendwann“-Spalte (je Bereich getrennt, nur für diese Sitzung).
+    /// Eingeklappte Quest-Gruppen in Ablage und „Kein Datum“-Spalte (je Bereich getrennt, nur für diese Sitzung).
     var collapsedGroups: Set<String> = []
     var showFocus = false
     var showSettings = false

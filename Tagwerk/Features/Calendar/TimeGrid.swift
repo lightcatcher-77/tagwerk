@@ -243,7 +243,7 @@ struct DayTimeline: View {
         }
         func makePlan(_ box: Timebox) -> CalendarBlock {
             CalendarBlock(id: box.persistentModelID, start: box.start, end: box.end,
-                          title: box.task?.title ?? box.quest?.name ?? "Quest",
+                          title: box.task?.title ?? box.quest?.compactName ?? "Quest",
                           color: box.quest?.color.color ?? (box.task != nil ? Color.twTextSecondary : Color.twAccent),
                           onColor: box.quest?.color.onColor ?? .twOnAccent,
                           done: box.task?.isDone == true, quest: box.quest, entry: nil, timebox: box)
@@ -813,6 +813,7 @@ struct DayTimeline: View {
                                 .contentShape(Rectangle())
                         }
                         .twPlainButtonStyle()
+                        .twCheckboxPointer()
                         .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
                     }
                     VStack(alignment: .leading, spacing: 0) {
@@ -903,7 +904,7 @@ struct DayTimeline: View {
                     Text(item.title).font(.twSection).lineLimit(2)
                     Text(item.planned ? "\(plans.count) geplante Abschnitte" : "\(TWFormat.duration(recorded)) erfasst · \(count) \(count == 1 ? "Abschnitt" : "Abschnitte")")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
-                    if let quest = item.quest { QuestChip(name: quest.name, color: quest.color) }
+                    if let quest = item.quest { QuestChip(name: quest.compactName, color: quest.color) }
                 }
                 Spacer(minLength: 0)
             }
@@ -1123,7 +1124,7 @@ struct DayTimeline: View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
             Text(item.title).font(.twSection)
             if let quest = item.quest {
-                QuestChip(name: quest.name, color: quest.color)
+                QuestChip(name: quest.compactName, color: quest.color)
             } else {
                 Text("Sonstiges").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
@@ -1293,6 +1294,7 @@ struct DayTimeline: View {
                         .contentShape(Rectangle())
                 }
                 .twPlainButtonStyle()
+                .twCheckboxPointer()
                 .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
             }
             if height >= TW.Size.timeBlockTitleMinHeight {
@@ -1575,6 +1577,7 @@ struct BlockCallout: View {
                         .foregroundStyle(task.isDone ? Color.twSuccess : color)
                 }
                 .twPlainButtonStyle()
+                .twCheckboxPointer()
                 .accessibilityLabel(task.isDone ? "Als offen markieren" : "Erledigt")
             }
             Text(title).font(.twCaption).lineLimit(1).minimumScaleFactor(0.82)

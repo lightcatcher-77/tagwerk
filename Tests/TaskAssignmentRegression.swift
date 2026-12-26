@@ -23,6 +23,10 @@ struct TaskAssignmentRegression {
         let again = try save("Prüfen #job suche /ERSTER ENTWURF")
         precondition(again.quest == first.quest && again.deliverable == first.deliverable)
 
+        first.quest?.shortName = "Jobs"
+        let byShortName = try save("Einreichen #jobs /Erster Entwurf")
+        precondition(byShortName.quest == first.quest && byShortName.deliverable == first.deliverable)
+
         let more = try save("Zeugnis sammeln /Anlagen", quest: first.quest)
         precondition(more.quest == first.quest && more.deliverable?.quest == first.quest)
         precondition(first.quest?.sortedDeliverables.count == 2)

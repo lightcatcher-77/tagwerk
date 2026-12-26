@@ -532,7 +532,7 @@ struct TargetDock: View {
         }
         if raw == AblageTray.questPayload, let quest = app.tray.draggedQuest {
             guard let task = (quest.tasks ?? []).filter({ !$0.isDone && $0.day == nil }).sorted(by: { $0.sortIndex < $1.sortIndex }).first else {
-                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.compactName)“")
                 return false
             }
             TaskActions.move(task, to: day, toasts: toasts)

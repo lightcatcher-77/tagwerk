@@ -15,7 +15,8 @@ struct QuestCard: View {
             HStack(alignment: .top, spacing: TW.Space.s) {
                 QuestTile(quest: quest, size: TW.Size.questTile)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(quest.name).font(.twTask.weight(.semibold)).lineLimit(2)
+                    Text(quest.compactName).font(.twTask.weight(.semibold))
+                        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                     if let done = quest.completedAt {
                         Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
                             .font(.twMeta).foregroundStyle(Color.twSuccess)

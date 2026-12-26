@@ -9,6 +9,7 @@ import SwiftData
 final class Quest {
     var theoID: UUID?
     var name: String = ""
+    var shortName: String?
     var colorRaw: String = QuestColor.mint.rawValue
     var symbol: String = "flag.fill"
     var targetDate: Date?
@@ -36,6 +37,12 @@ final class Quest {
         self.colorRaw = color.rawValue
         self.targetDate = targetDate
         self.sortIndex = Int(Date.now.timeIntervalSince1970)
+    }
+
+    var compactName: String {
+        guard let title = shortName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return name }
+        return title
     }
 
     var color: QuestColor { QuestColor(rawValue: colorRaw) ?? .mint }
@@ -95,7 +102,7 @@ final class TaskItem {
     /// Stabile Kennung, z. B. für Ziehen & Ablegen und den laufenden Timer.
     var uid: UUID = UUID()
     var title: String = ""
-    /// Geplanter Tag (Tagesanfang); nil = „Irgendwann“ (Backlog).
+    /// Geplanter Tag (Tagesanfang); nil = „Kein Datum“ (Backlog).
     var day: Date?
     var sortIndex: Int = 0
     /// Geschätzte Dauer in Minuten, 0 = keine Angabe.

@@ -16,11 +16,11 @@ enum AblageTab: String, CaseIterable {
     let gripFrame = PassthroughSubject<(point: CGPoint, seconds: TimeInterval), Never>()
     #endif
     var state: PlannedTray = .closed
-    /// Wer die Ablage gerade nutzt: Kalender („Geplant“, Ziel Uhrzeit), Plan („Irgendwann“) oder Start (Ziel Tag).
+    /// Wer die Ablage gerade nutzt: Kalender („Geplant“, Ziel Uhrzeit), Plan („Kein Datum“) oder Start (Ziel Tag).
     var title = "Geplant"
     /// Nur der Kalender meldet die Position beim Ziehen; im Plan gibt es keinen Abbruch-Weg 1, ein Tipp auf den Chip öffnet wieder.
     var tracksHover = true
-    /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Start/Plan: Irgendwann).
+    /// Aufgaben für den Reiter „Aufgaben“ (Kalender: geplant für den gewählten Tag, Start/Plan: Kein Datum).
     var tasks: [TaskItem] = []
     var reminders: [DeviceReminder] = []
     var draggedReminder: DeviceReminder?
@@ -87,7 +87,7 @@ enum AblageTab: String, CaseIterable {
         if let task = draggedTask { return (task.title, Self.minutes(task), task.quest?.color.color ?? Color.twAccent) }
         if let reminder = draggedReminder { return (reminder.title, 30, reminder.color) }
         if let habit = draggedHabit { return (habit.name, habit.durationMinutes, habit.quest?.color.color ?? Color.twAccent) }
-        if let quest = draggedQuest { return (quest.name, Self.questMinutes, quest.color.color) }
+        if let quest = draggedQuest { return (quest.compactName, Self.questMinutes, quest.color.color) }
         return nil
     }
 
@@ -300,7 +300,7 @@ struct AblageTray: View {
         let texts: [(String, String)] = switch tab {
         case .tasks: visibleTasks.map { ($0.title, "") } + model.reminders.map { ($0.title, "") }
         case .habits: habits.map { ($0.name, Self.habitSubtitle) }
-        case .quests: quests.map { ($0.name, questSubtitle) }
+        case .quests: quests.map { ($0.compactName, questSubtitle) }
         }
         return (texts.map { AblageCard.height(title: $0.0, subtitle: $0.1, textScale: textScale) }.max() ?? 0) + 12
     }
@@ -492,13 +492,13 @@ struct AblageTray: View {
                     if isEmpty { empty("Noch keine Habits") }
                 case .quests:
                     ForEach(Array(quests.enumerated()), id: \.element.id) { index, quest in
-                        AblageCard(title: quest.name, subtitle: questSubtitle, color: quest.color.color,
+                        AblageCard(title: quest.compactName, subtitle: questSubtitle, color: quest.color.color,
                                    symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest)
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(quest) }
                                 return NSItemProvider(object: Self.questPayload as NSString)
                             } preview: {
-                                AblageCard(title: quest.name, subtitle: questSubtitle, color: quest.color.color,
+                                AblageCard(title: quest.compactName, subtitle: questSubtitle, color: quest.color.color,
                                            symbol: "flag.fill", tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }
@@ -680,7 +680,7 @@ struct AblageSidePanel: View {
                         }
                     case .quests:
                         ForEach(quests) { quest in
-                            AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
+                            AblageCard(title: quest.compactName, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
                                        symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest, width: cardWidth)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {
@@ -748,7 +748,7 @@ struct PlanningQuickDropPopover: View {
                 }
             }
             if showUnscheduled {
-                target("Irgendwann") {
+                target("Kein Datum") {
                     guard let task = app.tray.draggedTask, !task.isDone else { return false }
                     app.tray.moveTasks(task, to: nil, toasts: toasts)
                     app.tray.finishDrag(reopen: false)
@@ -795,7 +795,7 @@ struct PlanningQuickDropPopover: View {
         }
         if raw == AblageTray.questPayload, let quest = app.tray.draggedQuest {
             guard let task = (quest.tasks ?? []).filter({ !$0.isDone && $0.day == nil }).sorted(by: { $0.sortIndex < $1.sortIndex }).first else {
-                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.compactName)“")
                 return false
             }
             TaskActions.move(task, to: day, toasts: toasts)
@@ -812,7 +812,7 @@ struct PlanningQuickDropPopover: View {
     }
 }
 
-/// Aufgaben einer Quest (nil = ohne Quest) für die einklappbaren Gruppen in Ablage und „Irgendwann“-Spalte.
+/// Aufgaben einer Quest (nil = ohne Quest) für die einklappbaren Gruppen in Ablage und „Kein Datum“-Spalte.
 struct QuestGroup: Identifiable {
     let quest: Quest?
     let tasks: [TaskItem]
@@ -839,7 +839,7 @@ struct QuestGroupHeader: View {
     let toggle: () -> Void
 
     var body: some View {
-        let name = group.quest?.name ?? "Ohne Quest"
+        let name = group.quest?.compactName ?? "Ohne Quest"
         Button(action: toggle) {
             HStack(spacing: 6) {
                 Circle().fill(group.quest?.color.color ?? Color.twTextSecondary).frame(width: 10, height: 10)
@@ -973,7 +973,7 @@ private struct SomedayFilterButton: View {
         }
         .twPlainButtonStyle()
         .foregroundStyle(hideSomeday ? Color.twAccentText : Color.twTextSecondary)
-        .help(hideSomeday ? "Irgendwann-Aufgaben einblenden" : "Irgendwann-Aufgaben ausblenden")
-        .accessibilityLabel(hideSomeday ? "Irgendwann-Aufgaben einblenden" : "Irgendwann-Aufgaben ausblenden")
+        .help(hideSomeday ? "Aufgaben ohne Datum einblenden" : "Aufgaben ohne Datum ausblenden")
+        .accessibilityLabel(hideSomeday ? "Aufgaben ohne Datum einblenden" : "Aufgaben ohne Datum ausblenden")
     }
 }

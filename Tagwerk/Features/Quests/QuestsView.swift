@@ -119,6 +119,7 @@ struct NewQuestSheet: View {
     @Environment(\.modelContext) private var context
     @Query private var quests: [Quest]
     @State private var name = ""
+    @State private var shortName = ""
     @State private var color: QuestColor?
     @State private var hasTarget = false
     @State private var hasPensum = false
@@ -135,8 +136,12 @@ struct NewQuestSheet: View {
             Form {
                 Group {
                     Section {
-                        TextField("Name, z. B. „Fit im Winter“", text: $name)
+                        TextField("Haupttitel, z. B. „Fit im Winter“", text: $name)
                             .font(.twTask)
+                        TextField("Kurztitel (optional)", text: $shortName)
+                            .font(.twTask)
+                    } footer: {
+                        Text("Ohne Kurztitel wird überall der Haupttitel angezeigt.")
                     }
                     Section("Farbe") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: TW.Space.s) {
@@ -201,6 +206,7 @@ struct NewQuestSheet: View {
     private func load() {
         guard let quest else { return }
         name = quest.name
+        shortName = quest.shortName ?? ""
         color = quest.color
         hasTarget = quest.targetDate != nil
         if let date = quest.targetDate { target = date }
@@ -209,13 +215,17 @@ struct NewQuestSheet: View {
     }
 
     private func save() {
+        let trimmed = shortName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmed.isEmpty ? nil : trimmed
         if let quest {
             quest.name = trimmedName
+            quest.shortName = title
             quest.colorRaw = selectedColor.rawValue
             quest.targetDate = hasTarget ? target : nil
             quest.weeklyHours = hasPensum ? weeklyHours : nil
         } else {
             let new = Quest(name: trimmedName, color: selectedColor, targetDate: hasTarget ? target : nil)
+            new.shortName = title
             new.weeklyHours = hasPensum ? weeklyHours : nil
             context.insert(new)
             onCreate?(new)

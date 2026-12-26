@@ -94,6 +94,7 @@ struct TaskCard: View {
                     .font(.system(size: TW.Size.check))
                     .foregroundStyle(selection ? Color.twAccent : Color.twTextSecondary)
                     .frame(width: TW.Size.check, height: TW.Size.check)
+                    .twCheckboxPointer()
                     .accessibilityHidden(true)
             } else {
                 CheckCircle(isDone: task.isDone, color: checkColor, action: onToggleDone)
@@ -166,7 +167,7 @@ struct TaskCard: View {
                     .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let quest = task.quest {
-                QuestChip(name: quest.name, color: quest.color)
+                QuestChip(name: quest.compactName, color: quest.color)
             }
             if task.habit != nil {
                 Image(systemName: Icon.habit)

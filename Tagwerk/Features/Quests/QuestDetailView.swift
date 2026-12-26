@@ -111,6 +111,11 @@ struct QuestDetailView: View {
     var body: some View {
         List {
             header
+                #if os(macOS)
+                .listRowInsets(EdgeInsets(top: TW.Space.xs, leading: 0, bottom: TW.Space.xs, trailing: 0))
+                #else
+                .listRowInsets(EdgeInsets(top: TW.Space.xs, leading: TW.Space.m, bottom: TW.Space.xs, trailing: TW.Space.m))
+                #endif
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
@@ -121,7 +126,6 @@ struct QuestDetailView: View {
                     }
                 } header: {
                     SectionHeader(title: "Habits")
-                        .padding(.top, TW.Space.m)
                 }
             }
 
@@ -309,43 +313,83 @@ struct QuestDetailView: View {
     }
 
     private var header: some View {
-        let isLarge = typeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.m))
-                             : AnyLayout(HStackLayout(alignment: .center, spacing: TW.Space.m))
-        return layout {
-            QuestTile(quest: quest, size: TW.Size.questTileLarge)
-            VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                Text(quest.name).font(.twLargeTitle).lineLimit(isLarge ? nil : 2)
-                Group {
-                    if let done = quest.completedAt {
-                        Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
-                    } else if let target = quest.targetDate {
-                        Text("bis \(TWFormat.dayMonth(target))")
-                    }
-                    Text("\(TWFormat.duration(quest.trackedTime(since: .distantPast))) erfasst · \(TWFormat.duration(quest.trackedTime(since: weekStart))) diese Woche")
-                }
-                .font(.twMeta)
-                .foregroundStyle(Color.twTextSecondary)
+        let tile = QuestTile(quest: quest, size: TW.Size.questTileLarge)
+        let shortName = quest.compactName
+        let title = VStack(alignment: .leading, spacing: TW.Space.xxs) {
+            Text(quest.name).font(.twLargeTitle)
+            if shortName != quest.name {
+                Text(shortName)
+                    .font(.twSubheadline.weight(.semibold))
+                    .foregroundStyle(Color.twTextSecondary)
+                    .accessibilityLabel("Kurztitel: \(shortName)")
             }
-            if !isLarge { Spacer(minLength: 0) }
-            #if os(macOS)
-            moreMenu
-                .menuStyle(.button)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .menuIndicator(.hidden)
-                .labelStyle(.iconOnly)
-                .twHoverHighlight(in: Circle(), outset: TW.Space.xs)
-            #endif
-            ProgressRingTW(value: quest.progress, color: quest.color.color, size: TW.Size.ringLarge)
-                .overlay {
-                    Text("\(Int(quest.progress * 100)) %")
-                        .font(.twMeta)
-                        .monospacedDigit()
-                        .foregroundStyle(Color.twTextSecondary)
-                }
         }
-        .padding(.vertical, TW.Space.s)
+        .fixedSize(horizontal: false, vertical: true)
+        let total = "\(TWFormat.duration(quest.trackedTime(since: .distantPast))) erfasst"
+        let week = "\(TWFormat.duration(quest.trackedTime(since: weekStart))) diese Woche"
+        let details = VStack(alignment: .leading, spacing: TW.Space.xxs) {
+            if let done = quest.completedAt {
+                Text("Abgeschlossen am \(TWFormat.dayMonth(done))")
+            } else if let target = quest.targetDate {
+                Text("bis \(TWFormat.dayMonth(target))")
+            }
+            ViewThatFits(in: .horizontal) {
+                Text("\(total) · \(week)")
+                VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                    Text(total)
+                    Text(week)
+                }
+            }
+        }
+        .font(.twMeta)
+        .foregroundStyle(Color.twTextSecondary)
+
+        return ViewThatFits(in: .horizontal) {
+            if !typeSize.isAccessibilitySize {
+                HStack(spacing: TW.Space.m) {
+                    tile
+                    VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                        title
+                        details
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    headerControls(ringSize: TW.Size.ringLarge)
+                }
+            }
+            VStack(alignment: .leading, spacing: TW.Space.xs) {
+                title
+                HStack(spacing: TW.Space.s) {
+                    QuestTile(quest: quest, size: TW.Size.questTile)
+                    if !typeSize.isAccessibilitySize {
+                        details.frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    headerControls(ringSize: typeSize.isAccessibilitySize ? TW.Size.ringLarge : TW.Size.ringMedium)
+                }
+                if typeSize.isAccessibilitySize { details }
+            }
+        }
+    }
+
+    @ViewBuilder private func headerControls(ringSize: CGFloat) -> some View {
+        #if os(macOS)
+        moreMenu
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .menuIndicator(.hidden)
+            .labelStyle(.iconOnly)
+            .twHoverHighlight(in: Circle(), outset: TW.Space.xs)
+        #endif
+        ProgressRingTW(value: quest.progress, color: quest.color.color, size: ringSize)
+            .overlay {
+                Text("\(Int(quest.progress * 100)) %")
+                    .font(ringSize == TW.Size.ringMedium ? .twCaption : .twMeta)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.twTextSecondary)
+            }
     }
 
     private func habitRow(_ habit: Habit) -> some View {

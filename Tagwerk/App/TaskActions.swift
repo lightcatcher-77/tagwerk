@@ -41,7 +41,7 @@ enum TaskActions {
         timer.start(task)
     }
 
-    /// Verschiebt auf einen Tag oder nach „Irgendwann“ (nil).
+    /// Verschiebt auf einen Tag oder nach „Kein Datum“ (nil).
     static func move(_ task: TaskItem, to day: Date?, toasts: ToastCenter) {
         let previous = task.day
         let previousIndex = task.sortIndex
@@ -70,7 +70,7 @@ enum TaskActions {
         deleteAll([task], context: context, timer: timer, toasts: toasts)
     }
 
-    /// Mehrere Aufgaben auf einen Tag oder nach „Irgendwann“ (nil), mit einem gemeinsamen Undo.
+    /// Mehrere Aufgaben auf einen Tag oder nach „Kein Datum“ (nil), mit einem gemeinsamen Undo.
     static func moveAll(_ tasks: [TaskItem], to day: Date?, toasts: ToastCenter) {
         let previous = tasks.map { ($0, $0.day, $0.sortIndex) }
         let start = Int(Date.now.timeIntervalSince1970)
@@ -154,14 +154,14 @@ enum TaskActions {
     }
 
     private static func destination(for day: Date?) -> String {
-        guard let day else { return "nach „Irgendwann“" }
+        guard let day else { return "nach „Kein Datum“" }
         if Calendar.current.isDate(day, inSameDayAs: Day.today) { return "auf heute" }
         if Calendar.current.isDate(day, inSameDayAs: Day.adding(1)) { return "auf morgen" }
         return "auf \(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))"
     }
 
     private static func label(for day: Date?) -> String {
-        guard let day else { return "Nach „Irgendwann“ verschoben" }
+        guard let day else { return "Nach „Kein Datum“ verschoben" }
         if Calendar.current.isDate(day, inSameDayAs: Day.today) { return "Auf heute verschoben" }
         if Calendar.current.isDate(day, inSameDayAs: Day.adding(1)) { return "Auf morgen verschoben" }
         return "Auf \(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) verschoben"
