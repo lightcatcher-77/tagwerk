@@ -305,7 +305,7 @@ struct AblageTray: View {
 
     /// Leer nur eine schmale Zeile (der Datumsfilter bleibt erreichbar), sonst so hoch wie die höchste Karte.
     private var cardsHeight: CGFloat {
-        guard !isEmpty else { return 40 }
+        guard !isEmpty else { return TW.Size.tapTarget }
         let texts: [(String, String)] = switch tab {
         case .tasks: visibleTasks.map { ($0.title, "") } + model.reminders.map { ($0.title, "") }
         case .habits: habits.map { ($0.name, Self.habitSubtitle) }
@@ -518,7 +518,7 @@ struct AblageTray: View {
             }
             .padding(.horizontal, 10)
             .frame(height: cardsHeight)
-            .offset(y: isEmpty ? 0 : 2)   // zur Reiterzeile hin ist schon Luft
+            .offset(y: isEmpty ? 4 : 2)   // zur Reiterzeile hin ist schon Luft; leer sitzt der Datumsfilter so mittig (oben und unten 9 pt)
         }
     }
 
