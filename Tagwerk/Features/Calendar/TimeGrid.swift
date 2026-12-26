@@ -144,6 +144,8 @@ struct DayTimeline: View {
     #if os(iOS)
     @State private var heldStart: Date?
     #endif
+    /// Stufenlose Lage des neuen Blocks beim Halten; eigenes Objekt, damit nicht jedes Bild den ganzen Tag neu aufbaut.
+    @State private var hold = HoldPosition()
     /// Erst beim Loslassen gesetzt: öffnet die Bearbeitung mit der gewählten Uhrzeit.
     @State private var newEntryStart: Date?
     /// Block, dessen Details offen sind.
@@ -378,14 +380,16 @@ struct DayTimeline: View {
                                 .offset(x: place.x, y: y(start))
                         }
                         if let start = creationPreview ?? newEntryStart {
+                            // Beim Halten gleitet der Block mit dem Finger, die Uhrzeit rastet ein. Losgelassen liegt er auf ihr.
+                            let top = { creationPreview == nil ? y(start) : hold.y }
                             block(title: newKind() == .quest ? "Neue Visionszeit" : "Neue Aufgabe",
                                   color: Color.twAccent, start: start, end: newEntryEnd(start),
                                   editing: true,
                                   planned: newKind() == .quest || start >= .now)
-                                .offset(y: y(start))
+                                .modifier(FollowsFinger(y: top))
                                 .allowsHitTesting(false)
                             timeBubble("\(TWFormat.clock(start))–\(TWFormat.clock(newEntryEnd(start)))")
-                                .offset(y: max(0, y(start) - 18))
+                                .modifier(FollowsFinger { max(0, top() - 18) })
                         }
                         if isToday { nowLine(at: timeline.date) }
                         if let tray, let start = tray.hoverStart, Day.contains(start, in: day), let preview = tray.dragPreview { dropPreview(tray, start: start, preview: preview, now: timeline.date) }
@@ -410,7 +414,8 @@ struct DayTimeline: View {
         .frame(height: hourHeight * 24, alignment: .top)
         .onChange(of: day) { editing = nil; mergedList = nil }
         .onChange(of: mode) { editing = nil }
-        .onChange(of: editing) { onEditingChange?(day, editing != nil) }
+        // Auch ein neuer Block sperrt das Blättern, sonst wechselt ein seitlicher Zug beim Halten den Tag.
+        .onChange(of: editing != nil || creationPreview != nil || newEntryStart != nil) { onEditingChange?(day, $1) }
         .onDisappear { onEditingChange?(day, false) }
         // Das Ziel muss schon beim Anheben einer Erinnerung im Raster vorhanden sein.
         .onDrop(of: [.plainText], delegate: TimelineDropDelegate(tray: tray, day: day) { raw, y in
@@ -466,7 +471,8 @@ struct DayTimeline: View {
                 }
             }
             .onChanged { value in
-                if case .second(true, _) = value {
+                if case .second(true, let drag) = value {
+                    hold.y = clampedTop(y(initialStart) + (drag?.translation.height ?? 0))
                     editing = nil
                     if tray?.state == .open { tray?.state = .closed }
                 }
@@ -476,6 +482,8 @@ struct DayTimeline: View {
                 newEntryStart = creationStart(from: initialStart, translation: drag?.translation.height ?? 0)
             }
     }
+
+    private func clampedTop(_ y: CGFloat) -> CGFloat { min(max(0, y), hourHeight * 23.75) }
 
     private func creationStart(from initialStart: Date, translation: CGFloat) -> Date {
         let delta = TimeInterval(translation / hourHeight * 3600)
@@ -648,7 +656,7 @@ struct DayTimeline: View {
             .overlay(alignment: .bottomLeading) {
                 if !isReminder { timeBubble(TWFormat.clock(end)).offset(y: 20) }
             }
-            .modifier(FollowsFinger(tray: tray))
+            .modifier(FollowsFinger { tray.hoverY })
             .allowsHitTesting(false)
             .zIndex(3)   // über allen Einträgen
     }
@@ -724,7 +732,8 @@ struct DayTimeline: View {
             let start = creationStart(from: dayStart, translation: y)
             switch state {
             case .began, .changed:
-                heldStart = start
+                hold.y = clampedTop(y)
+                if heldStart != start { heldStart = start }
                 editing = nil
                 if tray?.state == .open { tray?.state = .closed }
             case .ended:
@@ -1617,9 +1626,11 @@ struct DeviceBlockSurface: View {
 
 /// Liest die Fingerposition getrennt von der Zeitachse, damit beim Ziehen nur dieser Versatz neu berechnet wird.
 private struct FollowsFinger: ViewModifier {
-    let tray: PlannedTrayModel
-    func body(content: Content) -> some View { content.offset(y: tray.hoverY) }
+    let y: () -> CGFloat
+    func body(content: Content) -> some View { content.offset(y: y()) }
 }
+
+@Observable private final class HoldPosition { var y: CGFloat = 0 }
 
 private extension View {
     /// Passt der Inhalt nicht in die Höhe, wird er scrollbar, statt oben und unten abgeschnitten zu werden.
@@ -1689,6 +1700,7 @@ private struct DragCardHider: UIViewRepresentable {
 }
 
 /// Die native Haltegeste beobachtet das Raster, ohne die Scroll- oder Pinchgeste zu ersetzen.
+/// Erst wenn sie greift, scrollt der Finger nicht mehr mit; am oberen und unteren Rand läuft die Zeitachse dann von selbst weiter.
 private struct TimelineHoldGesture: UIViewRepresentable {
     let canBegin: (CGPoint) -> Bool
     let action: (UIGestureRecognizer.State, CGFloat) -> Void
@@ -1717,10 +1729,13 @@ private struct TimelineHoldGesture: UIViewRepresentable {
         private weak var scrollView: UIScrollView?
         private weak var grid: UIView?
         private var recognizer: UILongPressGestureRecognizer?
+        private var edgeScroll: CADisplayLink?
+        private var startY: CGFloat = 0
 
         func attach(to scroll: UIScrollView?, grid: UIView?) {
             self.grid = grid
             guard scrollView !== scroll else { return }
+            stopEdgeScroll()
             if let recognizer { scrollView?.removeGestureRecognizer(recognizer) }
             scrollView = scroll
             guard let scroll else { recognizer = nil; return }
@@ -1732,8 +1747,43 @@ private struct TimelineHoldGesture: UIViewRepresentable {
             recognizer = gesture
         }
         @objc private func held(_ gesture: UILongPressGestureRecognizer) {
-            guard let grid else { return }
+            guard let grid else { return stopEdgeScroll() }
+            switch gesture.state {
+            case .began:
+                // Kurz aus und wieder an: Das Scrollen verliert genau diese Berührung.
+                if let pan = scrollView?.panGestureRecognizer, pan.isEnabled {
+                    pan.isEnabled = false
+                    pan.isEnabled = true
+                }
+                startY = gesture.location(in: scrollView?.superview).y
+                stopEdgeScroll()
+                edgeScroll = CADisplayLink(target: self, selector: #selector(scrollAtEdge))
+                edgeScroll?.add(to: .main, forMode: .common)
+            case .ended, .cancelled, .failed: stopEdgeScroll()
+            default: break
+            }
             action?(gesture.state, gesture.location(in: grid).y)
+        }
+        private func stopEdgeScroll() {
+            edgeScroll?.invalidate()
+            edgeScroll = nil
+        }
+        /// Zonen von 56 pt wie beim Ziehen aus der Ablage; erst nach einer Bewegung, damit Halten am Rand nicht gleich scrollt.
+        @objc private func scrollAtEdge() {
+            guard let scroll = scrollView, let grid, let recognizer else { return stopEdgeScroll() }
+            guard abs(recognizer.location(in: scroll.superview).y - startY) > 10 else { return }
+            let zone: CGFloat = 56
+            let visible = scroll.bounds.inset(by: scroll.adjustedContentInset)
+            let y = recognizer.location(in: scroll).y
+            var delta: CGFloat = 0
+            if y < visible.minY + zone { delta = -min(1, (visible.minY + zone - y) / zone) * 8 }
+            else if y > visible.maxY - zone { delta = min(1, (y - visible.maxY + zone) / zone) * 8 }
+            let top = -scroll.adjustedContentInset.top
+            let bottom = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+            let target = min(max(top, scroll.contentOffset.y + delta), bottom)
+            guard delta != 0, target != scroll.contentOffset.y else { return }
+            scroll.contentOffset.y = target
+            action?(.changed, recognizer.location(in: grid).y)
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let grid else { return false }
