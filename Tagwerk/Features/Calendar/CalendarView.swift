@@ -111,7 +111,7 @@ struct CalendarView: View {
         GeometryReader { _ in calendarContent }
             .onGeometryChange(for: Bool.self) {
                 let size = $0.size
-                let enoughWidth = size.width >= 7 * TW.Size.calendarDayWidth + TW.Size.hourLabelWidth + 2 * TW.Space.l
+                let enoughWidth = size.width >= 7 * TW.Size.calendarDayWidth + TW.Size.hourLabelWidth + TW.Space.m + 2 * TW.Space.l
                 #if os(iOS)
                 return enoughWidth && size.width > size.height
                 #else
@@ -123,13 +123,12 @@ struct CalendarView: View {
     private var calendarContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             if phoneLandscape {
-                dayHeaders
-                allDayRow
+                Group { dayHeaders; allDayRow }.padding(.leading, TW.Space.m)
             } else if isCompact {
                 compactHeader
             } else {
                 regularHeader
-                if !showMonth { dayHeaders; allDayRow }
+                if !showMonth { Group { dayHeaders; allDayRow }.padding(.leading, TW.Space.m) }
             }
             if showMonth {
                 MonthView(entries: entries, selectedDay: selectedDay, onSelect: jump(to:))
@@ -347,12 +346,14 @@ struct CalendarView: View {
                     }
                 }
                 .padding(.vertical, TW.Space.xs)
-                .padding(.horizontal, isCompact ? TW.Space.m : 0)
+                // Uhrzeiten nicht an den Kartenrand kleben; Tagesköpfe und Ganztägiges rücken gleich weit ein.
+                .padding(.leading, TW.Space.m)
+                .padding(.trailing, isCompact ? TW.Space.m : 0)
                 .background {
                     if showsToday {
                         TimelineView(.everyMinute) { clock in
                             let minutes = CGFloat(clock.date.timeIntervalSince(Day.start(of: Day.today)) / 60)
-                            PageGlow(placement: .calendar((isCompact ? TW.Space.m : 0) + TW.Size.hourLabelWidth / 2,
+                            PageGlow(placement: .calendar(TW.Space.m + TW.Size.hourLabelWidth / 2,
                                                           minutes / 60 * hourHeight + TW.Space.xs))
                         }
                     }
@@ -885,7 +886,7 @@ struct CalendarView: View {
         } else {
             hour = max(0, (8 * 60 - Day.startMinutes) / 60)
         }
-        timelineOffset = max(0, CGFloat(hour) * hourHeight + PlannedTrayModel.topInset)
+        timelineOffset = max(0, CGFloat(hour) * hourHeight)
         proxy.scrollTo(max(0, hour), anchor: .top)
     }
 }
