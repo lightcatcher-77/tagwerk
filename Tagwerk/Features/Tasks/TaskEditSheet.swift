@@ -217,9 +217,9 @@ struct TaskEditSheet: View {
                     .twPlainButtonStyle(outset: TW.Space.xxs).foregroundStyle(Color.twAccentText)
             }
             HStack {
-                sectionLabel("Quest")
+                sectionLabel("Vision")
                 Spacer()
-                Button("Neue Quest", systemImage: Icon.add) { showsNewQuest = true }
+                Button("Neue Vision", systemImage: Icon.add) { showsNewQuest = true }
                     .twPlainButtonStyle(outset: TW.Space.xxs).font(.twMeta).foregroundStyle(Color.twAccentText)
             }
             ScrollView {
@@ -232,7 +232,7 @@ struct TaskEditSheet: View {
             }
             if let quest {
                 HStack {
-                    sectionLabel("Deliverable")
+                    sectionLabel("Mission")
                     Spacer()
                     Button("Neu", systemImage: Icon.add) {
                         newDeliverableName = ""
@@ -242,7 +242,7 @@ struct TaskEditSheet: View {
                 }
                 ScrollView {
                     VStack(spacing: TW.Space.xs) {
-                        assignmentRow("Kein Deliverable", color: .twTextSecondary, selected: deliverable == nil) { deliverable = nil }
+                        assignmentRow("Keine Mission", color: .twTextSecondary, selected: deliverable == nil) { deliverable = nil }
                         ForEach(quest.sortedDeliverables) { item in
                             assignmentRow(item.name, color: quest.color.color, selected: deliverable == item) { deliverable = item }
                         }
@@ -257,7 +257,7 @@ struct TaskEditSheet: View {
         .sheet(isPresented: $showsNewQuest) {
             NewQuestSheet(onCreate: { selectQuest($0) })
         }
-        .alert("Neues Deliverable", isPresented: $showsNewDeliverable) {
+        .alert("Neue Mission", isPresented: $showsNewDeliverable) {
             TextField("z. B. „Klickbarer Prototyp“", text: $newDeliverableName)
             Button("Abbrechen", role: .cancel) {}
             Button("Anlegen") {
@@ -269,7 +269,7 @@ struct TaskEditSheet: View {
             }
             .disabled(newDeliverableName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Ein Deliverable ist ein konkretes Ergebnis innerhalb der Quest.")
+            Text("Eine Mission ist ein konkretes Ergebnis innerhalb der Vision.")
         }
     }
 

@@ -34,8 +34,8 @@ struct QuestsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TW.Space.m) {
-                PageHeader(title: "Quests", subtitle: "Große Ziele, die deiner Zeit eine Richtung geben.", sidebarSpacing: nil) {
-                    Button("Neue Quest", systemImage: Icon.add) { showNew = true }
+                PageHeader(title: "Visionen", subtitle: "Große Ziele, die deiner Zeit eine Richtung geben.", sidebarSpacing: nil) {
+                    Button("Neue Vision", systemImage: Icon.add) { showNew = true }
                         .buttonStyle(.glassProminent)
                         .tint(.twAccent)
                         .twHoverHighlight(in: RoundedRectangle.tw(TW.Radius.xs))
@@ -56,10 +56,10 @@ struct QuestsView: View {
 
                 if shown.isEmpty && filter == .completed {
                     EmptyStateView(symbol: Icon.completeQuest, title: "Hier finden deine Meilensteine ihren Platz",
-                                   message: "Hast du ein Ziel erreicht, öffne die Quest und wähle „Quest abschließen“. Ihre Stunden zählen weiter in jedem Rückblick.")
+                                   message: "Hast du ein Ziel erreicht, öffne die Vision und wähle „Vision abschließen“. Ihre Stunden zählen weiter in jedem Rückblick.")
                 } else {
                     Text(filter == .active
-                         ? "\(tapVerb) auf eine Quest, um Deliverables und Aufgaben zu sehen."
+                         ? "\(tapVerb) auf eine Vision, um Missionen und Aufgaben zu sehen."
                          : "Sieh, wie weit du gekommen bist.")
                         .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: TW.Size.questGridMin), spacing: TW.Space.s)],
@@ -92,14 +92,14 @@ struct QuestsView: View {
             Color.twBackground
             PageGlow(placement: .quests)
         }
-        .navigationTitle("Quests")
+        .navigationTitle("Visionen")
         .navigationDestination(for: Quest.self) { QuestDetailView(quest: $0) }
         .sheet(isPresented: $showNew) { NewQuestSheet(onCreate: { _ in filter = .active }) }
     }
 
     /// Gestrichelte Karte am Ende des Rasters wie bei Quest.
     private var newQuestCard: some View {
-        Label("Neue Quest", systemImage: Icon.add)
+        Label("Neue Vision", systemImage: Icon.add)
             .font(.twTask)
             .foregroundStyle(Color.twTextSecondary)
             .frame(maxWidth: .infinity, minHeight: TW.Size.statTileMinHeight * 2)
@@ -178,14 +178,14 @@ struct NewQuestSheet: View {
                             }
                         }
                     } footer: {
-                        Text("Optional. Nur Quests mit Pensum zählen für den Wochenbalken.")
+                        Text("Optional. Nur Visionen mit Pensum zählen für den Wochenbalken.")
                     }
                 }
                 .twFormRows()
             }
             .twFormBackground()
             .formStyle(.grouped)
-            .navigationTitle(quest == nil ? "Neue Quest" : "Quest bearbeiten")
+            .navigationTitle(quest == nil ? "Neue Vision" : "Vision bearbeiten")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen", systemImage: Icon.close) { dismiss() }

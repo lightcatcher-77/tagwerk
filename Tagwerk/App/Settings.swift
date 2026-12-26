@@ -142,7 +142,7 @@ struct SettingsView: View {
                             Text("Lege in der Kurzbefehle-App einen Kurzbefehl mit der Aktion „Fokus festlegen“ an und trage hier genau seinen Namen ein.")
                                 .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                         }
-                        Text("Quests für einen Fokus wählst du in den Systemeinstellungen unter Fokus, dort beim jeweiligen Fokus unter „Fokusfilter“ › Tagwerk.")
+                        Text("Visionen für einen Fokus wählst du in den Systemeinstellungen unter Fokus, dort beim jeweiligen Fokus unter „Fokusfilter“ › Tagwerk.")
                             .font(.twMeta).foregroundStyle(Color.twTextSecondary)
                     }
                 }

@@ -18,11 +18,11 @@ struct TaskFilterButtons: View {
         HStack(spacing: TW.Space.xs) {
             SystemFocusChip()
             Menu {
-                Toggle("Alle Quests", isOn: Binding(
+                Toggle("Alle Visionen", isOn: Binding(
                     get: { !app.isFiltering },
                     set: { _ in showAll() }
                 ))
-                Button("Aktive Quest") { app.questFilter = nil; app.autoFilterOff = false }
+                Button("Aktive Vision") { app.questFilter = nil; app.autoFilterOff = false }
                     .disabled(app.activeQuest == nil)
                 Divider()
                 ForEach(quests) { q in
@@ -44,8 +44,8 @@ struct TaskFilterButtons: View {
             .menuIndicator(.hidden)
             .buttonStyle(TaskFilterControlStyle(isActive: app.isFiltering))
             .buttonBorderShape(.circle)
-            .help(activeQuest.map { "Filter: \($0.name)" } ?? "Nach Quest filtern")
-            .accessibilityLabel("Nach Quest filtern")
+            .help(activeQuest.map { "Filter: \($0.name)" } ?? "Nach Vision filtern")
+            .accessibilityLabel("Nach Vision filtern")
 
             if let activeQuest {
                 Button { showAll() } label: {

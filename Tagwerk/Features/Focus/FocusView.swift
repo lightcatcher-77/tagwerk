@@ -193,7 +193,7 @@ struct FocusView: View {
                     .foregroundStyle(Color.twTextSecondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Quest: \(quest.name)")
+            .accessibilityLabel("Vision: \(quest.name)")
         }
     }
 

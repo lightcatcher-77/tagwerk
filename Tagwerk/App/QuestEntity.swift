@@ -4,7 +4,7 @@ import SwiftData
 /// Quest als App-Entity für Fokusfilter und Siri. Kennung ist der Name,
 /// weil er auf allen Geräten gleich ist (die SwiftData-Kennung ist es nicht).
 struct QuestEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Quest"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Vision"
     static let defaultQuery = QuestEntityQuery()
 
     let id: String

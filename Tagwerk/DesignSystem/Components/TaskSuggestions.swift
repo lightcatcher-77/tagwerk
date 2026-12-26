@@ -129,16 +129,16 @@ struct TaskSuggestions: View {
         let options = questOptions
         ForEach(Array(options.enumerated()), id: \.element.id) { index, q in
             Button { choose(q) } label: {
-                row(q.compactName, type: "Quest", index: index) {
+                row(q.compactName, type: "Vision", index: index) {
                     Circle().fill(q.color.color)
                 }
             }
             .twPlainButtonStyle()
         }
         if showsCreateRow {
-            createRow("Neue Quest „\(input.query)“ anlegen", index: options.count)
+            createRow("Neue Vision „\(input.query)“ anlegen", index: options.count)
         } else if options.isEmpty {
-            hint("Keine passende Quest")
+            hint("Keine passende Vision")
         } else if input.kind == nil {
             hint("Ohne Auswahl landet die Aufgabe in Sonstiges.")
         }
@@ -148,18 +148,18 @@ struct TaskSuggestions: View {
         let options = deliverableOptions
         ForEach(Array(options.enumerated()), id: \.element.id) { index, d in
             Button { choose(d) } label: {
-                row(d.name, type: "Deliverable", index: index) {
+                row(d.name, type: "Mission", index: index) {
                     Circle().strokeBorder(d.quest?.color.color ?? Color.twTextSecondary, lineWidth: TW.Size.checkStroke)
                 }
             }
             .twPlainButtonStyle()
         }
         if showsCreateRow {
-            createRow("Neues Deliverable „\(input.query)“ anlegen", index: options.count)
+            createRow("Neue Mission „\(input.query)“ anlegen", index: options.count)
         } else if options.isEmpty {
-            hint("Nach / den Namen des neuen Deliverables eingeben.")
+            hint("Nach / den Namen der neuen Mission eingeben.")
         } else if input.kind == nil {
-            hint("Mit / filtern oder ohne Deliverable fortfahren.")
+            hint("Mit / filtern oder ohne Mission fortfahren.")
         }
     }
 

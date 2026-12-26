@@ -266,7 +266,7 @@ struct ManualEntrySheet: View {
     private var header: some View {
         HStack(spacing: TW.Space.l) {
             kindTab("Aufgabe", .task)
-            kindTab("Quest", .quest)
+            kindTab("Vision", .quest)
             Spacer()
             Button("Schließen", systemImage: Icon.close) { dismiss() }
                 .labelStyle(.iconOnly).twPlainButtonStyle(outset: TW.Space.xxs)
@@ -298,7 +298,7 @@ struct ManualEntrySheet: View {
 
     @ViewBuilder private var titleArea: some View {
         if kind == .quest && quests.isEmpty {
-            Button("Neue Quest", systemImage: Icon.add) { creatingQuest = true }
+            Button("Neue Vision", systemImage: Icon.add) { creatingQuest = true }
                 .twPlainButtonStyle(outset: TW.Space.xxs)
                 .font(.twBody).foregroundStyle(Color.twAccentText)
                 .frame(minHeight: TW.Size.tapTarget)
@@ -327,7 +327,7 @@ struct ManualEntrySheet: View {
                     } else {
                         Button { toggle(.title) } label: {
                             HStack(spacing: TW.Space.s) {
-                                Text(kind == .quest ? quest?.name ?? "Quest wählen" : task?.title ?? "")
+                                Text(kind == .quest ? quest?.name ?? "Vision wählen" : task?.title ?? "")
                                     .font(.twLargeTitle).foregroundStyle(Color.twTextPrimary)
                                     .multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -336,7 +336,7 @@ struct ManualEntrySheet: View {
                             .contentShape(Rectangle())
                         }
                         .twPlainButtonStyle()
-                        .accessibilityHint(kind == .quest ? "Andere Quest wählen" : "Andere Aufgabe wählen")
+                        .accessibilityHint(kind == .quest ? "Andere Vision wählen" : "Andere Aufgabe wählen")
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -389,7 +389,7 @@ struct ManualEntrySheet: View {
             }
             if choosing == .deliverable, let quest {
                 optionList {
-                    option("Kein Deliverable", color: nil, selected: deliverable == nil) { deliverable = nil }
+                    option("Keine Mission", color: nil, selected: deliverable == nil) { deliverable = nil }
                     if let deliverable, deliverable.modelContext == nil {
                         option(deliverable.name, color: quest.color.color, selected: true) {}
                     }
@@ -423,7 +423,7 @@ struct ManualEntrySheet: View {
         if kind == .task, task == nil, let quest, deliverable != nil || !quest.sortedDeliverables.isEmpty {
             Button { toggle(.deliverable) } label: {
                 HStack(spacing: TW.Space.dot) {
-                    Text(deliverable?.name ?? "Deliverable").lineLimit(1)
+                    Text(deliverable?.name ?? "Mission").lineLimit(1)
                     disclosure.font(.twCaption)
                 }
                 .taskChip()

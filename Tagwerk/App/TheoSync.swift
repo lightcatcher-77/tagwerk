@@ -100,7 +100,7 @@ final class TheoSync {
                (note.typ == "notiz_ergaenzen" || note.typ == "notiz_ersetzen"),
                openNoteEditors[note.zielID] != nil { continue }
             do { applied += try apply([command], context: context, formatter: formatter) }
-            catch SyncError.targetMissing { failed.append(Failure(id: command.id, grund: "Aufgabe oder Quest wurde nicht gefunden oder ist nicht mehr offen.")) }
+            catch SyncError.targetMissing { failed.append(Failure(id: command.id, grund: "Aufgabe oder Vision wurde nicht gefunden oder ist nicht mehr offen.")) }
             catch SyncError.invalidCommand { failed.append(Failure(id: command.id, grund: "Ungültiger Auftrag, Zeitraum oder überlappende Aufzeichnung.")) }
             catch SyncError.noteConflict { failed.append(Failure(id: command.id, grund: "Notiz oder Zeitraum wurde zwischenzeitlich geändert oder Suchtext ist nicht eindeutig. Bitte aktuellen Stand abrufen.")) }
             catch SyncError.noteFormat { failed.append(Failure(id: command.id, grund: "Notizformatierung konnte nicht sicher erhalten werden.")) }
