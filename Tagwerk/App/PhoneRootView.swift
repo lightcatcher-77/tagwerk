@@ -92,13 +92,7 @@ struct PhoneRootView: View {
         .onChange(of: app.section) { updatePhoneOrientation() }
         .onChange(of: app.showFocus) { updatePhoneOrientation() }
         .onChange(of: app.showSettings) { updatePhoneOrientation() }
-        .overlay(alignment: .top) {
-            if app.section == .today && app.tray.state == .dragging {
-                TargetDock()
-                    .padding(.horizontal, TW.Space.m)
-                    .padding(.top, TW.Space.xs)
-            }
-        }
+        .overlay(alignment: .top) { TargetDockOverlay() }
         .onDrop(of: [.plainText], isTargeted: nil) { _, _ in
             if app.tray.isDragging { app.tray.finishDrag(reopen: app.tray.dragStartedInTray) }
             return false
@@ -227,6 +221,19 @@ struct PhoneRootView: View {
             if landscapeCalendar {
                 if timer.isActive { TimerPill { app.showFocus = true }.padding(TW.Space.xs) }
             } else { ControlLayer() }
+        }
+    }
+}
+
+/// Eigene Ansicht, damit beim Auf- und Zuklappen der Ablage nicht die ganze Tab-Ansicht samt Icons neu berechnet wird.
+private struct TargetDockOverlay: View {
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        if app.section == .today && app.tray.state == .dragging {
+            TargetDock()
+                .padding(.horizontal, TW.Space.m)
+                .padding(.top, TW.Space.xs)
         }
     }
 }
