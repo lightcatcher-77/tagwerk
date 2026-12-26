@@ -303,7 +303,7 @@ struct AblageTray: View {
         }
     }
 
-    /// Leer nur eine schmale Zeile (das Auge bleibt erreichbar), sonst so hoch wie die höchste Karte.
+    /// Leer nur eine schmale Zeile (der Datumsfilter bleibt erreichbar), sonst so hoch wie die höchste Karte.
     private var cardsHeight: CGFloat {
         guard !isEmpty else { return 40 }
         let texts: [(String, String)] = switch tab {
@@ -453,7 +453,7 @@ struct AblageTray: View {
                         AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                    color: task.quest?.color.color ?? Color.twTextSecondary,
                                    symbol: task.habit != nil ? Icon.habit : nil, tinted: task.habit != nil,
-                                   isSource: model.draggedTaskID == task.uid)
+                                   isSource: model.draggedTaskID == task.uid, hasNoDate: task.day == nil)
                             .onDrag {
                                 // Zustandswechsel erst nach Start des Ziehens, sonst verschwindet die Quelle zu früh.
                                 Task { @MainActor in model.beginTrayDrag(task) }
@@ -529,7 +529,7 @@ struct AblageTray: View {
 
     private func empty(_ text: String) -> some View {
         Text(text).font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            // Neben dem Auge (nur bei Aufgaben) bleibt rechts gleich viel frei, damit der Text in der Mitte steht.
+            // Neben dem Datumsfilter (nur bei Aufgaben) bleibt rechts gleich viel frei, damit der Text in der Mitte steht.
             .frame(width: Self.openWidth - 20 - (tab == .tasks ? 2 * (TW.Size.tapTarget + 10) : 0))
     }
 
@@ -658,7 +658,7 @@ struct AblageSidePanel: View {
                             AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                        color: task.quest?.color.color ?? Color.twTextSecondary,
                                        symbol: task.habit == nil ? nil : Icon.habit, tinted: task.habit != nil,
-                                       isSource: model.draggedTaskID == task.uid, width: cardWidth)
+                                       isSource: model.draggedTaskID == task.uid, width: cardWidth, hasNoDate: task.day == nil)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .onDrag {
                                     model.beginTaskDrag(task)
@@ -881,6 +881,8 @@ struct AblageCard: View {
     let tinted: Bool
     var isSource: Bool
     var width: CGFloat? = nil
+    /// Aufgabe ohne Datum: durchgestrichener Kalender hinter der Dauer.
+    var hasNoDate = false
     @Environment(\.colorScheme) private var scheme
 
     private var cardWidth: CGFloat { width ?? Self.width(title: title, subtitle: subtitle) }
@@ -908,8 +910,14 @@ struct AblageCard: View {
                 Text(title).font(.twMeta.weight(.semibold)).foregroundStyle(Color.twTextPrimary)
                     .lineLimit(width == nil ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle).font(.twCaption).foregroundStyle(Color.twTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text(subtitle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if hasNoDate {
+                        NoDateIcon().accessibilityElement().accessibilityLabel("Kein Datum")
+                    }
+                }
+                .font(.twCaption).foregroundStyle(Color.twTextSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
@@ -977,12 +985,34 @@ private struct SomedayFilterButton: View {
 
     var body: some View {
         Button { hideSomeday.toggle() } label: {
-            Image(systemName: hideSomeday ? "eye.slash" : "eye")
+            NoDateIcon()
+                .frame(width: 34, height: 34)
+                .background(hideSomeday ? Color.twAccent : .clear, in: Circle())
                 .frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
+                .contentShape(Rectangle())
         }
         .twPlainButtonStyle()
-        .foregroundStyle(hideSomeday ? Color.twAccentText : Color.twTextSecondary)
+        .foregroundStyle(hideSomeday ? Color.twOnAccent : Color.twTextSecondary)
         .help(hideSomeday ? "Aufgaben ohne Datum einblenden" : "Aufgaben ohne Datum ausblenden")
         .accessibilityLabel(hideSomeday ? "Aufgaben ohne Datum einblenden" : "Aufgaben ohne Datum ausblenden")
+    }
+}
+
+/// Durchgestrichener Kalender für „kein Datum“; SF Symbols hat keinen fertigen.
+private struct NoDateIcon: View {
+    var body: some View {
+        Image(systemName: Icon.month)
+            .overlay { Slash().stroke(style: StrokeStyle(lineWidth: 4, lineCap: .round)).blendMode(.destinationOut) }
+            .overlay { Slash().stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round)) }
+            .compositingGroup()
+    }
+
+    private struct Slash: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            }
+        }
     }
 }
