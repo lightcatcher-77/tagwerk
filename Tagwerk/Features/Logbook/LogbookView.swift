@@ -393,7 +393,7 @@ struct ManualEntrySheet: View {
                     if let deliverable, deliverable.modelContext == nil {
                         option(deliverable.name, color: quest.color.color, selected: true) {}
                     }
-                    ForEach(quest.sortedDeliverables) { d in
+                    ForEach(quest.openDeliverables) { d in
                         option(d.name, color: quest.color.color, selected: deliverable == d) { deliverable = d }
                     }
                 }
@@ -420,7 +420,7 @@ struct ManualEntrySheet: View {
     }
 
     @ViewBuilder private var deliverableChip: some View {
-        if kind == .task, task == nil, let quest, deliverable != nil || !quest.sortedDeliverables.isEmpty {
+        if kind == .task, task == nil, let quest, deliverable != nil || !quest.openDeliverables.isEmpty {
             Button { toggle(.deliverable) } label: {
                 HStack(spacing: TW.Space.dot) {
                     Text(deliverable?.name ?? "Mission").lineLimit(1)

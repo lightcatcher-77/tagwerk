@@ -89,6 +89,20 @@ struct CheckCircle: View {
     }
 }
 
+/// Abhak-Kreis einer Mission, überall gleich: 44-pt-Trefferfläche, optisch 24 pt.
+struct DeliverableCheck: View {
+    let deliverable: Deliverable
+    @Environment(ToastCenter.self) private var toasts
+
+    var body: some View {
+        CheckCircle(isDone: deliverable.completedAt != nil, color: deliverable.quest?.color.color ?? .twTextSecondary) {
+            TaskActions.toggleDone(deliverable, toasts: toasts)
+        }
+        .padding(-(TW.Size.tapTarget - TW.Size.check) / 2)
+        .accessibilityLabel("\(deliverable.name) \(deliverable.completedAt == nil ? "nicht erledigt" : "erledigt")")
+    }
+}
+
 /// Sonnenbogen und Haken teilen sich denselben animierten Pfad.
 struct CompletionMark: View {
     let color: Color

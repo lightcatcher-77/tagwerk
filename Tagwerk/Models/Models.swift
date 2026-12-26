@@ -51,6 +51,8 @@ final class Quest {
     var sortedDeliverables: [Deliverable] {
         (deliverables ?? []).sorted { $0.createdAt < $1.createdAt }
     }
+    /// Auswahl beim Zuordnen: abgehakte Deliverables werden nicht mehr vorgeschlagen.
+    var openDeliverables: [Deliverable] { sortedDeliverables.filter { $0.completedAt == nil } }
 
     /// Anteil erledigter Aufgaben über alle Aufgaben der Quest.
     var progress: Double { TaskItem.doneRatio(tasks ?? []) }
@@ -76,6 +78,8 @@ final class Deliverable {
     var createdAt: Date = Date.now
     /// Frist (Tagesanfang), bis wann das Deliverable abgeschlossen sein soll; nil = keine Frist.
     var dueDate: Date?
+    /// Von Hand abgehakt am; nil = offen. Aufgaben und Fortschritt bleiben davon unberührt.
+    var completedAt: Date?
     var quest: Quest?
 
     @Relationship(deleteRule: .nullify, inverse: \TaskItem.deliverable)
@@ -89,7 +93,7 @@ final class Deliverable {
     }
 
     var progress: Double { TaskItem.doneRatio(tasks ?? []) }
-    var isComplete: Bool { totalCount > 0 && progress >= 1 }
+    var isComplete: Bool { completedAt != nil || totalCount > 0 && progress >= 1 }
     /// Frist verstrichen und noch nicht fertig.
     var isOverdue: Bool { dueDate.map { $0 < Day.today } == true && !isComplete }
     var doneCount: Int { (tasks ?? []).filter(\.isDone).count }

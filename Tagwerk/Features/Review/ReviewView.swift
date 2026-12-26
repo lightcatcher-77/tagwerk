@@ -434,15 +434,20 @@ struct ReviewView: View {
             VStack(alignment: .leading, spacing: TW.Space.s) {
                 SectionHeader(title: "Missionen")
                 ForEach(list) { d in
-                    VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                        HStack {
-                            Text(d.name).font(.twTask).lineLimit(1)
-                            Spacer()
-                            Text("\(d.doneCount) von \(d.totalCount)")
-                                .font(.twMeta).monospacedDigit()
-                                .foregroundStyle(Color.twTextSecondary)
+                    HStack(spacing: TW.Space.s) {
+                        DeliverableCheck(deliverable: d)
+                        VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                            HStack {
+                                Text(d.name).font(.twTask).lineLimit(1)
+                                    .foregroundStyle(d.completedAt == nil ? Color.twTextPrimary : Color.twTextSecondary)
+                                    .strikethrough(d.completedAt != nil, color: .twTextSecondary)
+                                Spacer()
+                                Text("\(d.doneCount) von \(d.totalCount)")
+                                    .font(.twMeta).monospacedDigit()
+                                    .foregroundStyle(Color.twTextSecondary)
+                            }
+                            ProgressBarTW(value: d.progress, color: d.quest?.color.color ?? .twAccent)
                         }
-                        ProgressBarTW(value: d.progress, color: d.quest?.color.color ?? .twAccent)
                     }
                 }
             }

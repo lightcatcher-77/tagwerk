@@ -272,6 +272,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 - 24 × 24 pt sichtbar, Trefferfläche 44 × 44. Kreis 2 pt in Vision-Farbe; erledigt: gefüllt mit Vision-Farbe, Häkchen `twBackground`, 14 pt, Strich 3.
 - Animation: Füllung mit `TW.Motion.quick`, Haptik `.success`.
+- Auch Missionen haben ihn (Vision-Karte, Vision-Detail, Wochenreflexion). Abhaken ändert weder Aufgaben noch Fortschritt; erledigte Missionen stehen durchgestrichen in `twTextSecondary` und fehlen in der Missionsauswahl.
 - A11y: als Button, Label „Erledigt“ / „Nicht erledigt“, `accessibilityAddTraits(.isSelected)` wenn erledigt.
 
 ### 5.3 TaskCard (Aufgabenkarte)
@@ -304,7 +305,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 - `twSurface1`, Radius 26, Innenabstand 16, Abstände 12.
 - Kopf: Symbol-Kachel 40 × 40 (Radius 12, Vision-Farbe 18 % getönt, Symbol in Vision-Farbe) · Name (`.twTask` Semibold) + Meta („3 Missionen · bis 31. Januar“) · Gesamt-Ring 44.
-- Darunter je Mission: Name (15 pt) · Prozent · Balken. Missionen mit 0 % in `twTextSecondary`.
+- Darunter je Mission: CheckCircle · Name (15 pt) · Prozent · Balken. Missionen mit 0 % in `twTextSecondary`.
 - Fuß: „12 h 40 erfasst diese Woche“ (`.twMeta`).
 
 ### 5.6 TimerPill (laufender Timer)
