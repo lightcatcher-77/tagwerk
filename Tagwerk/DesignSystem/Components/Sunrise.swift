@@ -28,6 +28,7 @@ struct Sunrise: View {
         }
         .scaleEffect(1.15, anchor: .bottom)   // Größe wie in der Vorlage
         .frame(width: 140, height: 76, alignment: .bottom)
+        .allowsHitTesting(false)   // Der Schein reicht über das Eingabefeld darüber und fing dort das Tippen ab.
         .accessibilityHidden(true)
     }
 
