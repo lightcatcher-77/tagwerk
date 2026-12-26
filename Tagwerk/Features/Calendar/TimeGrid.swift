@@ -167,7 +167,6 @@ struct DayTimeline: View {
         case event(String)
         case reminder(String)
         case runningTimer
-        case dropPreview
     }
 
     private struct LaneInterval {
@@ -299,10 +298,6 @@ struct DayTimeline: View {
             let end = max(.now, start.addingTimeInterval(1))
             intervals.append(LaneInterval(id: .runningTimer, start: start, end: laneEnd(start: start, end: end)))
         }
-        if let tray, let start = tray.hoverStart, let preview = tray.dragPreview {
-            intervals.append(LaneInterval(id: .dropPreview, start: start,
-                                          end: start.addingTimeInterval(TimeInterval(preview.minutes * 60))))
-        }
         intervals.sort { $0.start == $1.start ? $0.end < $1.end : $0.start < $1.start }
 
         var groups: [[LaneInterval]] = []
@@ -393,7 +388,7 @@ struct DayTimeline: View {
                                 .offset(y: max(0, y(start) - 18))
                         }
                         if isToday { nowLine(at: timeline.date) }
-                        if let tray, let start = tray.hoverStart, let preview = tray.dragPreview { dropPreview(tray, start: start, preview: preview, now: timeline.date) }
+                        if let tray, let start = tray.hoverStart, Day.contains(start, in: day), let preview = tray.dragPreview { dropPreview(tray, start: start, preview: preview, now: timeline.date) }
                         if let draft, editing != nil {
                             #if os(macOS)
                             // Wie in Quest: eine Marke unter dem Block mit Zeitraum und Dauer.
@@ -531,13 +526,12 @@ struct DayTimeline: View {
         .accessibilityLabel("Kalendertermin \(event.title), \(TWFormat.clock(event.start)) bis \(TWFormat.clock(event.end)), \(event.calendarTitle)")
     }
 
-    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen. Beginn = Ablegeposition (15-Minuten-Raster),
+    /// Aufgabe aus der Tagesliste auf die Zeitleiste gezogen. Beginn = nächste Viertelstunde zur Ablegeposition,
     /// Dauer = Schätzung der Aufgabe, sonst 30 Minuten. Vor „jetzt“: nachgetragener Zeiteintrag (nie über „jetzt“
     /// hinaus); ab „jetzt“: Plan-Block (Umriss).
     private func drop(_ items: [String], atY dropY: CGFloat) -> Bool {
         guard let raw = items.first else { return false }
-        let seconds = Double(dropY / hourHeight) * 3600
-        let start = dayStart.addingTimeInterval((seconds / Self.step).rounded(.down) * Self.step)
+        let start = PlannedTrayModel.dropStart(atY: dropY, hourHeight: hourHeight, day: day)
         if raw.hasPrefix(ReminderDrag.prefix) {
             let id = String(raw.dropFirst(ReminderDrag.prefix.count))
             guard let reminder = DeviceReminderStore.shared.reminders.first(where: { $0.id == id }) else { return false }
@@ -614,7 +608,8 @@ struct DayTimeline: View {
         return true
     }
 
-    /// Vorschau beim Ziehen aus der Geplant-Ablage: gestrichelter Block (gelb schraffiert hinter „jetzt“), Einrast-Linie, Zeitmarken.
+    /// Vorschau beim Ziehen aus der Geplant-Ablage: gestrichelter Block (gelb schraffiert hinter „jetzt“) mit Zeitmarken.
+    /// Wie in Apples Kalender gleitet er mit dem Finger über den anderen Einträgen; die Marken zeigen die eingerastete Zeit.
     private func dropPreview(_ tray: PlannedTrayModel, start: Date,
                              preview: (title: String, minutes: Int, color: Color), now: Date) -> some View {
         let minutes = preview.minutes
@@ -626,36 +621,36 @@ struct DayTimeline: View {
         let kindText = tray.draggedQuest != nil ? "Timebox" : (willPlan ? "wird geplant" : "wird erfasst")
         let detail = isReminder ? "Fällig um \(TWFormat.clock(start))" : "\(kindText) · \(TWFormat.clock(start))–\(TWFormat.clock(end))"
         let tint = valid ? preview.color : Color.twWarning
-        let place = lane(for: .dropPreview)
-        let w = place.width
-        let compact = w.map { $0 < TW.Size.compactBlockWidth } ?? false
-        return ZStack(alignment: .topLeading) {
-            Rectangle().fill(tint).frame(height: 2)
-                .overlay(alignment: .leading) { Circle().fill(tint).frame(width: 10, height: 10).offset(x: -3) }
-                .offset(y: y(start) - 1)
-            RoundedRectangle.tw(TW.Radius.block)
-                .fill(willPlan && valid ? Color.twSurface1.opacity(0.85) : tint.opacity(valid ? 0.20 : 0.18))
-                .overlay(RoundedRectangle.tw(TW.Radius.block)
-                    .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
-                .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(preview.title).font(compact ? .twCaption : .twTask)
-                            .lineLimit(1).minimumScaleFactor(0.82)
+        let w = max(0, width - trailingReserve)
+        let height = max(CGFloat(minutes) / 60 * hourHeight, TW.Size.timeBlockMinHeight)
+        let compact = w < TW.Size.compactBlockWidth
+        return RoundedRectangle.tw(TW.Radius.block)
+            .fill(willPlan && valid ? Color.twSurface1.opacity(0.85) : tint.opacity(valid ? 0.20 : 0.18))
+            .overlay(RoundedRectangle.tw(TW.Radius.block)
+                .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])))
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(preview.title).font(compact ? .twCaption : .twTask)
+                        .lineLimit(1).minimumScaleFactor(0.82)
+                    // Kurze Blöcke haben nur Platz für den Titel; die Zeit steht ohnehin an den Marken.
+                    if height >= TW.Size.timeBlockTitleMinHeight * 2 {
                         Text(valid ? detail : "Hier nicht möglich")
                             .font(.twCaption).lineLimit(1).minimumScaleFactor(0.82)
                             .foregroundStyle(Color.twTextSecondary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 5).padding(.horizontal, 12)
                 }
-                .frame(width: w, height: max(CGFloat(minutes) / 60 * hourHeight, TW.Size.timeBlockMinHeight))
-                .overlay(alignment: .topLeading) { timeBubble(TWFormat.clock(start)).offset(y: -18) }
-                .overlay(alignment: .bottomLeading) {
-                    if !isReminder { timeBubble(TWFormat.clock(end)).offset(y: 20) }
-                }
-            .offset(x: place.x, y: y(start))
-        }
-        .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 5).padding(.horizontal, 12)
+            }
+            .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.block))
+            .frame(width: w, height: height)
+            .overlay(alignment: .topLeading) { timeBubble(TWFormat.clock(start)).offset(y: -18) }
+            .overlay(alignment: .bottomLeading) {
+                if !isReminder { timeBubble(TWFormat.clock(end)).offset(y: 20) }
+            }
+            .modifier(FollowsFinger(tray: tray))
+            .allowsHitTesting(false)
+            .zIndex(3)   // über allen Einträgen
     }
 
     /// Uhrzeit-Marke am Rand eines gezogenen Blocks, wie in Apples Kalender.
@@ -740,6 +735,7 @@ struct DayTimeline: View {
             default: break
             }
         })
+        .background(DragCardHider(isHidden: tray?.hoverStart != nil))
         #endif
     }
 
@@ -1619,6 +1615,12 @@ struct DeviceBlockSurface: View {
     }
 }
 
+/// Liest die Fingerposition getrennt von der Zeitachse, damit beim Ziehen nur dieser Versatz neu berechnet wird.
+private struct FollowsFinger: ViewModifier {
+    let tray: PlannedTrayModel
+    func body(content: Content) -> some View { content.offset(y: tray.hoverY) }
+}
+
 private extension View {
     /// Passt der Inhalt nicht in die Höhe, wird er scrollbar, statt oben und unten abgeschnitten zu werden.
     func scrollsWhenTooTall() -> some View {
@@ -1630,6 +1632,62 @@ private extension View {
 }
 
 #if os(iOS)
+/// Blendet die Karte am Finger aus, solange der Block auf der Zeitachse ihm folgt; sonst verdeckt sie Titel und Uhrzeit.
+/// SwiftUI gibt die Ziehsitzung nicht heraus, deshalb schaut eine eigene Interaktion am ScrollView nur zu und lehnt jeden Drop ab.
+private struct DragCardHider: UIViewRepresentable {
+    let isHidden: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.isHidden = isHidden
+        DispatchQueue.main.async {
+            var ancestor = view.superview
+            while let current = ancestor, !(current is UIScrollView) { ancestor = current.superview }
+            context.coordinator.attach(to: ancestor)
+        }
+    }
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) { coordinator.attach(to: nil) }
+
+    final class Coordinator: NSObject, UIDropInteractionDelegate {
+        var isHidden = false { didSet { if isHidden != oldValue { apply() } } }
+        private weak var host: UIView?
+        private weak var item: UIDragItem?
+        private var original: (() -> UIDragPreview?)?
+        private lazy var interaction = UIDropInteraction(delegate: self)
+
+        func attach(to view: UIView?) {
+            guard host !== view else { return }
+            host?.removeInteraction(interaction)
+            host = view
+            view?.addInteraction(interaction)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+            if let current = session.localDragSession?.items.first, current !== item {
+                item = current
+                original = current.previewProvider
+                apply()
+            }
+            return false
+        }
+
+        private func apply() {
+            guard let item else { return }
+            item.previewProvider = isHidden ? {
+                let parameters = UIDragPreviewParameters()
+                parameters.backgroundColor = .clear
+                parameters.shadowPath = UIBezierPath()
+                return UIDragPreview(view: UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1)), parameters: parameters)
+            } : original
+        }
+    }
+}
+
 /// Die native Haltegeste beobachtet das Raster, ohne die Scroll- oder Pinchgeste zu ersetzen.
 private struct TimelineHoldGesture: UIViewRepresentable {
     let canBegin: (CGPoint) -> Bool

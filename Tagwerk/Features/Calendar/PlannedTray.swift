@@ -40,6 +40,8 @@ enum AblageTab: String, CaseIterable {
     var suppressTraySwipe = false
     /// Vorschau auf der Zeitachse (15-Minuten-Raster) und ob dort abgelegt werden darf (Zukunft = Plan-Block, sonst erfasste Zeit).
     var hoverStart: Date?
+    /// Oberkante der Vorschau: folgt dem Finger stufenlos, die Startzeit rastet auf die nächste Viertelstunde ein.
+    private(set) var hoverY: CGFloat = 0
     var hoverIsValid = true
     /// Fingerposition relativ zum sichtbaren Ausschnitt der Zeitachse (für das Auto-Scrollen).
     var hoverScreenY: CGFloat?
@@ -186,6 +188,9 @@ enum AblageTab: String, CaseIterable {
             // geöffnet. Dem Drop bleibt bewusst etwas mehr Zeit.
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self, self.dragSequence == sequence, self.state == .dragging else { return }
+            // Karten der Ablage melden das Ende über ihre Vorschau, und die verschwindet auch mitten im Zug.
+            // Liegt der Finger noch auf der Zeitachse, endet der Zug erst beim Loslassen.
+            guard !self.dragStartedInTray || self.hoverStart == nil else { return }
             self.traySource = nil
             self.finishDrag(reopen: self.dragStartedInTray)
         }
@@ -193,6 +198,14 @@ enum AblageTab: String, CaseIterable {
 
     func updateHover(locationY: CGFloat, day: Date) {
         abortTask?.cancel()
+        #if os(iOS)
+        // iOS meldet die Position auch bei ruhendem Finger laufend. Bleibt sie aus, hat das System den Zug ohne Meldung beendet.
+        abortTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.state == .dragging else { return }
+            self.finishDrag(reopen: self.dragStartedInTray)
+        }
+        #endif
         hoverDay = day
         hoverScreenY = locationY + Self.topInset - scrollOffset
         applyHover(contentY: locationY)
@@ -205,11 +218,17 @@ enum AblageTab: String, CaseIterable {
     }
 
     private func applyHover(contentY: CGFloat) {
-        let minutes = Int((contentY / hourHeight) * 60 / 15) * 15
-        let start = Calendar.current.date(byAdding: .minute, value: max(0, min(minutes, 24 * 60 - 15)),
-                                          to: Day.start(of: hoverDay)) ?? hoverDay
-        hoverStart = start
+        hoverY = min(max(0, contentY), hourHeight * 23.75)
+        let start = Self.dropStart(atY: contentY, hourHeight: hourHeight, day: hoverDay)
+        // Nur bei neuer Viertelstunde melden, sonst rechnet die ganze Zeitachse bei jeder Fingerbewegung mit.
+        if hoverStart != start { hoverStart = start }
         hoverIsValid = true
+    }
+
+    /// Startzeit an einer Position der Zeitachse: nächste Viertelstunde, wie in Apples Kalender.
+    static func dropStart(atY y: CGFloat, hourHeight: CGFloat, day: Date) -> Date {
+        let quarter = min(max(0, (y / hourHeight * 4).rounded()), 95)
+        return Day.start(of: day).addingTimeInterval(TimeInterval(quarter) * 15 * 60)
     }
 
     func exitHover() {
@@ -951,7 +970,7 @@ struct TimelineDropDelegate: DropDelegate {
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         tray?.updateHover(locationY: info.location.y, day: day)
-        return DropProposal(operation: .copy)
+        return DropProposal(operation: .move)   // .copy setzt ein grünes Plus auf die Uhrzeit
     }
 
     func dropExited(info: DropInfo) { tray?.exitHover() }

@@ -93,6 +93,12 @@ func run() {
     }
     tray.updateHover(locationY: targetY, day: day)
     assert(tray.hoverStart == Day.start(of: day).addingTimeInterval(195 * 60))
+    // Der Block folgt dem Finger stufenlos, die Startzeit rastet auf die nächste Viertelstunde ein.
+    for (hours, minutes) in [(3.1, 180.0), (3.15, 195), (3.37, 195), (3.38, 210), (-1, 0), (30, 1425)] as [(CGFloat, Double)] {
+        tray.updateHover(locationY: tray.hourHeight * hours, day: day)
+        assert(tray.hoverY == tray.hourHeight * min(max(hours, 0), 23.75))
+        assert(tray.hoverStart == Day.start(of: day).addingTimeInterval(minutes * 60))
+    }
     // Beim Verschieben im Kalender darf ein kurzer Umweg außerhalb des Rasters
     // weder die Erinnerung verlieren noch die Ablage öffnen.
     tray.exitHover()
