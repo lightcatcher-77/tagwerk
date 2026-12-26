@@ -1,5 +1,45 @@
 import SwiftUI
 import AVFoundation
+#if os(macOS)
+import AppKit
+#endif
+
+extension View {
+    func twCheckboxPointer() -> some View {
+        #if os(macOS)
+        background { CheckboxPointer() }
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct CheckboxPointer: NSViewRepresentable {
+    func makeNSView(context: Context) -> CursorView { CursorView() }
+
+    func updateNSView(_ view: CursorView, context: Context) {
+        guard view.enabled != context.environment.isEnabled else { return }
+        view.enabled = context.environment.isEnabled
+        view.window?.invalidateCursorRects(for: view)
+    }
+
+    final class CursorView: NSView {
+        var enabled = true
+
+        // Nur den Zeiger setzen. Klicks bleiben beim SwiftUI-Button.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            let area = bounds.intersection(visibleRect)
+            if enabled && !area.isEmpty {
+                addCursorRect(area, cursor: .pointingHand)
+            }
+        }
+    }
+}
+#endif
 
 /// Abhak-Kreis (5.2): 24 pt sichtbar, 44 pt Trefferfläche.
 struct CheckCircle: View {
@@ -41,6 +81,7 @@ struct CheckCircle: View {
             .contentShape(Rectangle())
         }
         .twPlainButtonStyle()
+        .twCheckboxPointer()
         .sensoryFeedback(.success, trigger: finishing) { _, new in new }
         .sensoryFeedback(.success, trigger: isDone) { _, new in new && reduceMotion }
         .accessibilityLabel(isDone ? "Erledigt" : "Nicht erledigt")

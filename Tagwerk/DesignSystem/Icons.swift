@@ -8,6 +8,8 @@ enum Icon {
     static let habit = "repeat"
     static let logbook = "book.closed"
     static let focus = "scope"
+    static let focusTarget = "target"
+    static var todayCalendar: String { "\(Calendar.current.component(.day, from: Day.today)).calendar" }
     static let add = "plus"
     static let play = "play.fill"
     static let pause = "pause.fill"

@@ -25,12 +25,12 @@ struct TaskSuggestions: View {
         if let kind = input.kind { return kind == .quest }
         return quickInput && quest == nil && !input.title.isEmpty
     }
-    private var questOptions: [Quest] { input.matches(quests, by: \.name) }
+    private var questOptions: [Quest] { input.matches(quests, by: \.name, alias: \.compactName) }
     private var deliverableOptions: [Deliverable] {
         guard deliverable == nil || input.kind == .deliverable else { return [] }
         var selected = quest
         if let name = input.questName {
-            selected = quests.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            selected = Quest.named(name, in: quests)
         }
         return input.matches(selected?.sortedDeliverables ?? [], by: \.name)
     }
@@ -43,7 +43,9 @@ struct TaskSuggestions: View {
 
     private var optionNames: [String] { showsQuests ? questOptions.map(\.name) : deliverableOptions.map(\.name) }
     private var showsCreateRow: Bool {
-        !input.query.isEmpty && optionNames.first?.localizedCaseInsensitiveCompare(input.query) != .orderedSame
+        guard !input.query.isEmpty else { return false }
+        if showsQuests { return Quest.named(input.query, in: quests) == nil }
+        return optionNames.first?.localizedCaseInsensitiveCompare(input.query) != .orderedSame
     }
     /// Nur die mit # oder / begonnene Suche ist per Tastatur bedienbar, nie die Folgeliste.
     private var rowCount: Int {
@@ -127,7 +129,7 @@ struct TaskSuggestions: View {
         let options = questOptions
         ForEach(Array(options.enumerated()), id: \.element.id) { index, q in
             Button { choose(q) } label: {
-                row(q.name, type: "Quest", index: index) {
+                row(q.compactName, type: "Quest", index: index) {
                     Circle().fill(q.color.color)
                 }
             }
@@ -197,8 +199,13 @@ struct TaskSuggestions: View {
 }
 
 private extension Quest {
-    static func namedOrNew(_ name: String, in quests: [Quest]) -> Quest {
+    static func named(_ name: String, in quests: [Quest]) -> Quest? {
         quests.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            ?? quests.first { $0.compactName.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    static func namedOrNew(_ name: String, in quests: [Quest]) -> Quest {
+        named(name, in: quests)
             ?? Quest(name: name, color: QuestColor.suggestion(used: quests.map(\.color)))
     }
 }

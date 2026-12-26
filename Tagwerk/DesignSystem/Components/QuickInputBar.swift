@@ -11,7 +11,7 @@ import AppKit
 /// `inline`: Feld mit gestricheltem Rand direkt in der Liste (Start, Plan-Spalten) und
 /// Umschalter „Oben / Unten“ wie bei Quest; sonst schwebende Glas-Leiste (iPhone).
 struct QuickInputBar: View {
-    /// Tag für neue Aufgaben; nil = „Irgendwann“.
+    /// Tag für neue Aufgaben; nil = „Kein Datum“.
     var day: Date? = Day.today
     var inline = false
     var expandsInColumn = false
@@ -55,8 +55,8 @@ struct QuickInputBar: View {
     private var placeholder: String {
         if let placeholderText { return placeholderText }
         if expandsInColumn && !expanded { return "Aufgabe …" }
-        if inline { return day == nil ? "Irgendwann …" : "Aufgabe hinzufügen …" }
-        return day == nil ? "Irgendwann … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)"
+        if inline { return day == nil ? "Kein Datum …" : "Aufgabe hinzufügen …" }
+        return day == nil ? "Kein Datum … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)"
     }
 
     var body: some View {
@@ -90,10 +90,7 @@ struct QuickInputBar: View {
         #if os(iOS)
         .toolbar {
             if inline && focused {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Fertig") { focused = false }
-                }
+                KeyboardDoneToolbar { focused = false }
             }
         }
         #endif
@@ -162,7 +159,7 @@ struct QuickInputBar: View {
                 self.quest = nil
                 deliverable = nil
             } label: {
-                QuestChip(name: deliverable.map { "\(quest.name) · \($0.name)" } ?? quest.name, color: quest.color)
+                QuestChip(name: deliverable.map { "\(quest.compactName) · \($0.name)" } ?? quest.compactName, color: quest.color)
             }
             .twPlainButtonStyle()
             .accessibilityHint("Entfernt die Quest")
@@ -255,7 +252,7 @@ struct QuickInputBar: View {
         .twPlainButtonStyle()
         .foregroundStyle(pickedDay == nil && !pickedSomeday ? Color.twTextSecondary : Color.twAccentText)
         .accessibilityLabel("Tag wählen")
-        .accessibilityValue(targetDay.map { $0.formatted(.dateTime.weekday().day().month()) } ?? "Irgendwann")
+        .accessibilityValue(targetDay.map { $0.formatted(.dateTime.weekday().day().month()) } ?? "Kein Datum")
         .popover(isPresented: $showDayPicker) {
             TWDatePopover(selection: chosen, onSomeday: {
                 pickedDay = nil
@@ -383,3 +380,19 @@ struct QuickInputBar: View {
         if !inline { onClose() }
     }
 }
+
+#if os(iOS)
+struct KeyboardDoneToolbar: ToolbarContent {
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Fertig", action: action)
+                .buttonStyle(.glass)
+                .padding(.bottom, TW.Space.xs)
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+}
+#endif

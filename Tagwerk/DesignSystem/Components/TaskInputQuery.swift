@@ -44,16 +44,21 @@ struct TaskInputQuery {
     }
 
     /// Der erste Treffer ist vorausgewählt. Bei gleichem Rang bleibt die Listenreihenfolge erhalten.
-    func matches<Item>(_ items: [Item], by name: KeyPath<Item, String>) -> [Item] {
+    func matches<Item>(_ items: [Item], by name: KeyPath<Item, String>, alias: KeyPath<Item, String>? = nil) -> [Item] {
         guard !query.isEmpty else { return items }
-        var exact: [Item] = [], prefixes: [Item] = [], other: [Item] = []
+        var exact: [Item] = [], aliases: [Item] = [], prefixes: [Item] = [], other: [Item] = []
         for item in items {
             let value = item[keyPath: name]
-            guard let match = value.range(of: query, options: .caseInsensitive, locale: .current) else { continue }
-            if match == value.startIndex..<value.endIndex { exact.append(item) }
-            else if match.lowerBound == value.startIndex { prefixes.append(item) }
-            else { other.append(item) }
+            let short = alias.map { item[keyPath: $0] }
+            if value.localizedCaseInsensitiveCompare(query) == .orderedSame { exact.append(item) }
+            else if short?.localizedCaseInsensitiveCompare(query) == .orderedSame { aliases.append(item) }
+            else if value.range(of: query, options: [.anchored, .caseInsensitive], locale: .current) != nil
+                || short?.range(of: query, options: [.anchored, .caseInsensitive], locale: .current) != nil {
+                prefixes.append(item)
+            } else if value.localizedCaseInsensitiveContains(query) || short?.localizedCaseInsensitiveContains(query) == true {
+                other.append(item)
+            }
         }
-        return exact + prefixes + other
+        return exact + aliases + prefixes + other
     }
 }

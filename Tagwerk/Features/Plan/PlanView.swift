@@ -4,7 +4,7 @@ import SwiftData
 /// Woche planen (6.2), aufgebaut wie Quests Plan: eine Spalte pro Tag (gestern bis in sieben Tagen)
 /// mit eigenem Eingabefeld und Ziehen & Ablegen, heute hervorgehoben, Filter und Auge im Kopf.
 /// Ältere Tage zeigt der Rückblick.
-/// Zusätzlich (fehlt in Quest): die Spalte „Irgendwann“ für Aufgaben ohne Datum. Am Mac steht sie
+/// Zusätzlich (fehlt in Quest): die Spalte „Kein Datum“ für Aufgaben ohne Datum. Am Mac steht sie
 /// als ausklappbare Seitenleiste links, damit sie neben jedem Tag zum Ziehen bereitliegt.
 /// iPhone: Liste mit einem Kopf pro Tag; Halten und Ziehen sortiert Aufgaben und verschiebt sie zwischen Tagen.
 struct PlanView: View {
@@ -130,7 +130,7 @@ struct PlanView: View {
         .onChange(of: app.section) { syncTray() }
         .onDisappear {
             closeInput()
-            app.tray.release("Irgendwann")
+            app.tray.release("Kein Datum")
         }
     }
 
@@ -175,14 +175,14 @@ struct PlanView: View {
         app.planInputActive = false
     }
 
-    /// iPhone: „Irgendwann“-Ablage wie die Geplant-Ablage im Kalender. Mac und iPad haben die Spalte „Irgendwann“.
+    /// iPhone: „Kein Datum“-Ablage wie die Geplant-Ablage im Kalender. Mac und iPad haben die Spalte „Kein Datum“.
     private func syncTray() {
         guard app.section == .plan else { return }
         if usesBoard {
-            app.tray.release("Irgendwann")
+            app.tray.release("Kein Datum")
         } else {
-            app.tray.configure(title: "Irgendwann", tracksHover: false, tasks: backlog)
-            // „Irgendwann“ hat kein Datum; Erinnerungen mit Fälligkeit gehören nicht in die Ablage.
+            app.tray.configure(title: "Kein Datum", tracksHover: false, tasks: backlog)
+            // „Kein Datum“ hat kein Datum; Erinnerungen mit Fälligkeit gehören nicht in die Ablage.
             app.tray.reminders = []
         }
     }
@@ -224,7 +224,7 @@ struct PlanView: View {
         guard let quest = app.tray.draggedQuest else { return false }
         let open = (quest.tasks ?? []).filter { !$0.isDone && $0.day == nil }.sorted { $0.sortIndex < $1.sortIndex }
         guard let task = open.first else {
-            toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+            toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.compactName)“")
             return false
         }
         TaskActions.move(task, to: day, toasts: toasts)
@@ -546,7 +546,7 @@ struct PlanView: View {
 
     /// Wie in der Erinnerungen-App: „Gestern“, „Heute“, „Morgen“, „Übermorgen“, danach „Di. 8. Dez.“.
     private func title(_ day: Date?) -> String {
-        guard let day else { return "Irgendwann" }
+        guard let day else { return "Kein Datum" }
         switch Calendar.current.dateComponents([.day], from: Day.today, to: day).day {
         case -1: return "Gestern"
         case 0: return "Heute"
@@ -600,7 +600,7 @@ struct PlanView: View {
     private var board: some View {
         #if os(macOS)
         // Die gemeinsame Ablage sitzt in MacRootView als ausklappbare Fenster-Seitenleiste.
-        // Keine zweite „Irgendwann“-Leiste oder ein schwebender Toggle über dem ersten Tag.
+        // Keine zweite „Kein Datum“-Leiste oder ein schwebender Toggle über dem ersten Tag.
         dayBoard
         #else
         dayBoard
@@ -786,7 +786,7 @@ private struct PlanDayDropDelegate: DropDelegate {
 /// Eingabefeld, Karten. Aufgaben lassen sich zwischen Spalten ziehen und innerhalb einer Spalte
 /// umsortieren: Ablegen auf einer Karte setzt davor, Ablegen auf freier Fläche hängt hinten an.
 /// Eine Linie in Akzentfarbe zeigt beim Ziehen, wo die Aufgabe landet.
-/// Mit `onCollapse` ist die Spalte die Mac-Seitenleiste „Irgendwann“: ein Glas-Panel, das am linken
+/// Mit `onCollapse` ist die Spalte die Mac-Seitenleiste „Kein Datum“: ein Glas-Panel, das am linken
 /// Fensterrand hängt (nur rechts abgerundet) und sich mit einem Knopf einklappen lässt.
 struct DayColumn: View {
     let day: Date?
@@ -868,12 +868,12 @@ struct DayColumn: View {
             ScrollView {
                 LazyVStack(spacing: TW.Space.xs) {
                     if day == nil {
-                        // „Irgendwann“: nach Quest gruppiert, je Gruppe einklappbar.
+                        // „Kein Datum“: nach Quest gruppiert, je Gruppe einklappbar.
                         ForEach(QuestGroup.groups(tasks)) { group in
-                            QuestGroupHeader(group: group, collapsed: app.isCollapsed(group, scope: "Irgendwann")) {
-                                withAnimation(TW.Motion.standard) { app.toggleCollapsed(group, scope: "Irgendwann") }
+                            QuestGroupHeader(group: group, collapsed: app.isCollapsed(group, scope: "Kein Datum")) {
+                                withAnimation(TW.Motion.standard) { app.toggleCollapsed(group, scope: "Kein Datum") }
                             }
-                            if !app.isCollapsed(group, scope: "Irgendwann") {
+                            if !app.isCollapsed(group, scope: "Kein Datum") {
                                 ForEach(group.tasks) { card($0) }
                             }
                         }
@@ -947,7 +947,7 @@ struct DayColumn: View {
                         .font(.twSection)
                         .foregroundStyle(isToday ? Color.twAccentText : Color.twTextSecondary)
                 } else {
-                    Text("Irgendwann").font(.twSection).foregroundStyle(Color.twTextSecondary)
+                    Text("Kein Datum").font(.twSection).foregroundStyle(Color.twTextSecondary)
                 }
                 Spacer()
                 if plannedMinutes > 0 {
@@ -956,14 +956,14 @@ struct DayColumn: View {
                         .foregroundStyle(plannedMinutes > capacityMinutes ? Color.twWarning : Color.twTextSecondary)
                 }
                 if let onCollapse {
-                    Button("„Irgendwann“ einklappen", systemImage: Icon.sidebar, action: onCollapse)
+                    Button("„Kein Datum“ einklappen", systemImage: Icon.sidebar, action: onCollapse)
                         .labelStyle(.iconOnly)
                         .font(.title3)
                         .frame(width: TW.Size.sidebarToggle, height: TW.Size.sidebarToggle)
                         .contentShape(Rectangle())
                         .twPlainButtonStyle()
                         .foregroundStyle(Color.twTextSecondary)
-                        .help("„Irgendwann“ einklappen")
+                        .help("„Kein Datum“ einklappen")
                 }
             }
             Rectangle()
@@ -1007,7 +1007,7 @@ struct DayColumn: View {
         }
         TaskActions.place(moved, on: day, in: tasks, at: index)
         if !moved.isEmpty {
-            let destination = day.map { $0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)) } ?? "Irgendwann"
+            let destination = day.map { $0.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)) } ?? "Kein Datum"
             toasts.show("Auf \(destination) gelegt") {
                 for (task, oldDay, oldIndex) in previous {
                     task.day = oldDay

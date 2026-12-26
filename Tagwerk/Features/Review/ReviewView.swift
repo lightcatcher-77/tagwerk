@@ -23,7 +23,8 @@ struct ReviewView: View {
 
     private struct DayValue: Identifiable {
         let day: Date
-        let hours: Double
+        let seconds: TimeInterval
+        var hours: Double { seconds / 3600 }
         var id: Date { day }
     }
     private struct DoneDay: Identifiable {
@@ -32,16 +33,17 @@ struct ReviewView: View {
         var id: Date { day }
     }
     private struct QuestValue: Identifiable {
-        let name: String
-        let color: Color
+        let quest: Quest
         let seconds: TimeInterval
-        var id: String { name }
+        var id: PersistentIdentifier { quest.persistentModelID }
     }
 
-    private var weekEntries: [TimeEntry] {
-        let end = Day.start(of: Day.adding(7, to: weekStart))
-        return entries.filter { $0.start >= Day.start(of: weekStart) && $0.start < end }
+    private func entries(from day: Date, days: Int) -> [TimeEntry] {
+        let start = Day.start(of: day)
+        let end = Day.start(of: Day.adding(days, to: day))
+        return entries.filter { $0.start >= start && $0.start < end }
     }
+    private var weekEntries: [TimeEntry] { entries(from: weekStart, days: 7) }
     private func questTime(of list: [TimeEntry]) -> TimeInterval {
         list.filter { $0.task?.quest != nil }.reduce(0) { $0 + $1.duration }
     }
@@ -51,17 +53,18 @@ struct ReviewView: View {
 
     /// Quest-Stunden pro Tag (wie Quest; Sonstiges zählt hier nicht).
     private var perDay: [DayValue] {
-        Day.days(ofWeek: weekStart).map { day in
-            let seconds = questTime(of: weekEntries.filter { Day.contains($0.start, in: day) })
-            return DayValue(day: day, hours: seconds / 3600)
+        let list = weekEntries
+        return Day.days(ofWeek: weekStart).map { day in
+            let seconds = questTime(of: list.filter { Day.contains($0.start, in: day) })
+            return DayValue(day: day, seconds: seconds)
         }
     }
-    private var perQuest: [QuestValue] {
-        let questEntries = weekEntries.filter { $0.task?.quest != nil }
+    private func perQuest(in entries: [TimeEntry]) -> [QuestValue] {
+        let questEntries = entries.filter { $0.task?.quest != nil }
         let groups = Dictionary(grouping: questEntries) { $0.task?.quest?.persistentModelID }
         return groups.compactMap { _, list -> QuestValue? in
             guard let quest = list.first?.task?.quest else { return nil }
-            return QuestValue(name: quest.name, color: quest.color.color, seconds: list.reduce(0) { $0 + $1.duration })
+            return QuestValue(quest: quest, seconds: list.reduce(0) { $0 + $1.duration })
         }
         .sorted { $0.seconds > $1.seconds }
     }
@@ -69,8 +72,7 @@ struct ReviewView: View {
     private var lastWeeks: [DayValue] {
         (0..<8).reversed().map { offset in
             let start = Day.adding(-7 * offset, to: weekStart)
-            let end = Day.start(of: Day.adding(7, to: start))
-            return DayValue(day: start, hours: questTime(of: entries.filter { $0.start >= Day.start(of: start) && $0.start < end }) / 3600)
+            return DayValue(day: start, seconds: questTime(of: entries(from: start, days: 7)))
         }
     }
     /// Erledigte Aufgaben der Woche, nach dem Tag des Erledigens; Tage ohne Aufgaben fehlen.
@@ -151,21 +153,51 @@ struct ReviewView: View {
         .task(id: weekStart) { loadReflection() }
     }
 
+    private var daysSoFar: Int {
+        weekStart == Day.weekStart()
+            ? (Calendar.current.dateComponents([.day], from: weekStart, to: Day.today).day ?? 0) + 1
+            : 7
+    }
+
     private var tiles: some View {
         let questShare = totalSeconds > 0 ? questSeconds / totalSeconds : 0
-        let daysSoFar = weekStart == Day.weekStart()
-            ? Double((Calendar.current.dateComponents([.day], from: weekStart, to: Day.today).day ?? 0) + 1)
-            : 7
         // Ziel-Kachel nur, wenn aktive Quests ein Wochenpensum haben.
         let goalTile = Quest.weekPensum(of: quests, weekStart: weekStart).map { pensum in
             StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60))",
                      detail: "\(TWFormat.percent(pensum.done / TimeInterval(pensum.goalHours * 3600))) des Ziels",
                      valueColor: .twAccentText)
+                .reviewDetail("Wochenziel pro Quest") {
+                    let end = Day.start(of: Day.adding(7, to: weekStart))
+                    ForEach(quests) { quest in
+                        if let hours = quest.weeklyHours, hours > 0 {
+                            let done = quest.trackedTime(since: Day.start(of: weekStart), until: end)
+                            LabeledContent(quest.name, value: "\(TWFormat.duration(done)) / \(TWFormat.duration(minutes: hours * 60))")
+                        }
+                    }
+                }
         }
         let otherTiles = Group {
-            StatTile(label: "Tagesdurchschnitt", value: TWFormat.duration(totalSeconds / daysSoFar))
+            StatTile(label: "Tagesdurchschnitt", value: TWFormat.duration(totalSeconds / Double(daysSoFar)))
+                .reviewDetail("Erfasste Zeit pro Tag") {
+                    let list = weekEntries
+                    ForEach(Day.days(ofWeek: weekStart).prefix(daysSoFar), id: \.self) { day in
+                        let daily = list.filter { Day.contains($0.start, in: day) }
+                        LabeledContent(TWFormat.shortDay(day), value: TWFormat.duration(daily.reduce(0) { $0 + $1.duration }))
+                    }
+                    Divider()
+                    LabeledContent("Gesamt", value: TWFormat.duration(totalSeconds))
+                }
             StatTile(label: "Quest-Arbeit", value: TWFormat.percent(questShare),
                      detail: "Sonstiges \(TWFormat.percent(totalSeconds > 0 ? 1 - questShare : 0))")
+                .reviewDetail("Anteil an der Wochenzeit") {
+                    let total = totalSeconds
+                    ForEach(perQuest(in: weekEntries)) { value in
+                        LabeledContent(value.quest.name, value: share(value.seconds, of: total))
+                    }
+                    LabeledContent("Sonstiges", value: share(otherSeconds, of: total))
+                    Divider()
+                    LabeledContent("Gesamt", value: TWFormat.duration(total))
+                }
         }
         // Schmal (iPhone): Ziel-Kachel über die volle Breite, die anderen beiden darunter.
         return Group {
@@ -182,15 +214,73 @@ struct ReviewView: View {
         }
     }
 
+    private func weekRange(_ start: Date) -> String {
+        "\(TWFormat.dayMonth(start)) – \(TWFormat.dayMonth(Day.adding(6, to: start)))"
+    }
+
+    /// Die Tippflächen folgen den Spalten der Zeichenfläche, ohne die Achsen mitzuzählen.
+    private func barButtons(_ values: [DayValue], weekly: Bool, proxy: ChartProxy) -> some View {
+        GeometryReader { geo in
+            if let anchor = proxy.plotFrame {
+                let plot = geo[anchor]
+                HStack(spacing: 0) {
+                    ForEach(values) { value in
+                        let title = weekly ? weekRange(value.day) : TWFormat.shortDay(value.day)
+                        Color.clear
+                            .reviewDetail(title) {
+                                let list = entries(from: value.day, days: weekly ? 7 : 1)
+                                let times = perQuest(in: list)
+                                if times.isEmpty {
+                                    Text("Keine Quest-Zeit erfasst.").foregroundStyle(Color.twTextSecondary)
+                                }
+                                ForEach(times) { time in
+                                    LabeledContent {
+                                        Text(TWFormat.duration(time.seconds))
+                                    } label: {
+                                        HStack(spacing: TW.Space.xs) {
+                                            Circle().fill(time.quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                                            Text(time.quest.name)
+                                        }
+                                    }
+                                }
+                            }
+                            .accessibilityLabel(title)
+                            .accessibilityValue(TWFormat.duration(value.seconds))
+                    }
+                }
+                .frame(width: plot.width, height: plot.height)
+                .position(x: plot.midX, y: plot.midY)
+            }
+        }
+    }
+
+    @ViewBuilder private func taskTimes(in list: [TimeEntry]) -> some View {
+        let groups = Dictionary(grouping: list) { $0.task?.persistentModelID }
+        let times = groups.map { id, entries in
+            (id: id, title: entries.first?.task?.title ?? "Ohne Aufgabe", seconds: entries.reduce(0) { $0 + $1.duration })
+        }.sorted { $0.seconds > $1.seconds }
+        if times.isEmpty {
+            Text("Keine Zeit erfasst.").foregroundStyle(Color.twTextSecondary)
+        }
+        ForEach(times, id: \.id) { time in
+            LabeledContent(time.title, value: TWFormat.duration(time.seconds))
+        }
+    }
+
+    private func share(_ seconds: TimeInterval, of total: TimeInterval) -> String {
+        "\(TWFormat.duration(seconds)) · \(TWFormat.percent(total > 0 ? seconds / total : 0))"
+    }
+
     private var dayChart: some View {
-        VStack(alignment: .leading, spacing: TW.Space.s) {
+        let days = perDay
+        return VStack(alignment: .leading, spacing: TW.Space.s) {
             CardTitle("Quest-Stunden pro Tag")
-            Chart(perDay) { value in
+            Chart(days) { value in
                 BarMark(x: .value("Tag", value.day, unit: .day), y: .value("Stunden", value.hours))
                     .foregroundStyle(Calendar.current.isDateInToday(value.day) ? Color.twAccentText : Color.twTextSecondary)
                     .cornerRadius(TW.Radius.xs)
                     .annotation(position: .top) {
-                        Text(TWFormat.duration(value.hours * 3600))
+                        Text(TWFormat.duration(value.seconds))
                             .font(.twCaption).monospacedDigit()
                             .foregroundStyle(Color.twTextSecondary)
                     }
@@ -201,6 +291,7 @@ struct ReviewView: View {
                     AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
                 }
             }
+            .chartOverlay { barButtons(days, weekly: false, proxy: $0) }
             .frame(height: TW.Size.chartHeight)
         }
         .reviewCard()
@@ -209,19 +300,23 @@ struct ReviewView: View {
     private var questList: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
             CardTitle("Stunden nach Quest")
-            if perQuest.isEmpty {
+            let times = perQuest(in: weekEntries)
+            if times.isEmpty {
                 Text("Keine Quest-Zeit in dieser Woche.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
-            let maxSeconds = perQuest.first?.seconds ?? 1
-            ForEach(perQuest) { value in
+            let maxSeconds = max(times.first?.seconds ?? 0, 1)
+            ForEach(times) { value in
                 HStack(spacing: TW.Space.s) {
-                    Circle().fill(value.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
-                    Text(value.name).font(.twMeta).lineLimit(1)
+                    Circle().fill(value.quest.color.color).frame(width: TW.Size.chipDot, height: TW.Size.chipDot)
+                    Text(value.quest.compactName).font(.twMeta).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ProgressBarTW(value: value.seconds / maxSeconds, color: value.color)
+                    ProgressBarTW(value: value.seconds / maxSeconds, color: value.quest.color.color)
                         .frame(width: TW.Size.weekBarWidth)
                     Text(TWFormat.duration(value.seconds)).font(.twMeta).monospacedDigit()
                         .foregroundStyle(Color.twTextSecondary)
+                }
+                .reviewDetail(value.quest.name) {
+                    taskTimes(in: weekEntries.filter { $0.task?.quest?.persistentModelID == value.id })
                 }
             }
         }
@@ -237,8 +332,14 @@ struct ReviewView: View {
             legend {
                 Label("Quest-Arbeit · \(TWFormat.duration(questSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twAccentText)
+                    .reviewDetail("Aufgaben mit Quest") {
+                        taskTimes(in: weekEntries.filter { $0.task?.quest != nil })
+                    }
                 Label("Sonstiges · \(TWFormat.duration(otherSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twTextSecondary)
+                    .reviewDetail("Aufgaben ohne Quest") {
+                        taskTimes(in: weekEntries.filter { $0.task?.quest == nil })
+                    }
             }
             .font(.twCaption)
         }
@@ -248,11 +349,20 @@ struct ReviewView: View {
     /// Anteile von Quest-Arbeit und Sonstigem in den Farben der Legende.
     private var shareBar: some View {
         GeometryReader { geo in
-            HStack(spacing: 2) {
+            HStack(spacing: TW.Space.xxs) {
                 if questSeconds > 0 {
-                    Capsule().fill(Color.twAccentText).frame(width: geo.size.width * questSeconds / totalSeconds)
+                    Capsule().fill(Color.twAccentText)
+                        .frame(width: geo.size.width * questSeconds / totalSeconds)
+                        .reviewDetail("Aufgaben mit Quest") {
+                            taskTimes(in: weekEntries.filter { $0.task?.quest != nil })
+                        }
                 }
-                if otherSeconds > 0 { Capsule().fill(Color.twTextSecondary) }
+                if otherSeconds > 0 {
+                    Capsule().fill(Color.twTextSecondary)
+                        .reviewDetail("Aufgaben ohne Quest") {
+                            taskTimes(in: weekEntries.filter { $0.task?.quest == nil })
+                        }
+                }
             }
         }
         .frame(height: TW.Size.progressBar)
@@ -260,17 +370,23 @@ struct ReviewView: View {
     }
 
     private var weeksChart: some View {
-        let average = lastWeeks.map(\.hours).reduce(0, +) / Double(lastWeeks.count)
+        let weeks = lastWeeks
+        let average = weeks.map(\.hours).reduce(0, +) / Double(weeks.count)
         return VStack(alignment: .leading, spacing: TW.Space.s) {
             CardTitle("Quest-Stunden der letzten Wochen")
             VStack(alignment: .trailing, spacing: 0) {
-                Text("Durchschnitt über \(lastWeeks.count) Wochen")
+                Text("Durchschnitt über \(weeks.count) Wochen")
                     .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 Text("\(TWFormat.duration(average * 3600)) / Woche").font(.twTask).monospacedDigit()
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .reviewDetail("Quest-Zeit pro Woche") {
+                ForEach(weeks) { week in
+                    LabeledContent(weekRange(week.day), value: TWFormat.duration(week.seconds))
+                }
+            }
             Chart {
-                ForEach(lastWeeks) { value in
+                ForEach(weeks) { value in
                     BarMark(x: .value("Woche", value.day.formatted(.dateTime.day().month(.abbreviated))), y: .value("Stunden", value.hours))
                         .foregroundStyle(value.day == weekStart ? Color.twAccentText : Color.twTextSecondary)
                         .cornerRadius(TW.Radius.xs)
@@ -283,6 +399,7 @@ struct ReviewView: View {
                             .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     }
             }
+            .chartOverlay { barButtons(weeks, weekly: true, proxy: $0) }
             .frame(height: TW.Size.chartHeight)
         }
         .reviewCard()
@@ -350,6 +467,9 @@ struct ReviewView: View {
 /// Die drei Fragen der Wochenreflexion.
 private struct ReflectionForm: View {
     @Bindable var reflection: WeekReflection
+    #if os(iOS)
+    @FocusState private var focusedQuestion: String?
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
@@ -361,12 +481,22 @@ private struct ReflectionForm: View {
         .padding(TW.Space.m)
         .background(Color.twSurface1, in: RoundedRectangle.tw(TW.Radius.m))
         .twCardLift(TW.Radius.m)
+        #if os(iOS)
+        .toolbar {
+            if focusedQuestion != nil {
+                KeyboardDoneToolbar { focusedQuestion = nil }
+            }
+        }
+        #endif
     }
 
     private func field(_ question: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xxs) {
             Text(question).font(.twMeta).foregroundStyle(Color.twTextSecondary)
             TextField("Ein, zwei Sätze genügen.", text: text, axis: .vertical)
+                #if os(iOS)
+                .focused($focusedQuestion, equals: question)
+                #endif
                 .labelsHidden()
                 .accessibilityLabel(question)
                 .textFieldStyle(.plain)
@@ -387,7 +517,41 @@ private struct CardTitle: View {
     }
 }
 
+private struct ReviewDetail<Details: View>: ViewModifier {
+    let title: String
+    @ViewBuilder let details: () -> Details
+    @State private var presented = false
+
+    func body(content: Content) -> some View {
+        Button { presented = true } label: {
+            content.contentShape(Rectangle())
+        }
+        .twPlainButtonStyle()
+        .accessibilityHint("Details anzeigen")
+        .popover(isPresented: $presented) {
+            let rows = VStack(alignment: .leading, spacing: TW.Space.xs) {
+                Text(title).font(.twTask.weight(.semibold))
+                details()
+            }
+            .font(.twMeta).monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(TW.Space.m)
+            ViewThatFits(in: .vertical) {
+                rows.fixedSize(horizontal: false, vertical: true)
+                ScrollView { rows }
+            }
+            .frame(width: TW.Size.questGridMin)
+            .frame(maxHeight: TW.Size.questGridMin)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
 private extension View {
+    func reviewDetail<Details: View>(_ title: String, @ViewBuilder details: @escaping () -> Details) -> some View {
+        modifier(ReviewDetail(title: title, details: details))
+    }
+
     func reviewCard() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .padding(TW.Space.m)

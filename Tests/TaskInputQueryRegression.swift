@@ -9,6 +9,12 @@ struct TaskInputQueryRegression {
         precondition(search.matches(quests, by: \.self) == ["Journal", "Job", "Jobwechsel", "Nebenjob"])
         precondition(TaskInputQuery("#job", hasQuest: true).matches(quests, by: \.self).first == "Job")
 
+        struct Goal { let title: String; let short: String }
+        let goals = [Goal(title: "Berufliche Ziele", short: "Job"), Goal(title: "Job", short: "Arbeit")]
+        let byName = TaskInputQuery("#job", hasQuest: false).matches(goals, by: \.title, alias: \.short)
+        precondition(byName.map(\.title) == ["Job", "Berufliche Ziele"])
+        precondition(TaskInputQuery("#arbe", hasQuest: false).matches(goals, by: \.title, alias: \.short).first?.title == "Job")
+
         let first = TaskInputQuery("#jo", hasQuest: false)
         precondition(first.kind == .quest && first.title.isEmpty)
         let tab = TaskInputQuery("Titel /des\t", hasQuest: true)

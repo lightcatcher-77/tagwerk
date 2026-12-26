@@ -16,9 +16,9 @@ enum TWFormat {
     static func dayTitle(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).day().month(.wide))
     }
-    /// Wie die Plan-Überschriften: "Heute", "Morgen", "Di. 8. Dez." oder "Irgendwann" (nil)
+    /// Wie die Plan-Überschriften: "Heute", "Morgen", "Di. 8. Dez." oder "Kein Datum" (nil)
     static func planDay(_ day: Date?) -> String {
-        guard let day else { return "Irgendwann" }
+        guard let day else { return "Kein Datum" }
         switch Calendar.current.dateComponents([.day], from: Day.today, to: day).day {
         case -1: return "Gestern"
         case 0: return "Heute"

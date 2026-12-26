@@ -213,7 +213,7 @@ struct TodayView: View {
             #if os(iOS)
             if isCompact && !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
             HStack(spacing: TW.Space.s) {
-                HeaderIconButton(title: "Fokus", systemImage: Icon.focus) { app.showFocus = true }
+                HeaderIconButton(title: "Fokus", systemImage: Icon.focusTarget) { app.showFocus = true }
                 HeaderIconButton(title: "Einstellungen", systemImage: Icon.settings) { app.showSettings = true }
             }
             #endif
@@ -619,7 +619,7 @@ struct TodayView: View {
         } else if raw == AblageTray.questPayload, let quest = app.tray.draggedQuest {
             // Wie auf der Ziel-Leiste: die nächste offene Aufgabe der Quest ohne Tag.
             guard let task = (quest.tasks ?? []).filter({ !$0.isDone && $0.day == nil }).sorted(by: { $0.sortIndex < $1.sortIndex }).first else {
-                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.name)“")
+                toasts.show("Keine offene Aufgabe ohne Tag in „\(quest.compactName)“")
                 app.tray.finishDrag(reopen: true)
                 return []
             }

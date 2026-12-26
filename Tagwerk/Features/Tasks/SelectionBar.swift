@@ -40,7 +40,7 @@ struct SelectionBar: View {
                     let day = Day.adding(offset)
                     Button(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) { move(to: day) }
                 }
-                Button("Irgendwann") { move(to: nil) }
+                Button("Kein Datum") { move(to: nil) }
                 Divider()
                 Button("Anderer Tag …", systemImage: Icon.week) { picking = true }
             } label: {

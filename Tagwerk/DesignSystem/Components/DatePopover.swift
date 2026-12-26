@@ -26,7 +26,7 @@ struct TWDatePopover: View {
     var body: some View {
         VStack(spacing: TW.Space.s) {
             HStack {
-                Text(isSomeday ? "Irgendwann" : selection.formatted(.dateTime.day().month(.abbreviated).year()))
+                Text(isSomeday ? "Kein Datum" : selection.formatted(.dateTime.day().month(.abbreviated).year()))
                     .font(.twBody)
                     .foregroundStyle(Color.twTextPrimary)
                 Spacer()
@@ -62,7 +62,7 @@ struct TWDatePopover: View {
 
             HStack {
                 if let onSomeday {
-                    Button("Irgendwann", action: onSomeday)
+                    Button("Kein Datum", action: onSomeday)
                         .font(.twMeta)
                         .twPlainButtonStyle(outset: TW.Space.xxs)
                         .foregroundStyle(Color.twAccentText)

@@ -18,16 +18,22 @@ struct TaskFilterButtons: View {
         HStack(spacing: TW.Space.xs) {
             SystemFocusChip()
             Menu {
-                Button("Alle Quests") { showAll() }
+                Toggle("Alle Quests", isOn: Binding(
+                    get: { !app.isFiltering },
+                    set: { _ in showAll() }
+                ))
                 Button("Aktive Quest") { app.questFilter = nil; app.autoFilterOff = false }
                     .disabled(app.activeQuest == nil)
                 Divider()
                 ForEach(quests) { q in
-                    Button {
-                        try? context.save()
-                        app.questFilter = q.persistentModelID
-                    } label: {
-                        q.color.menuLabel(q.name)
+                    Toggle(isOn: Binding(
+                        get: { app.effectiveQuestFilter == q.persistentModelID },
+                        set: { _ in
+                            try? context.save()
+                            app.questFilter = q.persistentModelID
+                        }
+                    )) {
+                        q.color.menuLabel(q.compactName)
                     }
                 }
             } label: {
@@ -44,7 +50,7 @@ struct TaskFilterButtons: View {
             if let activeQuest {
                 Button { showAll() } label: {
                     HStack(spacing: TW.Space.xxs) {
-                        QuestChip(name: activeQuest.name, color: activeQuest.color)
+                        QuestChip(name: activeQuest.compactName, color: activeQuest.color)
                         Image(systemName: Icon.close).font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     }
                 }

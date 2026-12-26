@@ -8,7 +8,7 @@ enum SettingKey {
     static let focusMinutes = "focusMinutes"
     static let breakMinutes = "breakMinutes"
     static let rounds = "pomodoroRounds"
-    /// Mac-Plan: Seitenleiste „Irgendwann“ ausgeklappt.
+    /// Mac-Plan: Seitenleiste „Kein Datum“ ausgeklappt.
     static let planSidebar = "planSidebar"
     /// Kalender-Ebene: Aufgaben (erfasste Zeit) oder Quests (Timeboxen).
     static let calendarMode = "calendarMode"
