@@ -32,7 +32,7 @@ struct TaskSuggestions: View {
         if let name = input.questName {
             selected = Quest.named(name, in: quests)
         }
-        return input.matches(selected?.sortedDeliverables ?? [], by: \.name)
+        return input.matches(selected?.openDeliverables ?? [], by: \.name)
     }
 
     var isVisible: Bool {
@@ -226,7 +226,7 @@ extension TaskInputQuery {
         let draftName = target?.modelContext == nil ? target?.name : nil
         let name = kind == .deliverable && !query.isEmpty ? query : draftName
         if let selected, let name {
-            target = selected.sortedDeliverables.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            target = selected.openDeliverables.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
                 ?? Deliverable(name: name, quest: selected)
             if let target, target.modelContext == nil { context.insert(target) }
         }

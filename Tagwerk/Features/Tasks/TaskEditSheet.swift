@@ -243,7 +243,7 @@ struct TaskEditSheet: View {
                 ScrollView {
                     VStack(spacing: TW.Space.xs) {
                         assignmentRow("Keine Mission", color: .twTextSecondary, selected: deliverable == nil) { deliverable = nil }
-                        ForEach(quest.sortedDeliverables) { item in
+                        ForEach(quest.sortedDeliverables.filter { $0.completedAt == nil || $0 == defaultDeliverable }) { item in
                             assignmentRow(item.name, color: quest.color.color, selected: deliverable == item) { deliverable = item }
                         }
                     }

@@ -40,14 +40,18 @@ struct QuestCard: View {
                     .font(.twMeta).monospacedDigit().foregroundStyle(Color.twTextSecondary)
             }
             ForEach(quest.sortedDeliverables) { d in
-                VStack(alignment: .leading, spacing: TW.Space.xxs) {
-                    HStack {
-                        Text(d.name).font(.twSubheadline).lineLimit(1)
-                        Spacer()
-                        Text("\(d.doneCount) von \(d.totalCount)").font(.twMeta).monospacedDigit()
+                HStack(spacing: TW.Space.s) {
+                    DeliverableCheck(deliverable: d)
+                    VStack(alignment: .leading, spacing: TW.Space.xxs) {
+                        HStack {
+                            Text(d.name).font(.twSubheadline).lineLimit(1)
+                                .strikethrough(d.completedAt != nil, color: .twTextSecondary)
+                            Spacer()
+                            Text("\(d.doneCount) von \(d.totalCount)").font(.twMeta).monospacedDigit()
+                        }
+                        .foregroundStyle(d.progress == 0 || d.completedAt != nil ? Color.twTextSecondary : Color.twTextPrimary)
+                        ProgressBarTW(value: d.progress, color: quest.color.color)
                     }
-                    .foregroundStyle(d.progress == 0 ? Color.twTextSecondary : Color.twTextPrimary)
-                    ProgressBarTW(value: d.progress, color: quest.color.color)
                 }
             }
         }

@@ -45,6 +45,14 @@ struct TaskAssignmentRegression {
         let questCount = try context.fetchCount(FetchDescriptor<Quest>())
         let targetCount = try context.fetchCount(FetchDescriptor<Deliverable>())
         precondition(questCount == 2 && targetCount == 3)
+
+        // Abgehakte Deliverables: Aufgabe behält sie, neu zugeordnet wird nur zu offenen.
+        let done = more.deliverable!
+        done.completedAt = .now
+        precondition(done.isComplete && more.deliverable == done && !more.isDone && done.progress == 0)
+        precondition(first.quest?.openDeliverables == [first.deliverable!])
+        let fresh = try save("Kopieren /Anlagen", quest: first.quest)
+        precondition(fresh.deliverable?.name == "Anlagen" && fresh.deliverable != done)
         print("Aufgabenzuordnung – alle Tests bestanden")
     }
 }

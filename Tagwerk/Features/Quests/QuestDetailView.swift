@@ -261,7 +261,7 @@ struct QuestDetailView: View {
 
     /// Löscht nur das Deliverable; die Aufgaben bleiben in der Quest (ohne Deliverable). Undo legt es neu an.
     private func delete(_ d: Deliverable) {
-        let name = d.name, createdAt = d.createdAt, dueDate = d.dueDate
+        let name = d.name, createdAt = d.createdAt, dueDate = d.dueDate, completedAt = d.completedAt
         let tasks = d.tasks ?? []
         let habits = d.habits ?? []
         context.delete(d)
@@ -269,6 +269,7 @@ struct QuestDetailView: View {
             let restored = Deliverable(name: name, quest: quest)
             restored.createdAt = createdAt
             restored.dueDate = dueDate
+            restored.completedAt = completedAt
             context.insert(restored)
             for task in tasks where !task.isDeleted { task.deliverable = restored }
             for habit in habits where !habit.isDeleted { habit.deliverable = restored }
@@ -413,6 +414,7 @@ struct QuestDetailView: View {
     private func deliverableHeader(_ d: Deliverable) -> some View {
         VStack(alignment: .leading, spacing: TW.Space.xs) {
             HStack(alignment: .center, spacing: TW.Space.s) {
+                DeliverableCheck(deliverable: d)
                 HStack(spacing: TW.Space.s) {
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(collapsed.contains(d.persistentModelID) ? 0 : 90))
@@ -431,9 +433,11 @@ struct QuestDetailView: View {
                                     if !focused && isInlineEditing(d) { commitInlineEdit() }
                                 }
                         } else {
-                            Text(d.name).font(.twSection).foregroundStyle(Color.twTextPrimary)
+                            Text(d.name).font(.twSection)
+                                .foregroundStyle(d.completedAt == nil ? Color.twTextPrimary : Color.twTextSecondary)
+                                .strikethrough(d.completedAt != nil, color: .twTextSecondary)
                         }
-                        if d.isComplete {
+                        if d.completedAt == nil && d.isComplete {
                             Text("Fertig").font(.twMeta).foregroundStyle(Color.twSuccess)
                         }
                     }

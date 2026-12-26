@@ -35,6 +35,16 @@ enum TaskActions {
         }
     }
 
+    /// Hakt ein Deliverable ab oder öffnet es wieder; seine Aufgaben bleiben, wie sie sind.
+    static func toggleDone(_ deliverable: Deliverable, toasts: ToastCenter) {
+        if deliverable.completedAt != nil {
+            deliverable.completedAt = nil
+            return
+        }
+        withAnimation(TW.Motion.quick) { deliverable.completedAt = .now }
+        toasts.show("„\(deliverable.name)“ erledigt") { deliverable.completedAt = nil }
+    }
+
     /// Startet den Timer; eine überfällige Aufgabe rutscht dabei auf heute.
     static func startTimer(_ task: TaskItem, timer: TimerStore, toasts: ToastCenter) {
         if let day = task.day, day < Day.today { move(task, to: Day.today, toasts: toasts) }
