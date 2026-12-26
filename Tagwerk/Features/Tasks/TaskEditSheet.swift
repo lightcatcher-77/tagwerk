@@ -252,7 +252,12 @@ struct TaskEditSheet: View {
             }
         }
         .padding(TW.Space.m)
+        #if os(macOS)
         .frame(width: 300, height: 400)
+        #else
+        // Am iPhone bekommt das Fenster neben der Kapsel weniger Platz: mitschrumpfen statt abschneiden.
+        .frame(idealWidth: 300, maxWidth: 300, idealHeight: 400, maxHeight: 400)
+        #endif
         .background(Color.twSurface1)
         .sheet(isPresented: $showsNewQuest) {
             NewQuestSheet(onCreate: { selectQuest($0) })

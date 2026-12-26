@@ -76,7 +76,12 @@ struct TWDatePopover: View {
             }
         }
         .padding(TW.Space.m)
+        #if os(macOS)
         .frame(width: 300)
+        #else
+        // Am iPhone bekommt das Fenster neben der Kapsel weniger Platz: mitschrumpfen statt abschneiden.
+        .frame(idealWidth: 300, maxWidth: 300)
+        #endif
     }
 
     private func dayCell(_ day: Date) -> some View {
