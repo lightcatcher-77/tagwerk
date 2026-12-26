@@ -59,6 +59,10 @@ enum AblageTab: String, CaseIterable {
     /// Abstand oben im Scrollbereich der Zeitachse (Padding in `CalendarView.timeline`).
     static let topInset = TW.Space.xs
 
+    /// Ablagen verdeckter Tabs lesen `state` nicht, damit sie beim Auf- und Zuklappen nicht mitrechnen (sonst stockt der Start).
+    /// Ein Zug aus der Ablage läuft über den Tabwechsel weiter; so lange bleibt seine Ablage offen.
+    func state(isActive: Bool) -> PlannedTray { isActive || dragStartedInTray ? state : .closed }
+
     func configure(title: String, tracksHover: Bool, tasks: [TaskItem]) {
         self.title = title
         self.tracksHover = tracksHover
@@ -259,6 +263,7 @@ enum AblageTab: String, CaseIterable {
 /// Die untere Zeile ist der Chip mit den Reitern, darüber die Karten. Nach oben wischen öffnet, nach unten schließt.
 struct AblageTray: View {
     @Bindable var model: PlannedTrayModel
+    let isActive: Bool
     let glassSpace: Namespace.ID
     @Environment(AppState.self) private var app
     @Query(sort: \Habit.sortIndex) private var habits: [Habit]
@@ -279,7 +284,8 @@ struct AblageTray: View {
     // Die native Drag-Session hängt an der Karten-View. Sie aus der Hierarchie zu nehmen,
     // sobald `beginTrayDrag` den Zustand auf `.dragging` setzt, bricht den Drop auf iOS ab.
     // Während des Ziehens bleibt die offene Ablage daher gerendert, bis das Ziel committed hat.
-    private var isOpen: Bool { model.state == .open || (model.state == .dragging && model.dragStartedInTray) }
+    private var state: PlannedTray { model.state(isActive: isActive) }
+    private var isOpen: Bool { state == .open || (state == .dragging && model.dragStartedInTray) }
     private var animation: Animation { TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion) }
     private var widthAnimation: Animation { TW.Motion.resolve(TW.Motion.trayWidth(open: isOpen), reduceMotion: reduceMotion) }
     private var heightAnimation: Animation { TW.Motion.resolve(TW.Motion.trayHeight(open: isOpen), reduceMotion: reduceMotion) }
@@ -368,7 +374,7 @@ struct AblageTray: View {
             }
         }
         .contentShape(Rectangle())
-        .opacity(model.state == .dragging && model.dragStartedInTray && !isDropTargeted ? 0.55 : 1)
+        .opacity(state == .dragging && model.dragStartedInTray && !isDropTargeted ? 0.55 : 1)
         .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
             if model.suppressTraySwipe {
                 model.suppressTraySwipe = false
