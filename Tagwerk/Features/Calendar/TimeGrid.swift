@@ -55,8 +55,9 @@ struct HourLabels: View {
                                     .offset(y: hourHeight / 2)
                             }
                         }
-                        .offset(y: -8)
+                        // id vor dem Versatz: Beim Anspringen steht das Label ganz im Bild statt halb darüber.
                         .id(hour)
+                        .offset(y: -8)
                 }
             }
         }
