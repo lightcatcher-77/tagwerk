@@ -328,6 +328,7 @@ struct AblageTray: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             .frame(width: Self.tabsWidth, height: 32)
+            .frame(width: isOpen ? Self.tabsWidth : 0, alignment: .leading)   // zu ohne Breite, sonst liegt die Ablage unsichtbar über dem Plus
             .scaleEffect(isOpen || reduceMotion ? 1 : 0.05, anchor: .leading)
             .animation(widthAnimation, value: isOpen)
             .opacity(isOpen ? 1 : 0)
