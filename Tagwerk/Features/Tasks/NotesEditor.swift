@@ -164,6 +164,14 @@ struct NotesEditor: View {
                         if Task.isCancelled || applyHangingIndent() { return }
                     }
                 }
+                #if os(iOS)
+                // Nur direkt nach dem Listenzeichen groß anbieten. Die Umschalttaste bleibt frei bedienbar.
+                .onChange(of: Self.isAtListStart(in: text, selection: selection)) { _, atStart in
+                    guard let view = Self.textView(showing: String(text.characters)), view.isFirstResponder else { return }
+                    view.autocapitalizationType = atStart ? .words : .sentences
+                    view.reloadInputViews()
+                }
+                #endif
                 .focused($editing)
                 .scrollDisabled(true)
                 .font(bodyFont)
@@ -461,6 +469,17 @@ struct NotesEditor: View {
         if marker == bullet { return .bullet }
         if marker == unchecked || marker == checked { return .check }
         return marker.first?.isNumber == true ? .number : nil
+    }
+
+    static func isAtListStart(in text: AttributedString, selection: AttributedTextSelection) -> Bool {
+        guard case .insertionPoint(let cursor) = selection.indices(in: text) else { return false }
+        let before = text.characters[..<cursor]
+        guard before.last == " " else { return false }
+        let start = before.lastIndex(of: "\n").map { before.index(after: $0) } ?? before.startIndex
+        let line = AttributedString(text[start..<cursor])
+        let (tabs, marker) = prefix(of: line)
+        return (marker == bullet || marker == unchecked || marker == checked)
+            && line.characters.count == tabs + marker.count
     }
 
     private func toggleList(_ kind: ListKind) {
@@ -1130,6 +1149,11 @@ private final class ListParagraphStyler: NSObject, NSTextContentStorageDelegate 
         var markerLength = 0
         if let marker = Self.markers.first(where: { rest.hasPrefix($0) }) {
             markerLength = marker.utf16.count
+            #if os(macOS)
+            if marker == "☐ " || marker == "☑ " {
+                paragraph.addAttribute(.cursor, value: NSCursor.pointingHand, range: NSRange(location: tabs, length: 1))
+            }
+            #endif
         } else {
             let digits = rest.prefix { $0.isNumber }
             if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(". ") { markerLength = digits.utf16.count + 2 }

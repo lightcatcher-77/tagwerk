@@ -277,6 +277,7 @@ struct DeviceReminderRow: View {
                     .contentShape(Rectangle())
             }
             .twPlainButtonStyle()
+            .twCheckboxPointer()
             .disabled(!reminder.editable)
             .accessibilityLabel("\(reminder.title) \(reminder.isCompleted ? "als offen markieren" : "erledigen")")
             Button {

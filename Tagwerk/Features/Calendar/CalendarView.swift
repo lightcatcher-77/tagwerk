@@ -557,7 +557,7 @@ struct CalendarView: View {
             HStack(spacing: 0) {
                 if selectedDay != Day.today {
                     Button { withAnimation(TW.Motion.quick) { jump(to: Day.today) } } label: {
-                        Image(systemName: Icon.today).frame(width: 44, height: 44)
+                        Image(systemName: Icon.todayCalendar).frame(width: TW.Size.tapTarget, height: TW.Size.tapTarget)
                     }
                     .accessibilityLabel("Zu heute springen")
                 }

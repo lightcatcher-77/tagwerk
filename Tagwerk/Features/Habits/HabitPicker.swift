@@ -150,6 +150,7 @@ struct HabitPanel: View {
                 if !isQuestMode {
                     Image(systemName: on ? Icon.selected : Icon.unselected)
                         .foregroundStyle(on ? Color.twAccentText : Color.twTextSecondary)
+                        .twCheckboxPointer()
                 }
                 VStack(alignment: .leading, spacing: TW.Space.xxs) {
                     Text(habit.name).font(.twTask).foregroundStyle(Color.twTextPrimary)
