@@ -103,7 +103,7 @@ struct QuestDetailView: View {
         let previous = group.filter { $0.deliverable != target }.map { ($0, $0.deliverable) }
         guard !previous.isEmpty else { return }
         for (item, _) in previous { item.deliverable = target }
-        toasts.show("Zu „\(target?.name ?? "Ohne Deliverable")“ verschoben") {
+        toasts.show("Zu „\(target?.name ?? "Ohne Mission")“ verschoben") {
             for (item, original) in previous { item.deliverable = original }
         }
     }
@@ -157,7 +157,7 @@ struct QuestDetailView: View {
                                 .rotationEffect(.degrees(looseCollapsed ? 0 : 90))
                                 .font(.twMeta)
                                 .foregroundStyle(Color.twTextSecondary)
-                            SectionHeader(title: "Ohne Deliverable (\(looseTasks.count))")
+                            SectionHeader(title: "Ohne Mission (\(looseTasks.count))")
                         }
                         .contentShape(Rectangle())
                     }
@@ -237,7 +237,7 @@ struct QuestDetailView: View {
         .sheet(item: $newTaskRequest) { request in
             TaskEditSheet(quest: quest, deliverable: request.deliverable)
         }
-        .alert("Neues Deliverable", isPresented: $showNewDeliverable) {
+        .alert("Neue Mission", isPresented: $showNewDeliverable) {
             TextField("z. B. „Klickbarer Prototyp“", text: $newDeliverableName)
             Button("Abbrechen", role: .cancel) {}
             Button("Anlegen") {
@@ -247,15 +247,15 @@ struct QuestDetailView: View {
             }
             .disabled(newDeliverableName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } message: {
-            Text("Ein Deliverable ist ein konkretes Ergebnis innerhalb der Quest.")
+            Text("Eine Mission ist ein konkretes Ergebnis innerhalb der Vision.")
         }
         .confirmationDialog("„\(quest.name)“ löschen?", isPresented: $confirmDelete) {
-            Button("Quest löschen", role: .destructive) {
+            Button("Vision löschen", role: .destructive) {
                 context.delete(quest)
                 dismiss()
             }
         } message: {
-            Text("Deliverables werden gelöscht. Aufgaben bleiben unter „Sonstiges“ erhalten.")
+            Text("Missionen werden gelöscht. Aufgaben bleiben unter „Sonstiges“ erhalten.")
         }
     }
 
@@ -285,22 +285,22 @@ struct QuestDetailView: View {
     /// Quest-Aktionen. iPhone: Navigationsleiste; Mac: im Kopf, damit die Fensterleiste nicht überläuft (»).
     private var moreMenu: some View {
         Menu {
-            Button("Quest bearbeiten", systemImage: Icon.edit) { showEdit = true }
+            Button("Vision bearbeiten", systemImage: Icon.edit) { showEdit = true }
             Button("Aufgabe hinzufügen", systemImage: Icon.add) {
                 newTaskRequest = NewTaskRequest(deliverable: nil)
             }
-            Button("Deliverable hinzufügen", systemImage: "shippingbox") {
+            Button("Mission hinzufügen", systemImage: "shippingbox") {
                 newDeliverableName = ""
                 showNewDeliverable = true
             }
             Button("Habit hinzufügen", systemImage: Icon.habit) { showQuestHabits = true }
             Divider()
             if quest.isActive {
-                Button("Quest abschließen", systemImage: Icon.completeQuest, action: completeQuest)
+                Button("Vision abschließen", systemImage: Icon.completeQuest, action: completeQuest)
             } else {
                 Button("Wieder aktivieren", systemImage: Icon.reopen) { quest.completedAt = nil }
             }
-            Button("Quest löschen", systemImage: Icon.delete, role: .destructive) {
+            Button("Vision löschen", systemImage: Icon.delete, role: .destructive) {
                 confirmDelete = true
             }
         } label: {
@@ -554,7 +554,7 @@ struct QuestDetailView: View {
         if !name.isEmpty && name != d.name {
             d.name = name
             do { try context.save() }
-            catch { toasts.show("Deliverable konnte nicht gespeichert werden") }
+            catch { toasts.show("Mission konnte nicht gespeichert werden") }
         }
         inlineEditing = nil
         nameFocused = false
@@ -562,7 +562,7 @@ struct QuestDetailView: View {
 
     /// Gestrichelte Zeile am Ende wie „+ Neue Quest“ in der Übersicht.
     private var newDeliverableRow: some View {
-        Label("Deliverable hinzufügen", systemImage: Icon.add)
+        Label("Mission hinzufügen", systemImage: Icon.add)
             .font(.twTask)
             .foregroundStyle(Color.twTextSecondary)
             .frame(maxWidth: .infinity, minHeight: TW.Size.quickInputHeight)

@@ -67,7 +67,7 @@ struct MacRootView: View {
                                         sectionButton("Heute", .today)
                                         sectionButton("Plan", .plan)
                                         sectionButton("Kalender", .calendar)
-                                        sectionButton("Quests", .quests)
+                                        sectionButton("Visionen", .quests)
                                         sectionButton("Rückblick", .review)
                                     }
                                 }
@@ -115,7 +115,7 @@ struct MacRootView: View {
             sectionMenuItem("Heute", .today)
             sectionMenuItem("Plan", .plan)
             sectionMenuItem("Kalender", .calendar)
-            sectionMenuItem("Quests", .quests)
+            sectionMenuItem("Visionen", .quests)
             sectionMenuItem("Rückblick", .review)
         } label: {
             Text(sectionTitle)
@@ -136,7 +136,7 @@ struct MacRootView: View {
         case .today: "Heute"
         case .plan: "Plan"
         case .calendar: "Kalender"
-        case .quests: "Quests"
+        case .quests: "Visionen"
         case .review: "Rückblick"
         case .focus: "Fokus"
         }
@@ -317,7 +317,7 @@ struct KeyboardShortcutsView: View {
                     .font(.twBody).foregroundStyle(Color.twTextSecondary)
                 group("Navigation", shortcuts: [
                     ("H", "Heute"), ("P", "Plan"), ("C", "Kalender"),
-                    ("F", "Fokus"), ("Q", "Quests"), ("R", "Rückblick")
+                    ("F", "Fokus"), ("Q", "Visionen"), ("R", "Rückblick")
                 ])
                 group("Allgemein", shortcuts: [
                     ("N / ⌘N", "Neue Aufgabe"), ("V", "Sonstiges ein- oder ausblenden"),

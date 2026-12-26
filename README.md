@@ -4,10 +4,10 @@ Persönliche Aufgaben- und Fokus-App für Mac, iPhone und iPad. Entwickelt mit S
 
 ## Funktionen
 
-- **Start und Plan:** Tagesaufgaben, Schnelleingabe mit `#Quest`, gemeinsame Sortierung, Überfälliges und „Irgendwann“.
-- **Kalender:** Wochen-, Tages- und Monatsansicht, erfasste Zeit, geplante Timeboxen und Aufgabenblöcke, Pinch-Zoom, Gerätekalender (nur lesend) sowie eine Ablage für Aufgaben, Habits und Quests.
+- **Start und Plan:** Tagesaufgaben, Schnelleingabe mit `#Vision`, gemeinsame Sortierung, Überfälliges und „Irgendwann“.
+- **Kalender:** Wochen-, Tages- und Monatsansicht, erfasste Zeit, geplante Timeboxen und Aufgabenblöcke, Pinch-Zoom, Gerätekalender (nur lesend) sowie eine Ablage für Aufgaben, Habits und Visionen.
 - **Fokus:** Ein Timer zur Zeit, Pomodoro optional, formatierte Notizen und iPhone-Live-Aktivität mit Dynamic Island.
-- **Quests:** Aufgaben, Habits, Deliverables mit Frist und optionalem Wochenpensum.
+- **Visionen:** Aufgaben, Habits, Missionen mit Frist und optionalem Wochenpensum.
 - **Rückblick und Logbuch:** Wochenübersicht, erledigte Aufgaben und Reflexion.
 - **Mac-Kürzel:** `H P C F Q R` für Bereiche, `N` für eine Aufgabe, `V` für Sonstiges; auf der Aufgabe unter dem Mauszeiger: Leertaste für Timer, `X` erledigt, `T/D/W` für heute/morgen/nächste Woche, `⌘⌫` löschen.
 

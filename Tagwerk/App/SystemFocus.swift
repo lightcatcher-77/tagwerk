@@ -5,14 +5,14 @@ import AppIntents
 /// werden die Quests gewählt, die bei aktivem Fokus sichtbar bleiben. Beim Ende des Fokus ruft
 /// das System `perform` mit leerer Auswahl auf.
 struct TagwerkFocusFilter: SetFocusFilterIntent {
-    static let title: LocalizedStringResource = "Quests filtern"
-    static let description: IntentDescription? = "Zeigt in Heute, Plan und Kalender nur die gewählten Quests."
+    static let title: LocalizedStringResource = "Visionen filtern"
+    static let description: IntentDescription? = "Zeigt in Heute, Plan und Kalender nur die gewählten Visionen."
 
-    @Parameter(title: "Quests") var quests: [QuestEntity]?
+    @Parameter(title: "Visionen") var quests: [QuestEntity]?
 
     var displayRepresentation: DisplayRepresentation {
         let names = (quests ?? []).map(\.id)
-        return DisplayRepresentation(title: "\(names.isEmpty ? "Alle Quests" : names.joined(separator: ", "))")
+        return DisplayRepresentation(title: "\(names.isEmpty ? "Alle Visionen" : names.joined(separator: ", "))")
     }
 
     func perform() async throws -> some IntentResult {

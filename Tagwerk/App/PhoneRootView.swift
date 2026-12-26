@@ -66,7 +66,7 @@ struct PhoneRootView: View {
             }
             .dropDestination(for: String.self) { _ in app.section = .calendar; app.questPath = [] }
             .springLoadingBehavior(.enabled)
-            Tab("Quests", systemImage: Icon.quests, value: TabID.quests) {
+            Tab("Visionen", systemImage: Icon.quests, value: TabID.quests) {
                 page(path: $app.questPath) { QuestsView() }
             }
             .dropDestination(for: String.self) { _ in app.section = .quests; app.questPath = [] }
@@ -126,7 +126,7 @@ struct PhoneRootView: View {
             landscapeSection(.today, title: "Heute", icon: Icon.today)
             landscapeSection(.plan, title: "Plan", icon: Icon.week)
             landscapeSection(.calendar, title: "Kalender", icon: Icon.calendar)
-            landscapeSection(.quests, title: "Quests", icon: Icon.quests)
+            landscapeSection(.quests, title: "Visionen", icon: Icon.quests)
             landscapeSection(.review, title: "Rückblick", icon: Icon.review)
         }
         .padding(.horizontal, TW.Space.xs)

@@ -22,19 +22,19 @@ Dieses Dokument ist die verbindliche Vorgabe für die Umsetzung. Es ist so gesch
 
 ## 1. Leitbild
 
-**Stimmung:** Klar und vertraut wie iOS 26. Ruhige, solide Inhalte; darüber schwebt eine Steuerebene aus Liquid Glass. Die Quest-Farben sind die einzige Buntheit, Systemblau ist der eine Akzent. Der Timer trägt die Schrift der iPhone-Uhrzeit.
+**Stimmung:** Klar und vertraut wie iOS 26. Ruhige, solide Inhalte; darüber schwebt eine Steuerebene aus Liquid Glass. Die Vision-Farben sind die einzige Buntheit, Systemblau ist der eine Akzent. Der Timer trägt die Schrift der iPhone-Uhrzeit.
 
 **Prinzipien**
 
 | Prinzip | Bedeutung für die Umsetzung |
 | --- | --- |
 | Zwei Ebenen | Inhalt = solide Flächen. Steuerung = Liquid Glass (Tab-Leiste, Toolbars, schwebende Aktionen, Timer-Pille, Toast, Menüs, Sheets). |
-| Farbe ordnet zu | Quest-Farben markieren Zugehörigkeit (Chip, Abhak-Kreis, Fortschritt, Ring). Der Akzent markiert nur, was gerade läuft oder die eine Primäraktion. |
+| Farbe ordnet zu | Vision-Farben markieren Zugehörigkeit (Chip, Abhak-Kreis, Fortschritt, Ring). Der Akzent markiert nur, was gerade läuft oder die eine Primäraktion. |
 | Laufende Zeit ist immer sichtbar | Ein laufender Timer erscheint in Tab-Accessory (iPhone), Toolbar (Mac), Dynamic Island/Live Activity und Menüleiste. |
 | Fortschritt zeigen, nicht feiern | Keine Konfetti, keine Streak-Flammen, keine Ausrufezeichen. |
 | Ruhe vor Dichte | Großzügige Abstände, eine Aktion pro Geste, wenig gleichzeitige Farben. |
 
-**Datenmodell (für die UI relevant):** Quest (großes Ziel, eigene Farbe) → Deliverable (konkretes Ergebnis mit Fortschritt) → Tagesaufgabe → erfasste Zeit (Zeiteinträge).
+**Datenmodell (für die UI relevant):** Vision (großes Ziel, eigene Farbe) → Mission (konkretes Ergebnis mit Fortschritt) → Tagesaufgabe → erfasste Zeit (Zeiteinträge). Im Code und in iCloud heißen Vision und Mission weiter `Quest` und `Deliverable`.
 
 ---
 
@@ -85,7 +85,7 @@ Semantische Farben, jeweils Dunkel / Hell. Alle Textfarben erfüllen mindestens 
 | `Color.twTextSecondary` | Metadaten, Platzhalter | `#AEAEB2` | `#636366` |
 | `Color.twAccent` | Der eine Akzent (laufender Timer, Primäraktion, Fokusring) | `#409CFF` | `#005BBF` |
 | `Color.twOnAccent` | Text/Symbol auf Akzentfläche | `#000000` | `#FFFFFF` |
-| `Color.twSuccess` | Erledigt, Deliverable fertig | `#30D158` | `#1F7A37` |
+| `Color.twSuccess` | Erledigt, Mission fertig | `#30D158` | `#1F7A37` |
 | `Color.twWarning` | Pausiert, Zeitbudget überzogen, Deadline nah | `#FFD60A` | `#985600` |
 | `Color.twDanger` | Löschen, Fehler (nur destruktiv) | `#FF6961` | `#C90014` |
 | `Color.twHairline` | Trennlinien, Ränder bei „Kontrast erhöhen“ | `#38383A` | `#D1D1D6` |
@@ -96,11 +96,11 @@ Semantische Farben, jeweils Dunkel / Hell. Alle Textfarben erfüllen mindestens 
 - Auf Akzentflächen verwendet `twOnAccent` im hellen Modus Weiß und im dunklen Modus Schwarz, damit auch kleinere Beschriftungen gut lesbar bleiben.
 - Akzent als Text oder Symbol immer `twAccentText`, `twAccent` nur für Flächen und Linien (im Obsidian-Dunkel sonst unter 3:1). Gefüllte Knöpfe: `.tint(.twAccent)`.
 - `twSurface2` nie als Hintergrund für Akzent- oder Erfolgstext verwenden (Kontrast < 4,5:1).
-- Quest-Farben niemals als Akzent missbrauchen und umgekehrt.
+- Vision-Farben niemals als Akzent missbrauchen und umgekehrt.
 
-#### Quest-Farben
+#### Vision-Farben
 
-Zehn Farben; der Nutzer wählt pro Quest eine. Blau ist bewusst nicht enthalten (Akzent). Als Text und Symbol ≥ 4,5:1 auf `twBackground`/`twSurface1`; als Fläche immer nur getönt (16 % Deckkraft, bei „Transparenz reduzieren“ 24 %).
+Zehn Farben; der Nutzer wählt pro Vision eine. Blau ist bewusst nicht enthalten (Akzent). Als Text und Symbol ≥ 4,5:1 auf `twBackground`/`twSurface1`; als Fläche immer nur getönt (16 % Deckkraft, bei „Transparenz reduzieren“ 24 %).
 
 | `QuestColor` | Name | Dunkel | Hell |
 | --- | --- | --- | --- |
@@ -115,7 +115,7 @@ Zehn Farben; der Nutzer wählt pro Quest eine. Blau ist bewusst nicht enthalten 
 | `.pink` | Pink | `#FF7AB8` | `#B0215F` |
 | `.brown` | Braun | `#C9A27E` | `#7A5636` |
 
-Standard für neue Quests: der Reihe nach, beginnend mit `.mint`, jeweils die am wenigsten genutzte Farbe.
+Standard für neue Visionen: der Reihe nach, beginnend mit `.mint`, jeweils die am wenigsten genutzte Farbe.
 
 ### 3.2 Typografie
 
@@ -124,21 +124,21 @@ Ausschließlich Systemschrift: **SF Pro** (Text/Display), **SF Pro Rounded**, **
 | Token | Rolle | Basis-Style | Größe/Zeile (pt) | Gewicht | Design |
 | --- | --- | --- | --- | --- | --- |
 | `.twLargeTitle` | Screen-Titel | `.largeTitle` | 34 / 41 | Bold | Rounded |
-| `.twTitle` | Detail-Titel (Quest, Sheet) | `.title2` | 22 / 28 | Bold | Rounded |
+| `.twTitle` | Detail-Titel (Vision, Sheet) | `.title2` | 22 / 28 | Bold | Rounded |
 | `.twSection` | Abschnittskopf | `.title3` | 20 / 25 | Bold | Rounded |
-| `.twNumber` | große Kennzahl (Kachel, Quest-Karte) | `.title` | 28 / 34 | Semibold | Rounded |
+| `.twNumber` | große Kennzahl (Kachel, Vision-Karte) | `.title` | 28 / 34 | Semibold | Rounded |
 | `.twTask` | Aufgabentitel | `.body` | 17 / 22 | Medium | Default |
 | `.twBody` | Fließtext, Notizen | `.body` | 17 / 22 | Regular | Default |
 | `.twMeta` | Metadaten | `.footnote` | 13 / 18 | Medium | Rounded |
 | `.twCaption` | Labels, Hilfetext | `.caption` | 12 / 16 | Medium | Rounded |
-| `.twChip` | Quest-Chip | `.caption` | 12 / 16 | Semibold | Rounded |
+| `.twChip` | Vision-Chip | `.caption` | 12 / 16 | Semibold | Rounded |
 | `.twTimerInline` | Timer in Pille, Karte, Island | `.subheadline` | 15 / 20 | Semibold | Default |
 | `.twTimerHero` | Fokus-Ziffern iPhone | relativ zu `.largeTitle` | **64** | **Semibold** | Default (wie die Uhrzeit in der iPhone-Statusleiste) |
 | `.twTimerHeroMac` | Fokus-Ziffern Mac | relativ zu `.largeTitle` | **84** | **Semibold** | Default |
 | `.twFocusTitle` | Aufgabentitel im Fokus | `.title2` | 22 / 28 | Semibold | Default |
 | `.twFocusLabel` | „Notizen“ im Fokus | `.body` | 17 / 22 | Semibold | Default |
 | `.twFocusBody` | Notiztext im Fokus | `.body` | 17 / 22 | Regular | Default |
-| `.twFocusMeta` | Quest und Angaben im Fokus | `.footnote` | 13 / 18 | Medium | Default |
+| `.twFocusMeta` | Vision und Angaben im Fokus | `.footnote` | 13 / 18 | Medium | Default |
 
 - Die Timer-Ziffern skalieren über `@ScaledMetric(relativeTo: .largeTitle)` bis höchstens 1,35×, Laufweite −2 pt (iPhone) bzw. −3 pt (Mac).
 - Ab `.accessibility1` bricht die Metazeile der Aufgabenkarte unter den Titel um, und der Bogen im Fokus wird ausgeblendet (nur Ziffern).
@@ -167,7 +167,7 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Radius.xs` | 6 | Tag-Markierung im Eingabefeld |
 | `TW.Radius.s` | 10 | Mac-Listenzeilen in der Seitenleiste, kleine Kacheln |
 | `TW.Radius.m` | 16 | innere Elemente in Karten, Felder in Sheets (18) |
-| `TW.Radius.card` | 26 | Aufgabenkarte, Quest-Karte, Deliverable-Karte |
+| `TW.Radius.card` | 26 | Aufgabenkarte, Vision-Karte, Mission-Karte |
 | `TW.Radius.panel` | 24 | Mac-Glas-Panels (Sitzung, Popover 22) |
 | `TW.Radius.sheet` | 38 | obere Ecken des Sheets |
 | Kapsel | `Capsule()` | Tab-Leiste, Chips, Timer-Pille, Glas-Buttons, Toast, Eingabe |
@@ -180,7 +180,7 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 
 | Glas | Solide |
 | --- | --- |
-| Tab-Leiste, Tab-Bottom-Accessory (Timer-Pille) | Aufgabenkarten, Quest- und Deliverable-Karten |
+| Tab-Leiste, Tab-Bottom-Accessory (Timer-Pille) | Aufgabenkarten, Vision- und Mission-Karten |
 | Toolbars und Toolbar-Gruppen (iPhone oben, Mac) | Logbuch-Zeilen, Wochenraster, Reflexion |
 | Mac-Seitenleiste (System) | Charts, Statistik |
 | Schwebende Aktionen (+, Fokus-Steuerung) | Notiztext, Beschreibungen |
@@ -234,7 +234,7 @@ Gewicht `.medium`, Rendering `.hierarchical`, Größe folgt dem Text-Style (`.im
 | --- | --- |
 | Heute (Tab) | `sun.max` |
 | Woche planen (Tab) | `calendar` |
-| Quests (Tab) | `flag` |
+| Visionen (Tab) | `flag` |
 | Logbuch (Tab) | `book.closed` |
 | Fokus | `scope` |
 | Wochenreflexion | `chart.bar` |
@@ -245,7 +245,7 @@ Gewicht `.medium`, Rendering `.hierarchical`, Größe folgt dem Text-Style (`.im
 | Widerrufen | `arrow.uturn.backward` |
 | Ziehen | `line.3.horizontal` |
 | Auf morgen | `moon` |
-| Quest ändern | `tag` |
+| Vision ändern | `tag` |
 | Filter / Mehr | `line.3.horizontal.decrease` / `ellipsis` |
 | Notiz | `note.text` |
 | Schließen | `xmark` |
@@ -261,16 +261,16 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 ### 5.1 QuestChip
 
-- **Zweck:** zeigt die Quest-Zugehörigkeit.
-- **Aufbau:** Kapsel · Punkt 8 pt in Quest-Farbe · Label (`.twChip`) in Quest-Farbe.
+- **Zweck:** zeigt die Vision-Zugehörigkeit.
+- **Aufbau:** Kapsel · Punkt 8 pt in Vision-Farbe · Label (`.twChip`) in Vision-Farbe.
 - **Maße:** Höhe 24; Innenabstand links 8, rechts 10; Abstand Punkt ↔ Text 6.
-- **Fläche:** Quest-Farbe mit 16 % Deckkraft.
-- **Regeln:** maximal ein Chip pro Karte; Deliverable-Name steht als Metadatum daneben, nicht als zweiter Chip.
-- **A11y:** `accessibilityLabel("Quest: \(name)")`.
+- **Fläche:** Vision-Farbe mit 16 % Deckkraft.
+- **Regeln:** maximal ein Chip pro Karte; Mission-Name steht als Metadatum daneben, nicht als zweiter Chip.
+- **A11y:** `accessibilityLabel("Vision: \(name)")`.
 
 ### 5.2 CheckCircle (Abhak-Kreis)
 
-- 24 × 24 pt sichtbar, Trefferfläche 44 × 44. Kreis 2 pt in Quest-Farbe; erledigt: gefüllt mit Quest-Farbe, Häkchen `twBackground`, 14 pt, Strich 3.
+- 24 × 24 pt sichtbar, Trefferfläche 44 × 44. Kreis 2 pt in Vision-Farbe; erledigt: gefüllt mit Vision-Farbe, Häkchen `twBackground`, 14 pt, Strich 3.
 - Animation: Füllung mit `TW.Motion.quick`, Haptik `.success`.
 - A11y: als Button, Label „Erledigt“ / „Nicht erledigt“, `accessibilityAddTraits(.isSelected)` wenn erledigt.
 
@@ -289,13 +289,13 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 | Ziehen | Scale 1,02, Schatten wie Glas, Nachbarn weichen mit `TW.Motion.standard` aus, Haptik `.selection` |
 
 - **Gesten (iPhone):** Tippen → Detail-Sheet; Wischen nach rechts (leading) → „Timer starten“ (getönt `twAccent`); nach links (trailing) → „Erledigt“ (`twSuccess`) und „Auf morgen“; langes Drücken → Kontextmenü (5.14); Ziehen am Griff → sortieren.
-- **Mac:** Klick wählt aus, Doppelklick öffnet Inspektor, Leertaste startet/pausiert den Timer der Auswahl, Rechtsklick = Kontextmenü, Drag & Drop zum Sortieren und in die Seitenleiste (Quest ändern).
-- **A11y:** ein Element mit kombiniertem Label „Onboarding-Flow skizzieren, Quest Tagwerk v1, Prototyp, Timer läuft, 42 Minuten“; Aktionen als `accessibilityAction(named:)` („Timer starten“, „Erledigt“, „Auf morgen“).
+- **Mac:** Klick wählt aus, Doppelklick öffnet Inspektor, Leertaste startet/pausiert den Timer der Auswahl, Rechtsklick = Kontextmenü, Drag & Drop zum Sortieren und in die Seitenleiste (Vision ändern).
+- **A11y:** ein Element mit kombiniertem Label „Onboarding-Flow skizzieren, Vision Tagwerk v1, Prototyp, Timer läuft, 42 Minuten“; Aktionen als `accessibilityAction(named:)` („Timer starten“, „Erledigt“, „Auf morgen“).
 
 ### 5.4 DeliverableProgress
 
-- **Balken (Listen):** Höhe 8, Kapsel, Spur `twSurface2`, Füllung Quest-Farbe. Daneben Prozent `.twMeta`.
-- **Ring (Übersichten, Inspektor, Quest-Karte):** Größen 44 / 48 / 76 pt; Strichstärke 6 % des Durchmessers (mind. 3 pt), runde Enden, Start oben (−90°), Spur `twSurface2`.
+- **Balken (Listen):** Höhe 8, Kapsel, Spur `twSurface2`, Füllung Vision-Farbe. Daneben Prozent `.twMeta`.
+- **Ring (Übersichten, Inspektor, Vision-Karte):** Größen 44 / 48 / 76 pt; Strichstärke 6 % des Durchmessers (mind. 3 pt), runde Enden, Start oben (−90°), Spur `twSurface2`.
 - **Fertig (100 %):** Ring voll, Label „Fertig“ in `twSuccess`.
 - **Umsetzung:** `ProgressView(value:)` mit eigenem `ProgressViewStyle` für Balken; Ring via `Circle().trim(from: 0, to: p).stroke(style: StrokeStyle(lineWidth:, lineCap: .round))`.
 - **A11y:** `accessibilityValue("62 Prozent")`.
@@ -303,8 +303,8 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 ### 5.5 QuestCard
 
 - `twSurface1`, Radius 26, Innenabstand 16, Abstände 12.
-- Kopf: Symbol-Kachel 40 × 40 (Radius 12, Quest-Farbe 18 % getönt, Symbol in Quest-Farbe) · Name (`.twTask` Semibold) + Meta („3 Deliverables · bis 31. Januar“) · Gesamt-Ring 44.
-- Darunter je Deliverable: Name (15 pt) · Prozent · Balken. Deliverables mit 0 % in `twTextSecondary`.
+- Kopf: Symbol-Kachel 40 × 40 (Radius 12, Vision-Farbe 18 % getönt, Symbol in Vision-Farbe) · Name (`.twTask` Semibold) + Meta („3 Missionen · bis 31. Januar“) · Gesamt-Ring 44.
+- Darunter je Mission: Name (15 pt) · Prozent · Balken. Missionen mit 0 % in `twTextSecondary`.
 - Fuß: „12 h 40 erfasst diese Woche“ (`.twMeta`).
 
 ### 5.6 TimerPill (laufender Timer)
@@ -320,7 +320,7 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 
 ### 5.7 TabBar (iPhone)
 
-- Standard-`TabView` mit vier `Tab`s: **Heute** (`sun.max`), **Woche** (`calendar`), **Quests** (`flag`), **Logbuch** (`book.closed`). Wochenreflexion ist über Logbuch und am Sonntag über eine Karte in „Heute“ erreichbar.
+- Standard-`TabView` mit vier `Tab`s: **Heute** (`sun.max`), **Woche** (`calendar`), **Visionen** (`flag`), **Logbuch** (`book.closed`). Wochenreflexion ist über Logbuch und am Sonntag über eine Karte in „Heute“ erreichbar.
 - **Neu (+):** separater Glas-Kreis rechts. Umsetzung: `Tab(role: .search)`-Platzierung mit eigenem Inhalt (öffnet Schnelleingabe statt Suche) oder schwebender `.buttonStyle(.glass)`-Button; bevorzugt die Systemvariante.
 - Tint `twAccent`. Accessory: TimerPill (nur wenn ein Timer läuft oder pausiert ist).
 - `.tabBarMinimizeBehavior(.onScrollDown)`.
@@ -335,9 +335,9 @@ Jede Komponente: Zweck · Aufbau · Maße · Zustände · Umsetzung · Barrieref
 ### 5.9 MacSidebar und Toolbar (macOS)
 
 - `NavigationSplitView` mit schwebender Glas-Seitenleiste (System, Breite 220).
-- **Seitenleiste:** Heute (mit Anzahl offener Aufgaben), Woche planen, Fokus, Logbuch, Wochenreflexion; Abschnitt **Quests** mit Farbpunkt 10 pt, Name, Fortschritt in % (`.twCaption`, `monospacedDigit`). Auswahl: System-Highlight.
+- **Seitenleiste:** Heute (mit Anzahl offener Aufgaben), Woche planen, Fokus, Logbuch, Wochenreflexion; Abschnitt **Visionen** mit Farbpunkt 10 pt, Name, Fortschritt in % (`.twCaption`, `monospacedDigit`). Auswahl: System-Highlight.
 - **Toolbar:** Seitenleisten-Umschalter · Segment „Liste | Zeitplan“ (in Heute) · flexibler Raum · TimerPill (Breite ca. 290) · Gruppe `scope` (Fokus) + `plus` (Neu).
-- **Inspektor** (rechts, `.inspector`): Details der gewählten Aufgabe bzw. „Deliverables im Fokus“.
+- **Inspektor** (rechts, `.inspector`): Details der gewählten Aufgabe bzw. „Missionen im Fokus“.
 - **Tastatur:** ⌘N Neu (öffnet Schnelleingabe), ⌘F Suche, Leertaste Start/Pause, ⌘⇧F Fokusfenster, ⌘1–⌘5 Bereiche, ⌘⌫ Löschen, ⌘Z Widerrufen.
 
 ### 5.10 Glas-Buttons
@@ -362,7 +362,7 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 - **Hintergrund (Horizont, Daniel, 25.12.):** `FocusHorizonBackground`: goldener Schein um die Sonne, weiche Horizontlinie über die ganze Breite, darunter ein Boden in `twSunriseBlue` (16 % / Dunkel 20 %), der nach unten ausläuft. Beim Tippen in den Notizen, bei sehr großer Schrift und ohne Aufgabe `AmbientBackground` (Gold und Blau). Kein Blau-Lila-Verlauf. Bei „Transparenz reduzieren“ nur Grundfläche und Linie.
 - **Ruhe zuerst (Daniel, 24.12.):** Jede Angabe steht nur einmal, nichts steht in Versalien. Keine Statuszeile, keine Fußzeile, kein Titel „Fokus“ in der Kopfzeile. Ob der Timer läuft, zeigen der Knopf und die Ziffern (`twTextPrimary`, pausiert mit 55 % Deckkraft). Die Ziffern rollen bei jedem Sekundenwechsel kurz weiter (`contentTransition(.numericText)`, `TW.Motion.quick`; Wunsch von Daniel, 24.12.), sonst bewegt sich nichts. Notizen liegen in beiden Designs auf einer hellen Karte (`twSurface1` 82 %, feiner Rand).
-- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Quest als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Bogen (`FocusHorizonArc`): immer ein echter Halbkreis, nie oval, bis 600 pt breit (quer 652), Strich 5 pt mit leicht weichen Kanten, Spur `twTextPrimary` 14 %; die Sonne wandert als Fortschritt von links nach rechts · darin Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Quest-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
+- **Aufbau (vertikal, zentriert, Abstände 20):** Aufgabentitel 22/28 Semibold · Vision als Farbpunkt mit Name („Tagwerk v1 · Prototyp“, `.twFocusMeta`, ohne Kapsel) · Bogen (`FocusHorizonArc`): immer ein echter Halbkreis, nie oval, bis 600 pt breit (quer 652), Strich 5 pt mit leicht weichen Kanten, Spur `twTextPrimary` 14 %; die Sonne wandert als Fortschritt von links nach rechts · darin Ziffern `.twTimerHero` und darunter nur bei Ziel „0:45 geplant“ bzw. im Pomodoro „Fokus“ oder „Pause“ (`.twFocusMeta`) · Pomodoro-Punkte (4 × 10 pt: erledigt gefüllt in Vision-Farbe, aktuell `twAccent` 35 % mit Rand, offen nur Rand `twTextSecondary`) · Steuerung: runde Knöpfe 56 pt, im Obsidian-Design Pause/Start 72 pt ohne Schein · Notizen.
 - **Dauer des Bogens:** Pomodoro-Phase, sonst geplante Dauer, sonst eine Stunde (danach beginnt er für die nächste Stunde neu).
 - **Notizen:** hoch offen, wenn etwas darin steht, sonst eingeklappt am unteren Rand; am Mac und quer immer offen in einer eigenen Spalte (Timer 66 %, Notizen mindestens 340 pt).
 - **Kopfzeile:** nur `xmark` (Schließen) links, Glas-Kreis 44. Mac: Zurück in der Fensterleiste.
@@ -380,25 +380,25 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 
 ### 5.14 ContextMenu
 
-`.contextMenu` auf TaskCard (System-Glas): Timer starten (`play.fill`) · Auf morgen (`moon`) · Quest ändern (`tag`, Untermenü mit Quests und Farbpunkten) · In Woche planen (`calendar`) · Trenner · Löschen (`trash`, `role: .destructive`).
+`.contextMenu` auf TaskCard (System-Glas): Timer starten (`play.fill`) · Auf morgen (`moon`) · Vision ändern (`tag`, Untermenü mit Visionen und Farbpunkten) · In Woche planen (`calendar`) · Trenner · Löschen (`trash`, `role: .destructive`).
 
 ### 5.15 QuickInputBar (Schnelleingabe mit #)
 
 - **Ort:** iPhone über der Tastatur (Glas-Kapsel, Höhe ≥ 52), geöffnet durch +; Mac unten im Inhaltsbereich (⌘N).
 - **Aufbau:** Textfeld 17 pt · Senden-Button rund 40, getöntes Glas, `arrow.up`.
 - **Kürzel (Tokenizer, live markiert):**
-  - `#Name` → Quest oder Deliverable (Vorschlagsliste erscheint ab `#`; Token wird in Quest-Farbe auf 16 % Tönung markiert, Radius 6).
+  - `#Name` → Vision oder Mission (Vorschlagsliste erscheint ab `#`; Token wird in Vision-Farbe auf 16 % Tönung markiert, Radius 6).
   - `~45m` / `~1h30` → geschätzte Dauer.
   - `!` → oben in Heute einsortieren.
   - `@morgen`, `@fr` → Datum.
-- **Vorschläge:** Glas-Fläche über dem Feld (Radius 24, Innenabstand 6), Zeilen 44 hoch: Farbpunkt 12 · Name · Typ rechts („Quest“, „Deliverable“). Pfeiltasten/Tab wählen (Mac), Tippen übernimmt.
-- **Fehlerfall:** unbekannte `#Quest` → Vorschlag „Neue Quest „…“ anlegen“.
+- **Vorschläge:** Glas-Fläche über dem Feld (Radius 24, Innenabstand 6), Zeilen 44 hoch: Farbpunkt 12 · Name · Typ rechts („Vision“, „Mission“). Pfeiltasten/Tab wählen (Mac), Tippen übernimmt.
+- **Fehlerfall:** unbekannte `#Vision` → Vorschlag „Neue Vision „…“ anlegen“.
 
 ### 5.16 Sheet „Neue Aufgabe / Aufgabe bearbeiten“
 
 - `.sheet` mit `.presentationDetents([.medium, .large])`; in halber Höhe System-Glas, bei `.large` solide.
 - Kopf: Schließen (Glas-Kreis `xmark`) · Titel `.twTitle` 17 pt · Sichern (getönter Glas-Kreis `checkmark`).
-- Felder als getönte Mulden (Text-Primär 7 %, Radius 18, Höhe ≥ 48, Label links 92 pt `twTextSecondary`): Titel · Quest (Chip, Picker) · Deliverable · Dauer · Datum · Notiz (mehrzeilig, solide).
+- Felder als getönte Mulden (Text-Primär 7 %, Radius 18, Höhe ≥ 48, Label links 92 pt `twTextSecondary`): Titel · Vision (Chip, Picker) · Mission · Dauer · Datum · Notiz (mehrzeilig, solide).
 
 ### 5.17 SectionHeader und EmptyState
 
@@ -411,8 +411,8 @@ In iOS 26 wird der Knopf beim Ziehen automatisch zur Glas-Linse.
 - **Minimal** (eine zweite App nutzt die Island mit): laufende Zeit statt Fortschritts-Kreis, 13 pt Semibold, `#0A84FF`, mittig, 36 pt breit (mehr schneidet iOS ab; ab einer Stunde verkleinert sie sich).
 - **Weg zur Sonne (Daniel, 25.12.):** Der Fortschrittsbalken ist der Horizont, reicht vom linken bis zum rechten Rand (in der Island bis 13 pt davor, mehr schneidet iOS ab) und läuft in Gold auf die halbe Sonne rechts zu. Ohne geplante Dauer und ohne Pomodoro geht er eine Stunde und beginnt danach links neu; ohne laufende App schafft iOS das nur einmal, danach bleibt er voll, bis die App aktualisiert. Sonne und Schein nur aus Verläufen; die Sonne steht still, weil iOS dort nur Timer-Text und Fortschrittsbalken selbst weiterlaufen lässt.
 - **Knöpfe:** immer mittig, Reihenfolge Stopp · Pause/Start · Abschließen (App Intent), Sperrbildschirm 48/54/48 pt, Island 44/48/44 pt, Abstand 20. Kein Glas (Daniel, 25.12.): Pause/Start blau (`#3F6BD6`), die anderen `#23304F`, Symbole weiß. Pausiert: Ziffern mit 70 % Deckkraft, kein Statuswort.
-- **Expanded:** leading Quest, darunter „Fokus 2 von 4“ (13 pt); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold, eine Zeile, verkleinert sich bis 70 %), Horizont mit Sonne, Knöpfe. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
-- **Sperrbildschirm:** 160 pt hoch (Höchstmaß von iOS), immer dunkel, auch im hellen Modus (Daniel, 25.12.), Grund `#070C1A`, Boden ab 88 pt in Blau auslaufend. Links Quest + „Fokus 2 von 4“ und Titel (17 pt Semibold, bis zwei Zeilen), rechts Zeit 40 pt Semibold. Quest-Farbe in der Dunkel-Variante.
+- **Expanded:** leading Vision, darunter „Fokus 2 von 4“ (13 pt); trailing Zeit 34 pt **Semibold**; bottom über die volle Breite: Aufgabentitel (16 pt Semibold, eine Zeile, verkleinert sich bis 70 %), Horizont mit Sonne, Knöpfe. Seitlich 6 pt Einzug, sonst schneidet die Rundung den Farbpunkt ab.
+- **Sperrbildschirm:** 160 pt hoch (Höchstmaß von iOS), immer dunkel, auch im hellen Modus (Daniel, 25.12.), Grund `#070C1A`, Boden ab 88 pt in Blau auslaufend. Links Vision + „Fokus 2 von 4“ und Titel (17 pt Semibold, bis zwei Zeilen), rechts Zeit 40 pt Semibold. Vision-Farbe in der Dunkel-Variante.
 - Die Island ist immer schwarz; dort immer die **Dunkel**-Werte verwenden.
 
 ### 5.19 MenuBarTimer (macOS)
@@ -438,39 +438,39 @@ Layout-Grundregeln: iPhone Seitenrand 16, Mac Inhaltsrand 24–28, Abschnitte 24
 5. Sonntag: Karte „Woche reflektieren“ über der Liste (solide, Akzent-Symbol).
 6. Unten: TimerPill (Accessory) und Tab-Leiste mit Plus.
 
-**Mac:** Seitenleiste · Liste (max. Breite 720) · rechts Spalte 230 „Deliverables im Fokus“ (Deliverable-Karten mit Ring 46) bzw. Inspektor bei Auswahl · Schnelleingabe als Glas-Kapsel unten im Inhalt · Segment „Liste | Zeitplan“ (Zeitplan = Tagesleiste mit Blöcken in Quest-Farbe).
+**Mac:** Seitenleiste · Liste (max. Breite 720) · rechts Spalte 230 „Missionen im Fokus“ (Mission-Karten mit Ring 46) bzw. Inspektor bei Auswahl · Schnelleingabe als Glas-Kapsel unten im Inhalt · Segment „Liste | Zeitplan“ (Zeitplan = Tagesleiste mit Blöcken in Vision-Farbe).
 
 **Leerer Zustand:** Symbol `sun.max`, „Noch nichts für heute“, „Plane aus der Woche oder lege mit + etwas an.“, Aktion „Aus Woche übernehmen“.
 
 ### 6.2 Woche planen
 
-**Zweck:** Aufgaben auf Wochentage verteilen und Zeit pro Quest ausbalancieren.
+**Zweck:** Aufgaben auf Wochentage verteilen und Zeit pro Vision ausbalancieren.
 
 - Segment „Liste | Raster | Kalender“ (System-Picker).
 - **Liste:** Tage Mo–So als Abschnitte (`.twSection`, rechts geplante Summe), darunter TaskCards; Drag & Drop zwischen Tagen; Abschnitt **Ungeplant** oben.
 - **Raster (Mac Standard, iPhone quer):** 7 Spalten, Karten kompakt (nur Titel + Farbpunkt), Spaltenkopf mit Tagessumme; Überbuchung (> Tageskapazität, Standard 6 h) → Summe in `twWarning`.
-- **Kopf:** Wochen-Wähler (KW 49, Pfeile als Glas-Cluster) und Balken „Zeit pro Quest“ (gestapelter Balken in Quest-Farben, Höhe 8, darunter Legende mit Chips).
-- Leer: `calendar`, „Diese Woche ist noch leer“, Aktion „Aufgaben aus Quests holen“.
+- **Kopf:** Wochen-Wähler (KW 49, Pfeile als Glas-Cluster) und Balken „Zeit pro Vision“ (gestapelter Balken in Vision-Farben, Höhe 8, darunter Legende mit Chips).
+- Leer: `calendar`, „Diese Woche ist noch leer“, Aktion „Aufgaben aus Visionen holen“.
 
 ### 6.3 Fokus
 
 Siehe 5.12. iPhone als `fullScreenCover` (Wischen nach unten minimiert in die Pille), Mac als eigenes Fenster (`WindowGroup(id: "focus")`) oder Vollbild. Einstellungen (Pomodoro-Länge, Pausen, Anzahl Runden) über `ellipsis` → Sheet mit GlassControls.
 
-### 6.4 Quests
+### 6.4 Visionen
 
-- **Liste:** QuestCards (5.5) untereinander; Filter-Segment „Aktiv | Pausiert | Abgeschlossen“. Plus legt eine neue Quest an (Sheet: Name, Farbe aus 10 Kreisen à 36 pt mit Auswahlring, Zieldatum, Beschreibung).
-- **Detail:** Kopf mit Symbol-Kachel 56, Name `.twLargeTitle`, Ring 76, Meta (Zieldatum, erfasste Zeit gesamt/Woche). Darunter **Deliverables** als Karten (Name, Balken, „5 von 8 · 6 h 20 erfasst“, Fälligkeit); Tippen öffnet Deliverable mit seinen Aufgaben (offen/erledigt) und Zeit-Verlauf (kleines Balkendiagramm pro Woche, Swift Charts, Quest-Farbe).
-- **Mac:** Quests stehen auch in der Seitenleiste; Auswahl zeigt das Detail im Inhaltsbereich.
+- **Liste:** QuestCards (5.5) untereinander; Filter-Segment „Aktiv | Pausiert | Abgeschlossen“. Plus legt eine neue Vision an (Sheet: Name, Farbe aus 10 Kreisen à 36 pt mit Auswahlring, Zieldatum, Beschreibung).
+- **Detail:** Kopf mit Symbol-Kachel 56, Name `.twLargeTitle`, Ring 76, Meta (Zieldatum, erfasste Zeit gesamt/Woche). Darunter **Missionen** als Karten (Name, Balken, „5 von 8 · 6 h 20 erfasst“, Fälligkeit); Tippen öffnet Mission mit ihren Aufgaben (offen/erledigt) und Zeit-Verlauf (kleines Balkendiagramm pro Woche, Swift Charts, Vision-Farbe).
+- **Mac:** Visionen stehen auch in der Seitenleiste; Auswahl zeigt das Detail im Inhaltsbereich.
 
 ### 6.5 Logbuch
 
 **Zweck:** chronologische Liste aller Zeiteinträge.
 
 - Gruppiert nach Tag (`.twSection` „Mittwoch, 2. Dezember“ + Tagessumme rechts).
-- Zeile (solide, `twSurface1`, Radius 16, Höhe ≥ 52): Farbbalken 4 × 28 in Quest-Farbe · Uhrzeit „09:12–09:54“ (`.twMeta`, `monospacedDigit`) · Aufgabentitel · Dauer rechts („42 min“). Pomodoro-Sitzungen mit kleinem `scope`-Symbol.
+- Zeile (solide, `twSurface1`, Radius 16, Höhe ≥ 52): Farbbalken 4 × 28 in Vision-Farbe · Uhrzeit „09:12–09:54“ (`.twMeta`, `monospacedDigit`) · Aufgabentitel · Dauer rechts („42 min“). Pomodoro-Sitzungen mit kleinem `scope`-Symbol.
 - Wischen: Bearbeiten (Zeiten ändern im Sheet) / Löschen. Plus: Eintrag nachtragen.
-- **Zeiteintrag-Fenster** (`ManualEntrySheet`, auch im Kalender; kein System-Formular): Kopfzeile mit „Aufgabe | Quest“ (unterstrichen) und Schließen; Titel in `.twLargeTitle` mit Quest-Farbbalken, Tippen klappt die Auswahl darunter auf; Kapseln für Quest und Tag; Zeitkarte mit Beginn und Ende groß nebeneinander (SF Pro Semibold 40 pt), Tippen öffnet Rad (iPhone/iPad) bzw. Eingabefeld (Mac), darunter „Erfasst“ oder „Geplant“ mit Dauer; unten „Entfernen“ und „Sichern“.
-- Kopf: Segment „Tag | Woche | Monat“ und Summe des Zeitraums; Filter nach Quest (Chips, horizontal scrollend).
+- **Zeiteintrag-Fenster** (`ManualEntrySheet`, auch im Kalender; kein System-Formular): Kopfzeile mit „Aufgabe | Vision“ (unterstrichen) und Schließen; Titel in `.twLargeTitle` mit Vision-Farbbalken, Tippen klappt die Auswahl darunter auf; Kapseln für Vision und Tag; Zeitkarte mit Beginn und Ende groß nebeneinander (SF Pro Semibold 40 pt), Tippen öffnet Rad (iPhone/iPad) bzw. Eingabefeld (Mac), darunter „Erfasst“ oder „Geplant“ mit Dauer; unten „Entfernen“ und „Sichern“.
+- Kopf: Segment „Tag | Woche | Monat“ und Summe des Zeitraums; Filter nach Vision (Chips, horizontal scrollend).
 - Leer: `book.closed`, „Noch keine Zeit erfasst“, „Starte einen Timer an einer Aufgabe.“
 
 ### 6.6 Wochenreflexion
@@ -479,8 +479,8 @@ Siehe 5.12. iPhone als `fullScreenCover` (Wischen nach unten minimiert in die Pi
 
 1. Kopf: „KW 49“ `.twLargeTitle`, Zeitraum.
 2. Kennzahlen-Reihe (drei solide Kacheln): Erfasste Zeit · Erledigte Aufgaben · Fokus-Sitzungen. Zahl 28 pt Rounded Semibold, Label `.twMeta`, Veränderung zur Vorwoche neutral in `twTextSecondary` („+1 h 20 zur Vorwoche“).
-3. **Zeit pro Quest:** horizontale Balken (Swift Charts) in Quest-Farben, sortiert absteigend, Werte rechts.
-4. **Deliverables:** Fortschritt dieser Woche (Ring + „+18 %“).
+3. **Zeit pro Vision:** horizontale Balken (Swift Charts) in Vision-Farben, sortiert absteigend, Werte rechts.
+4. **Missionen:** Fortschritt dieser Woche (Ring + „+18 %“).
 5. **Drei Fragen** (Textfelder, solide Mulden): „Was hat gut funktioniert?“, „Was hat dich aufgehalten?“, „Worauf konzentrierst du dich nächste Woche?“
 6. Aktion (getönt): „Nächste Woche planen“ → Woche planen.
 
@@ -509,9 +509,9 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 ## 8. Barrierefreiheit (Pflicht)
 
 - **Dynamic Type** bis `.accessibility5`: keine festen Höhen für Textcontainer; Karten wachsen; Metazeile bricht um; Tab-Labels übernimmt das System.
-- **VoiceOver:** Karten als ein Element mit Aktionen (5.3); Timer mit `updatesFrequently`; Fortschritt mit `accessibilityValue`; Farbe nie einzige Information (Quest-Name immer lesbar).
+- **VoiceOver:** Karten als ein Element mit Aktionen (5.3); Timer mit `updatesFrequently`; Fortschritt mit `accessibilityValue`; Farbe nie einzige Information (Vision-Name immer lesbar).
 - **Transparenz reduzieren / Kontrast erhöhen / Bewegung reduzieren:** siehe 3.5 und 3.6.
-- **Farbunterscheidung:** Quest-Farben unterscheiden sich in Helligkeit und Ton; zusätzlich steht der Name im Chip.
+- **Farbunterscheidung:** Vision-Farben unterscheiden sich in Helligkeit und Ton; zusätzlich steht der Name im Chip.
 - **Tastatur (Mac) und Full Keyboard Access (iOS):** alle Aktionen erreichbar, sichtbarer Fokusring `twAccent`.
 - **Mindestkontrast:** Text 4,5:1, große Ziffern und Symbole 3:1 (in allen Modi geprüft).
 
@@ -519,7 +519,7 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 
 ## 9. Sprache und Formate
 
-- **Sprache:** Deutsch, ruhig, kurz. Aufgaben im Infinitiv („Angebot überarbeiten“), Quests und Deliverables als Substantiv („Fit im Winter“, „Klickbarer Prototyp“). Keine Ausrufezeichen, kein Gamification-Vokabular.
+- **Sprache:** Deutsch, ruhig, kurz. Aufgaben im Infinitiv („Angebot überarbeiten“), Visionen und Missionen als Substantiv („Fit im Winter“, „Klickbarer Prototyp“). Keine Ausrufezeichen, kein Gamification-Vokabular.
 - **Zeit:** laufend `0:42:17` (ab 1 h) bzw. `14:32` (Pomodoro); Dauer überall als Stunden:Minuten `0:45`, `1:05`, `16:00`, ohne „min“ oder „h“; Summen `3:10 geplant · 1:05 erfasst`; Uhrzeit `09:12`.
 - **Datum:** „Mittwoch, 2. Dezember“ (ohne Jahr im laufenden Jahr), kurz „Mi. 2. Dez.“ (`TWFormat.shortDay`), Fristen „bis 31. Jan.“, Zeiträume „09:12–09:54“ ohne Leerzeichen; Wochen „KW 49“.
 - **Prozent:** `62 %` (mit schmalem Leerzeichen `\u{202F}`).
@@ -530,8 +530,8 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 | Ort | Titel | Text | Aktion |
 | --- | --- | --- | --- |
 | Heute | Noch nichts für heute | Plane aus der Woche oder lege mit + etwas an. | Aus Woche übernehmen |
-| Woche | Diese Woche ist noch leer | Hol dir Aufgaben aus deinen Quests. | Aufgaben holen |
-| Quests | Noch keine Quest | Eine Quest ist ein großes Ziel mit eigener Farbe. | Quest anlegen |
+| Woche | Diese Woche ist noch leer | Hol dir Aufgaben aus deinen Visionen. | Aufgaben holen |
+| Visionen | Noch keine Vision | Eine Vision ist ein großes Ziel mit eigener Farbe. | Vision anlegen |
 | Logbuch | Noch keine Zeit erfasst | Starte einen Timer an einer Aufgabe. | – |
 | Toast | „Lauf, 5 km“ erledigt | – | Widerrufen |
 | Toast | 42 min erfasst | – | Widerrufen |
@@ -544,7 +544,7 @@ System-`Form` (gruppiert): Fokus (Pomodoro-Länge, kurze/lange Pause, Runden, Pa
 2. **Basis-Komponenten:** QuestChip, CheckCircle, DeliverableProgress, TaskCard, SectionHeader, EmptyState.
 3. **Glas-Komponenten:** `.twGlass()`, TimerPill inkl. Morph, UndoToast, QuickInputBar.
 4. **Navigation:** iPhone TabView + Accessory; Mac NavigationSplitView + Toolbar + Inspektor.
-5. **Screens:** Heute → Fokus → Quests → Woche planen → Logbuch → Wochenreflexion → Einstellungen.
+5. **Screens:** Heute → Fokus → Visionen → Woche planen → Logbuch → Wochenreflexion → Einstellungen.
 6. **System:** Live Activity / Dynamic Island, MenuBarExtra, Tastaturkürzel.
 
 **Abnahme-Checkliste je Screen**
@@ -831,7 +831,7 @@ struct QuestChip: View {
         }
         .modifier(OptionalGlass(enabled: onGlass))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Quest: \(name)")
+        .accessibilityLabel("Vision: \(name)")
     }
 }
 
@@ -1086,7 +1086,7 @@ iPhone-Einbindung:
 TabView(selection: $tab) {
     Tab("Heute",   systemImage: "sun.max",     value: .today)   { TodayView() }
     Tab("Woche",   systemImage: "calendar",    value: .week)    { WeekPlanView() }
-    Tab("Quests",  systemImage: "flag",        value: .quests)  { QuestsView() }
+    Tab("Visionen",  systemImage: "flag",        value: .quests)  { QuestsView() }
     Tab("Logbuch", systemImage: "book.closed", value: .logbook) { LogbookView() }
     Tab("Neu", systemImage: "plus", value: .new, role: .search) { QuickInputView() }
 }

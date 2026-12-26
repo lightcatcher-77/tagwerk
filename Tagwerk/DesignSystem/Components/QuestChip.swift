@@ -20,7 +20,7 @@ struct QuestChip: View {
             Capsule().fill(color.color.opacity(reduceTransparency ? TW.Size.questTintReduced : TW.Size.questTint))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Quest: \(name)")
+        .accessibilityLabel("Vision: \(name)")
     }
 }
 

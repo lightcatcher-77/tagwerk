@@ -243,7 +243,7 @@ struct DayTimeline: View {
         }
         func makePlan(_ box: Timebox) -> CalendarBlock {
             CalendarBlock(id: box.persistentModelID, start: box.start, end: box.end,
-                          title: box.task?.title ?? box.quest?.compactName ?? "Quest",
+                          title: box.task?.title ?? box.quest?.compactName ?? "Vision",
                           color: box.quest?.color.color ?? (box.task != nil ? Color.twTextSecondary : Color.twAccent),
                           onColor: box.quest?.color.onColor ?? .twOnAccent,
                           done: box.task?.isDone == true, quest: box.quest, entry: nil, timebox: box)
@@ -382,7 +382,7 @@ struct DayTimeline: View {
                                 .offset(x: place.x, y: y(start))
                         }
                         if let start = creationPreview ?? newEntryStart {
-                            block(title: newKind() == .quest ? "Neue Quest-Zeit" : "Neue Aufgabe",
+                            block(title: newKind() == .quest ? "Neue Visionszeit" : "Neue Aufgabe",
                                   color: Color.twAccent, start: start, end: newEntryEnd(start),
                                   editing: true,
                                   planned: newKind() == .quest || start >= .now)

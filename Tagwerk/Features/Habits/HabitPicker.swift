@@ -313,8 +313,8 @@ struct HabitEditSheet: View {
                 Group {
                     TextField("Name", text: $name)
                     HabitDurationField(text: $minutes)
-                    Picker("Quest", selection: $quest) {
-                        Text("Ohne Quest").tag(Quest?.none)
+                    Picker("Vision", selection: $quest) {
+                        Text("Ohne Vision").tag(Quest?.none)
                         ForEach(quests.filter { $0.isActive || $0 == quest }) { Text($0.name).tag(Quest?.some($0)) }
                     }
                     Section("Symbol") { symbolGrid }

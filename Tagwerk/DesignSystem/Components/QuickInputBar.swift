@@ -56,7 +56,7 @@ struct QuickInputBar: View {
         if let placeholderText { return placeholderText }
         if expandsInColumn && !expanded { return "Aufgabe …" }
         if inline { return day == nil ? "Kein Datum …" : "Aufgabe hinzufügen …" }
-        return day == nil ? "Kein Datum … (# für Quest)" : "Aufgabe hinzufügen … (# für Quest)"
+        return day == nil ? "Kein Datum … (# für Vision)" : "Aufgabe hinzufügen … (# für Vision)"
     }
 
     var body: some View {
@@ -162,7 +162,7 @@ struct QuickInputBar: View {
                 QuestChip(name: deliverable.map { "\(quest.compactName) · \($0.name)" } ?? quest.compactName, color: quest.color)
             }
             .twPlainButtonStyle()
-            .accessibilityHint("Entfernt die Quest")
+            .accessibilityHint("Entfernt die Vision")
         }
     }
 

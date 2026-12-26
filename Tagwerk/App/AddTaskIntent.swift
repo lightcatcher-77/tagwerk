@@ -5,13 +5,13 @@ import SwiftUI
 /// „Aufgabe in Tagwerk hinzufügen“ für Siri und Kurzbefehle.
 struct AddTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Aufgabe hinzufügen"
-    static let description = IntentDescription("Legt eine Aufgabe mit Zeitpunkt und auf Wunsch mit Quest und Deliverable an.")
+    static let description = IntentDescription("Legt eine Aufgabe mit Zeitpunkt und auf Wunsch mit Vision und Mission an.")
 
     @Parameter(title: "Aufgabe", requestValueDialog: "Wie heißt die Aufgabe?") var name: String
     /// Komponenten statt Datum, damit „morgen“ von „morgen um 10 Uhr“ unterscheidbar bleibt.
     @Parameter(title: "Zeitpunkt", requestValueDialog: "Für wann?") var when: DateComponents
-    @Parameter(title: "Quest") var quest: QuestEntity?
-    @Parameter(title: "Deliverable") var deliverable: DeliverableEntity?
+    @Parameter(title: "Vision") var quest: QuestEntity?
+    @Parameter(title: "Mission") var deliverable: DeliverableEntity?
 
     static var parameterSummary: some ParameterSummary {
         Summary("\(\.$name) für \(\.$when) hinzufügen") {
@@ -36,7 +36,7 @@ struct AddTaskIntent: AppIntent {
             target = found.sortedDeliverables.first { $0.name == deliverable?.id }
             if target == nil, !open.isEmpty {
                 let choice = try await $deliverable.requestDisambiguation(
-                    among: open.map { DeliverableEntity(id: $0.name) } + [.none], dialog: "Welches Deliverable?")
+                    among: open.map { DeliverableEntity(id: $0.name) } + [.none], dialog: "Welche Mission?")
                 target = open.first { $0.name == choice.id }
             }
         }
@@ -61,9 +61,9 @@ struct AddTaskIntent: AppIntent {
 
 /// Deliverable zur Auswahl; die Kennung ist der Name und gilt innerhalb der gewählten Quest.
 struct DeliverableEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Deliverable"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Mission"
     static let defaultQuery = DeliverableEntityQuery()
-    static let none = DeliverableEntity(id: "Ohne Deliverable")
+    static let none = DeliverableEntity(id: "Ohne Mission")
 
     let id: String
 

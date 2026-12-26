@@ -86,7 +86,7 @@ struct TaskRow: View {
                 task.quest = quest; task.deliverable = nil
             }
         }
-        items.append(UIMenu(title: "Quest ändern", image: UIImage(systemName: Icon.changeQuest), children: choices))
+        items.append(UIMenu(title: "Vision ändern", image: UIImage(systemName: Icon.changeQuest), children: choices))
         let delete = UIAction(title: "Löschen", image: UIImage(systemName: Icon.delete), attributes: .destructive) { _ in
             TaskActions.delete(task, context: context, timer: timer, toasts: toasts)
         }
@@ -324,7 +324,7 @@ struct TaskMenu: View {
                 }
             }
         } label: {
-            Label("Quest ändern", systemImage: Icon.changeQuest)
+            Label("Vision ändern", systemImage: Icon.changeQuest)
         }
         Divider()
         Button("Löschen", systemImage: Icon.delete, role: .destructive) {

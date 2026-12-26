@@ -189,7 +189,7 @@ struct CalendarView: View {
         }
         let right = HStack(spacing: TW.Space.m) {
             viewPicker
-            Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
+            Button(mode == .quests ? "Vision planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
                 .buttonStyle(.glass)
                 .lineLimit(1).fixedSize()
             #if os(iOS)
@@ -455,7 +455,7 @@ struct CalendarView: View {
     private var modePicker: some View {
         Picker("Ebene", selection: $mode) {
             Text("Aufgaben").tag(CalendarMode.tasks)
-            Text("Quests").tag(CalendarMode.quests)
+            Text("Visionen").tag(CalendarMode.quests)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -580,7 +580,7 @@ struct CalendarView: View {
 
     /// Weitere Aktionen: Zeit erfassen bzw. Quest planen, Logbuch und Rückblick.
     @ViewBuilder private var moreMenu: some View {
-        Button(mode == .quests ? "Quest planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
+        Button(mode == .quests ? "Vision planen" : "Arbeit erfassen", systemImage: Icon.add) { showManual = true }
         Button("Logbuch", systemImage: Icon.logbook) { showLogbook = true }
         Button("Rückblick", systemImage: Icon.review) { app.section = .review }
     }
@@ -624,11 +624,11 @@ struct CalendarView: View {
             let planned = plannedQuestSeconds(inWeekOf: Day.weekStart())
             WeekRing(done: pensum.done / goal, planned: planned / goal)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(TWFormat.duration(minutes: pensum.goalHours * 60)) Quest-Zeit, \(TWFormat.duration(planned)) geplant")
+                .accessibilityLabel("Woche: \(TWFormat.duration(pensum.done)) von \(TWFormat.duration(minutes: pensum.goalHours * 60)) Visionszeit, \(TWFormat.duration(planned)) geplant")
                 .onLongPressGesture { showWeekRingDetails = true }
                 .popover(isPresented: $showWeekRingDetails) {
                     VStack(alignment: .leading, spacing: TW.Space.xs) {
-                        Text("Quest-Zeit diese Woche").font(.twMeta.weight(.semibold))
+                        Text("Visionszeit diese Woche").font(.twMeta.weight(.semibold))
                         Text("\(TWFormat.duration(pensum.done)) erfasst")
                         Text("\(TWFormat.duration(planned)) geplant")
                         Text("Ziel: \(TWFormat.duration(minutes: pensum.goalHours * 60))").foregroundStyle(Color.twTextSecondary)
@@ -667,7 +667,7 @@ struct CalendarView: View {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("Woche")
                 Text(TWFormat.duration(weekQuestTime)).bold().monospacedDigit()
-                Text(pensum.map { "/ \(TWFormat.duration(minutes: $0.goalHours * 60)) Quest-Zeit" } ?? "Quest-Zeit")
+                Text(pensum.map { "/ \(TWFormat.duration(minutes: $0.goalHours * 60)) Visionszeit" } ?? "Visionszeit")
             }
             .font(.twCaption).foregroundStyle(Color.twTextSecondary).lineLimit(1).minimumScaleFactor(0.8)
             if let pensum {

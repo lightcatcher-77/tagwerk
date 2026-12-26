@@ -9,6 +9,9 @@ enum PlannedTray { case closed, open, dragging }
 
 enum AblageTab: String, CaseIterable {
     case tasks = "Aufgaben", habits = "Habits", quests = "Quests"
+
+    /// Angezeigter Name; der rawValue wird gespeichert und bleibt deshalb.
+    var title: String { self == .quests ? "Visionen" : rawValue }
 }
 
 @MainActor @Observable final class PlannedTrayModel {
@@ -324,7 +327,7 @@ struct AblageTray: View {
             // Reiter wachsen mit der Breite der Fläche aus dem Chip, Karten mit ihrer Höhe; beide fahren mit ihr auf und zu.
             // Sie bleiben auch zu in der Hierarchie, sonst sind sie beim Zuklappen sofort weg statt mitzufahren.
             Picker("Ablage", selection: $tab) {
-                ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(AblageTab.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
             .frame(width: Self.tabsWidth, height: 32)
@@ -504,7 +507,7 @@ struct AblageTray: View {
                             }
                             .modifier(rise(index))
                     }
-                    if isEmpty { empty("Keine offenen Quests") }
+                    if isEmpty { empty("Keine offenen Visionen") }
                 }
             }
             .padding(.horizontal, 10)
@@ -622,7 +625,7 @@ struct AblageSidePanel: View {
                     Button {
                         tab = item
                     } label: {
-                        Text(item.rawValue)
+                        Text(item.title)
                             .font(.twCaption.weight(tab == item ? .semibold : .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -690,7 +693,7 @@ struct AblageSidePanel: View {
                         }
                     }
                     if isEmpty {
-                        Text(tab == .tasks ? "Keine Aufgaben ohne Datum" : tab == .habits ? "Noch keine Habits" : "Keine offenen Quests")
+                        Text(tab == .tasks ? "Keine Aufgaben ohne Datum" : tab == .habits ? "Noch keine Habits" : "Keine offenen Visionen")
                             .font(.twMeta)
                             .foregroundStyle(Color.twTextSecondary)
                             .multilineTextAlignment(.center)
@@ -839,7 +842,7 @@ struct QuestGroupHeader: View {
     let toggle: () -> Void
 
     var body: some View {
-        let name = group.quest?.compactName ?? "Ohne Quest"
+        let name = group.quest?.compactName ?? "Ohne Vision"
         Button(action: toggle) {
             HStack(spacing: 6) {
                 Circle().fill(group.quest?.color.color ?? Color.twTextSecondary).frame(width: 10, height: 10)

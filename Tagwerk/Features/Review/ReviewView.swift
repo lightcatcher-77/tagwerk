@@ -96,7 +96,7 @@ struct ReviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TW.Space.m) {
-                PageHeader(title: "Rückblick", subtitle: "Wie viel deiner Woche deine Quests vorangebracht hat.", sidebarSpacing: nil) {
+                PageHeader(title: "Rückblick", subtitle: "Wie viel deiner Woche deine Visionen vorangebracht hat.", sidebarSpacing: nil) {
                     WeekSwitcher(weekStart: $weekStart)
                         .layoutPriority(1)   // Der Zeitraum bleibt einzeilig, eher bricht der Untertitel um.
                 }
@@ -163,10 +163,10 @@ struct ReviewView: View {
         let questShare = totalSeconds > 0 ? questSeconds / totalSeconds : 0
         // Ziel-Kachel nur, wenn aktive Quests ein Wochenpensum haben.
         let goalTile = Quest.weekPensum(of: quests, weekStart: weekStart).map { pensum in
-            StatTile(label: "Quest-Stunden", value: "\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60))",
+            StatTile(label: "Visionsstunden", value: "\(TWFormat.duration(pensum.done)) / \(TWFormat.duration(minutes: pensum.goalHours * 60))",
                      detail: "\(TWFormat.percent(pensum.done / TimeInterval(pensum.goalHours * 3600))) des Ziels",
                      valueColor: .twAccentText)
-                .reviewDetail("Wochenziel pro Quest") {
+                .reviewDetail("Wochenziel pro Vision") {
                     let end = Day.start(of: Day.adding(7, to: weekStart))
                     ForEach(quests) { quest in
                         if let hours = quest.weeklyHours, hours > 0 {
@@ -187,7 +187,7 @@ struct ReviewView: View {
                     Divider()
                     LabeledContent("Gesamt", value: TWFormat.duration(totalSeconds))
                 }
-            StatTile(label: "Quest-Arbeit", value: TWFormat.percent(questShare),
+            StatTile(label: "Visionsarbeit", value: TWFormat.percent(questShare),
                      detail: "Sonstiges \(TWFormat.percent(totalSeconds > 0 ? 1 - questShare : 0))")
                 .reviewDetail("Anteil an der Wochenzeit") {
                     let total = totalSeconds
@@ -231,7 +231,7 @@ struct ReviewView: View {
                                 let list = entries(from: value.day, days: weekly ? 7 : 1)
                                 let times = perQuest(in: list)
                                 if times.isEmpty {
-                                    Text("Keine Quest-Zeit erfasst.").foregroundStyle(Color.twTextSecondary)
+                                    Text("Keine Visionszeit erfasst.").foregroundStyle(Color.twTextSecondary)
                                 }
                                 ForEach(times) { time in
                                     LabeledContent {
@@ -274,7 +274,7 @@ struct ReviewView: View {
     private var dayChart: some View {
         let days = perDay
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Quest-Stunden pro Tag")
+            CardTitle("Visionsstunden pro Tag")
             Chart(days) { value in
                 BarMark(x: .value("Tag", value.day, unit: .day), y: .value("Stunden", value.hours))
                     .foregroundStyle(Calendar.current.isDateInToday(value.day) ? Color.twAccentText : Color.twTextSecondary)
@@ -299,10 +299,10 @@ struct ReviewView: View {
 
     private var questList: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Stunden nach Quest")
+            CardTitle("Stunden nach Vision")
             let times = perQuest(in: weekEntries)
             if times.isEmpty {
-                Text("Keine Quest-Zeit in dieser Woche.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
+                Text("Keine Visionszeit in dieser Woche.").font(.twMeta).foregroundStyle(Color.twTextSecondary)
             }
             let maxSeconds = max(times.first?.seconds ?? 0, 1)
             ForEach(times) { value in
@@ -325,19 +325,19 @@ struct ReviewView: View {
 
     private var questVersusOther: some View {
         VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Quest-Arbeit und Sonstiges")
+            CardTitle("Visionsarbeit und Sonstiges")
             shareBar
             let legend = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: TW.Space.xxs))
                                                       : AnyLayout(HStackLayout(spacing: TW.Space.m))
             legend {
-                Label("Quest-Arbeit · \(TWFormat.duration(questSeconds))", systemImage: "circle.fill")
+                Label("Visionsarbeit · \(TWFormat.duration(questSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twAccentText)
-                    .reviewDetail("Aufgaben mit Quest") {
+                    .reviewDetail("Aufgaben mit Vision") {
                         taskTimes(in: weekEntries.filter { $0.task?.quest != nil })
                     }
                 Label("Sonstiges · \(TWFormat.duration(otherSeconds))", systemImage: "circle.fill")
                     .foregroundStyle(Color.twTextSecondary)
-                    .reviewDetail("Aufgaben ohne Quest") {
+                    .reviewDetail("Aufgaben ohne Vision") {
                         taskTimes(in: weekEntries.filter { $0.task?.quest == nil })
                     }
             }
@@ -353,13 +353,13 @@ struct ReviewView: View {
                 if questSeconds > 0 {
                     Capsule().fill(Color.twAccentText)
                         .frame(width: geo.size.width * questSeconds / totalSeconds)
-                        .reviewDetail("Aufgaben mit Quest") {
+                        .reviewDetail("Aufgaben mit Vision") {
                             taskTimes(in: weekEntries.filter { $0.task?.quest != nil })
                         }
                 }
                 if otherSeconds > 0 {
                     Capsule().fill(Color.twTextSecondary)
-                        .reviewDetail("Aufgaben ohne Quest") {
+                        .reviewDetail("Aufgaben ohne Vision") {
                             taskTimes(in: weekEntries.filter { $0.task?.quest == nil })
                         }
                 }
@@ -373,14 +373,14 @@ struct ReviewView: View {
         let weeks = lastWeeks
         let average = weeks.map(\.hours).reduce(0, +) / Double(weeks.count)
         return VStack(alignment: .leading, spacing: TW.Space.s) {
-            CardTitle("Quest-Stunden der letzten Wochen")
+            CardTitle("Visionsstunden der letzten Wochen")
             VStack(alignment: .trailing, spacing: 0) {
                 Text("Durchschnitt über \(weeks.count) Wochen")
                     .font(.twCaption).foregroundStyle(Color.twTextSecondary)
                 Text("\(TWFormat.duration(average * 3600)) / Woche").font(.twTask).monospacedDigit()
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .reviewDetail("Quest-Zeit pro Woche") {
+            .reviewDetail("Visionszeit pro Woche") {
                 ForEach(weeks) { week in
                     LabeledContent(weekRange(week.day), value: TWFormat.duration(week.seconds))
                 }
@@ -432,7 +432,7 @@ struct ReviewView: View {
         let list = quests.flatMap(\.sortedDeliverables)
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: TW.Space.s) {
-                SectionHeader(title: "Deliverables")
+                SectionHeader(title: "Missionen")
                 ForEach(list) { d in
                     VStack(alignment: .leading, spacing: TW.Space.xxs) {
                         HStack {

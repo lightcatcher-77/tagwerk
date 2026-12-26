@@ -132,7 +132,7 @@ struct HabitDetailView: View {
         let log = HabitLog(doneTasks)
         let streak = log.stats(habit).streak
         HabitPage(title: habit.name,
-                  subtitle: "\(habit.quest?.name ?? "Ohne Quest") · \(streak) \(streak == 1 ? "Tag" : "Tage") in Folge",
+                  subtitle: "\(habit.quest?.name ?? "Ohne Vision") · \(streak) \(streak == 1 ? "Tag" : "Tage") in Folge",
                   symbol: habit.symbol, tint: habit.tint) {
             #if os(macOS)
             editButton.buttonStyle(.glass).labelStyle(.iconOnly).buttonBorderShape(.circle)
@@ -231,7 +231,7 @@ private struct HabitFilterChips: View {
                         chip(quest.name, color: quest.color.color, .quest(quest.persistentModelID))
                     }
                     if habits.contains(where: { $0.quest == nil }) {
-                        chip("Ohne Quest", color: .twTextSecondary, .noQuest)
+                        chip("Ohne Vision", color: .twTextSecondary, .noQuest)
                     }
                 }
             }

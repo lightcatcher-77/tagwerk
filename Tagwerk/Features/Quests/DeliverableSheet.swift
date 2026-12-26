@@ -41,7 +41,7 @@ struct DeliverableSheet: View {
             }
             .twFormBackground()
             .formStyle(.grouped)
-            .navigationTitle("Deliverable bearbeiten")
+            .navigationTitle("Mission bearbeiten")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -58,7 +58,7 @@ struct DeliverableSheet: View {
         .alert("Speichern fehlgeschlagen", isPresented: $saveFailed) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text("Das Deliverable konnte nicht gespeichert werden. Bitte versuche es erneut.")
+            Text("Die Mission konnte nicht gespeichert werden. Bitte versuche es erneut.")
         }
     }
 
