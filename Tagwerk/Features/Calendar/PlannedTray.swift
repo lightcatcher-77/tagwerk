@@ -198,6 +198,14 @@ enum AblageTab: String, CaseIterable {
 
     func updateHover(locationY: CGFloat, day: Date) {
         abortTask?.cancel()
+        #if os(iOS)
+        // iOS meldet die Position auch bei ruhendem Finger laufend. Bleibt sie aus, hat das System den Zug ohne Meldung beendet.
+        abortTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self, self.state == .dragging else { return }
+            self.finishDrag(reopen: self.dragStartedInTray)
+        }
+        #endif
         hoverDay = day
         hoverScreenY = locationY + Self.topInset - scrollOffset
         applyHover(contentY: locationY)
