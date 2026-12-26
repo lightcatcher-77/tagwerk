@@ -331,6 +331,8 @@ private struct ActiveQuestSync: ViewModifier {
 /// Steuerebene unten: Schnelleingabe, Undo-Toast und Timer-Pille (Glas über soliden Inhalten).
 struct ControlLayer: View {
     var showPill = true
+    /// Auf dem iPhone hat jeder Tab seine eigene Steuerebene; nur die sichtbare klappt die Ablage auf.
+    var isActive = true
     @Query(filter: #Predicate<Quest> { $0.completedAt == nil }) private var quests: [Quest]
     @Namespace private var dockGlassSpace
     #if os(iOS)
@@ -361,8 +363,10 @@ struct ControlLayer: View {
         showPill && timer.isActive && app.section != .focus && !app.selecting && !isKeyboardVisible
     }
 
+    private var trayState: PlannedTray { app.tray.state(isActive: isActive) }
+
     private var trayExpanded: Bool {
-        app.tray.state == .open || (app.tray.state == .dragging && app.tray.dragStartedInTray)
+        trayState == .open || (trayState == .dragging && app.tray.dragStartedInTray)
     }
 
     /// iPhone: Die geschlossene Ablage steht links neben der Timer-Pille. Offen braucht sie die ganze Breite und liegt darüber,
@@ -398,7 +402,7 @@ struct ControlLayer: View {
                     }
                     Spacer(minLength: 0)
                     // Bei offener Ablage weicht das Plus (skaliert und blendet aus).
-                    let trayOpen = app.tray.isShown && app.tray.state == .open
+                    let trayOpen = app.tray.isShown && trayState == .open
                     Button { app.showQuickInput = true } label: {
                         Image(systemName: Icon.add)
                             .font(.twSection)
@@ -417,7 +421,7 @@ struct ControlLayer: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if app.tray.isShown && !usesSideTray {
-                        AblageTray(model: app.tray, glassSpace: dockGlassSpace)
+                        AblageTray(model: app.tray, isActive: isActive, glassSpace: dockGlassSpace)
                             .offset(y: trayOffset)
                             .zIndex(1)
                     }
@@ -441,7 +445,7 @@ struct ControlLayer: View {
         .animation(reduceMotion ? nil : TW.Motion.morph, value: timer.isActive)
         .animation(reduceMotion ? nil : TW.Motion.standard, value: app.showQuickInput)
         .animation(reduceMotion ? nil : TW.Motion.standard, value: app.selecting)
-        .animation(TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion), value: app.tray.state)
+        .animation(TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion), value: trayState)
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true

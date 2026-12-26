@@ -47,7 +47,7 @@ struct PhoneRootView: View {
         @Bindable var app = app
         TabView(selection: tab) {
             Tab(value: TabID.today) {
-                page { TodayView(sidebarWidth: sizeClass == .regular && showAblageSidebar
+                page(.today) { TodayView(sidebarWidth: sizeClass == .regular && showAblageSidebar
                                  ? TW.Size.ablageSidebarPad + TW.Space.s + TW.Space.xs : 0) }
             } label: {
                 Label { Text("Heute") } icon: {
@@ -57,22 +57,22 @@ struct PhoneRootView: View {
             .dropDestination(for: String.self) { _ in app.section = .today }
             .springLoadingBehavior(.enabled)
             Tab("Plan", systemImage: Icon.week, value: TabID.plan) {
-                page { PlanView() }
+                page(.plan) { PlanView() }
             }
             .dropDestination(for: String.self) { _ in app.section = .plan; app.questPath = [] }
             .springLoadingBehavior(.enabled)
             Tab("Kalender", systemImage: Icon.calendar, value: TabID.calendar) {
-                page(hasSubpages: !landscapeCalendar) { CalendarView(phoneLandscape: landscapeCalendar) }
+                page(.calendar, hasSubpages: !landscapeCalendar) { CalendarView(phoneLandscape: landscapeCalendar) }
             }
             .dropDestination(for: String.self) { _ in app.section = .calendar; app.questPath = [] }
             .springLoadingBehavior(.enabled)
             Tab("Visionen", systemImage: Icon.quests, value: TabID.quests) {
-                page(path: $app.questPath) { QuestsView() }
+                page(.quests, path: $app.questPath) { QuestsView() }
             }
             .dropDestination(for: String.self) { _ in app.section = .quests; app.questPath = [] }
             .springLoadingBehavior(.enabled)
             Tab("Rückblick", systemImage: Icon.review, value: TabID.review) {
-                page(path: $app.habitPath) { ReviewView() }
+                page(.review, path: $app.habitPath) { ReviewView() }
             }
             .dropDestination(for: String.self) { _ in app.section = .review; app.questPath = [] }
             .springLoadingBehavior(.enabled)
@@ -153,7 +153,7 @@ struct PhoneRootView: View {
         }
     }
 
-    private func page<Content: View, Route: Hashable>(path: Binding<[Route]>? = Binding<[Quest]>?.none,
+    private func page<Content: View, Route: Hashable>(_ id: TabID, path: Binding<[Route]>? = Binding<[Quest]>?.none,
                                                       hasSubpages: Bool = false,
                                                       @ViewBuilder _ content: () -> Content) -> some View {
         // Unten Platz für Tab-Leiste und Plus-Knopf, damit die letzte Zeile erreichbar bleibt.
@@ -220,7 +220,7 @@ struct PhoneRootView: View {
         .safeAreaBar(edge: .bottom) {
             if landscapeCalendar {
                 if timer.isActive { TimerPill { app.showFocus = true }.padding(TW.Space.xs) }
-            } else { ControlLayer() }
+            } else { ControlLayer(isActive: tab.wrappedValue == id) }
         }
     }
 }
