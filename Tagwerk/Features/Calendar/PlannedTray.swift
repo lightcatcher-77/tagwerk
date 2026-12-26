@@ -44,6 +44,8 @@ enum AblageTab: String, CaseIterable {
     /// Aktuelle Stundenhöhe der Zeitachse (ändert sich beim Zoomen).
     var hourHeight: CGFloat = TW.Size.hourHeight
     var viewportHeight: CGFloat = 0
+    /// Höhe der offenen Ablage, je nach Inhalt (setzt `AblageTray`).
+    var openHeight = AblageTray.chipSize.height
     private var hoverDay = Date()
     private var abortTask: Task<Void, Never>?
     private var dragSequence = 0
@@ -263,59 +265,100 @@ struct AblageTray: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var isDropTargeted = false
+    /// Reiter, dessen Karten schon aufgestiegen sind (siehe `CardRise`).
+    @State private var risenTab: AblageTab?
+    @ScaledMetric(relativeTo: .footnote) private var textScale: CGFloat = 1
 
     static let chipSize = CGSize(width: 132, height: TW.Size.pillPhone)   // gleich hoch wie die Timer-Pille daneben
     private static let openWidth: CGFloat = 361
-    static let openHeight: CGFloat = 154
+    /// Breite der Reiter, mit Abstand zur rechten Kante der Fläche.
+    private static let tabsWidth: CGFloat = openWidth - chipSize.width - 10
     // Die native Drag-Session hängt an der Karten-View. Sie aus der Hierarchie zu nehmen,
     // sobald `beginTrayDrag` den Zustand auf `.dragging` setzt, bricht den Drop auf iOS ab.
     // Während des Ziehens bleibt die offene Ablage daher gerendert, bis das Ziel committed hat.
     private var isOpen: Bool { model.state == .open || (model.state == .dragging && model.dragStartedInTray) }
     private var animation: Animation { TW.Motion.resolve(TW.Motion.morph, reduceMotion: reduceMotion) }
+    private var widthAnimation: Animation { TW.Motion.resolve(TW.Motion.trayWidth(open: isOpen), reduceMotion: reduceMotion) }
+    private var heightAnimation: Animation { TW.Motion.resolve(TW.Motion.trayHeight(open: isOpen), reduceMotion: reduceMotion) }
+    private var fadeAnimation: Animation { TW.Motion.resolve(TW.Motion.trayFade(open: isOpen), reduceMotion: reduceMotion) }
+
+    private var width: CGFloat { isOpen ? Self.openWidth : Self.chipSize.width }
+    private var visibleCardsHeight: CGFloat { isOpen ? cardsHeight : 0 }
+    private var radius: CGFloat { isOpen ? TW.Radius.card : TW.Radius.panel }
+
+    private var isEmpty: Bool {
+        switch tab {
+        case .tasks: visibleTasks.isEmpty && model.reminders.isEmpty
+        case .habits: habits.isEmpty
+        case .quests: quests.isEmpty
+        }
+    }
+
+    /// Leer nur eine schmale Zeile (das Auge bleibt erreichbar), sonst so hoch wie die höchste Karte.
+    private var cardsHeight: CGFloat {
+        guard !isEmpty else { return 40 }
+        let texts: [(String, String)] = switch tab {
+        case .tasks: visibleTasks.map { ($0.title, "") } + model.reminders.map { ($0.title, "") }
+        case .habits: habits.map { ($0.name, Self.habitSubtitle) }
+        case .quests: quests.map { ($0.name, questSubtitle) }
+        }
+        return (texts.map { AblageCard.height(title: $0.0, subtitle: $0.1, textScale: textScale) }.max() ?? 0) + 12
+    }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             GlassEffectContainer {
                 Color.clear
-                    .frame(width: isOpen ? Self.openWidth : Self.chipSize.width,
-                           height: isOpen ? Self.openHeight : Self.chipSize.height)
-                    .twGlass(in: RoundedRectangle.tw(24),
+                    .modifier(TrayWidth(width: width)).animation(widthAnimation, value: isOpen)
+                    .modifier(TrayHeight(height: Self.chipSize.height + visibleCardsHeight))
+                    .twGlass(in: RoundedRectangle.tw(radius),
                             tint: scheme == .dark ? Color.twBackgroundDeep.opacity(0.75) : nil, clear: scheme == .dark)
                     .glassEffectID("ablage", in: glassSpace)
+                    .animation(heightAnimation, value: visibleCardsHeight)
             }
             .allowsHitTesting(false)
 
             chipLabel
                 .geometryGroup()   // sonst springt die Schrift voraus, wenn die Ablage neben der Timer-Pille auf- oder zuklappt
 
-            // Reiter hängen an der rechten Kante der Fläche, Karten an der oberen; beide fahren mit ihr auf und zu.
+            // Reiter wachsen mit der Breite der Fläche aus dem Chip, Karten mit ihrer Höhe; beide fahren mit ihr auf und zu.
             // Sie bleiben auch zu in der Hierarchie, sonst sind sie beim Zuklappen sofort weg statt mitzufahren.
             Picker("Ablage", selection: $tab) {
                 ForEach(AblageTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
-            .frame(width: Self.openWidth - Self.chipSize.width, height: 32)
-            .frame(width: isOpen ? Self.openWidth - Self.chipSize.width : 0, alignment: .trailing)
-            .clipped()
+            .frame(width: Self.tabsWidth, height: 32)
+            .scaleEffect(isOpen || reduceMotion ? 1 : 0.05, anchor: .leading)
+            .animation(widthAnimation, value: isOpen)
+            .opacity(isOpen ? 1 : 0)
+            .animation(fadeAnimation, value: isOpen)
             .padding(.leading, Self.chipSize.width)
             .padding(.bottom, (Self.chipSize.height - 32) / 2)
             .allowsHitTesting(isOpen)
             .accessibilityHidden(!isOpen)
 
             cards
-                .frame(width: Self.openWidth, height: Self.openHeight - Self.chipSize.height)
-                .frame(width: isOpen ? Self.openWidth : Self.chipSize.width,
-                       height: isOpen ? Self.openHeight - Self.chipSize.height : 0, alignment: .topLeading)
-                .clipped()
+                .frame(width: Self.openWidth, height: cardsHeight)
+                .opacity(isOpen ? 1 : 0)
+                .animation(fadeAnimation, value: isOpen)
+                .scaleEffect(isOpen || reduceMotion ? 1 : 0.55, anchor: .bottomLeading)
+                .animation(heightAnimation, value: isOpen)
+                .modifier(TrayWidth(width: width)).animation(widthAnimation, value: isOpen)
+                .modifier(TrayHeight(height: visibleCardsHeight))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous))
+                .animation(heightAnimation, value: visibleCardsHeight)
                 .padding(.bottom, Self.chipSize.height)
                 .allowsHitTesting(isOpen)
                 .accessibilityHidden(!isOpen)
         }
+        .geometryGroup()   // die Teile haben eigene Federn; die Lage neben der Timer-Pille ändert sich für alle gemeinsam
+        .onChange(of: cardsHeight, initial: true) { _, height in model.openHeight = Self.chipSize.height + height }
+        .onChange(of: tab, initial: true) { _, tab in risenTab = tab }
         .background(isDropTargeted ? Color.twAccent.opacity(TW.Size.accentTint) : Color.clear,
-                    in: RoundedRectangle.tw(TW.Radius.panel))
+                    in: RoundedRectangle.tw(radius))
         .overlay {
             if isDropTargeted {
-                RoundedRectangle.tw(TW.Radius.panel)
+                RoundedRectangle.tw(radius)
                     .strokeBorder(Color.twAccent, lineWidth: 2)
                     .allowsHitTesting(false)
             }
@@ -385,6 +428,10 @@ struct AblageTray: View {
 
     private var visibleTasks: [TaskItem] { model.tasks.filter { !hideSomeday || $0.day != nil } }
 
+    private func rise(_ index: Int) -> CardRise {
+        CardRise(risen: isOpen && risenTab == tab, index: index, reduceMotion: reduceMotion)
+    }
+
     /// Waagrecht scrollbare Karten des gewählten Reiters; Karten derselben Quest stehen nebeneinander.
     private var cards: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -392,7 +439,7 @@ struct AblageTray: View {
                 switch tab {
                 case .tasks:
                     SomedayFilterButton(hideSomeday: $hideSomeday)
-                    ForEach(visibleTasks) { task in
+                    ForEach(Array(visibleTasks.enumerated()), id: \.element.id) { index, task in
                         AblageCard(title: task.title, subtitle: TWFormat.duration(minutes: PlannedTrayModel.minutes(task)),
                                    color: task.quest?.color.color ?? Color.twTextSecondary,
                                    symbol: task.habit != nil ? Icon.habit : nil, tinted: task.habit != nil,
@@ -408,8 +455,9 @@ struct AblageTray: View {
                                     .onDisappear { model.dragSessionEnded() }
                             }
                             .disabled(task.isDone)
+                            .modifier(rise(index))
                     }
-                    ForEach(model.reminders) { reminder in
+                    ForEach(Array(model.reminders.enumerated()), id: \.element.id) { index, reminder in
                         AblageCard(title: reminder.title, subtitle: reminder.hasTime ? TWFormat.clock(reminder.due) : TWFormat.duration(minutes: 30),
                                    color: reminder.color, symbol: nil, tinted: false,
                                    isSource: model.draggedReminder?.id == reminder.id)
@@ -421,53 +469,91 @@ struct AblageTray: View {
                                            symbol: nil, tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }.disabled(!reminder.editable)
+                            .modifier(rise(visibleTasks.count + index))
                     }
-                    if visibleTasks.isEmpty && model.reminders.isEmpty { empty("Keine Aufgaben") }
+                    if isEmpty { empty("Keine Aufgaben") }
                 case .habits:
-                    ForEach(habits) { habit in
-                        AblageCard(title: habit.name, subtitle: "Ohne Termin",
+                    ForEach(Array(habits.enumerated()), id: \.element.id) { index, habit in
+                        AblageCard(title: habit.name, subtitle: Self.habitSubtitle,
                                    color: habit.quest?.color.color ?? Color.twTextSecondary,
                                    symbol: Icon.habit, tinted: true, isSource: model.draggedHabit === habit)
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(habit) }
                                 return NSItemProvider(object: Self.habitPayload as NSString)
                             } preview: {
-                                AblageCard(title: habit.name, subtitle: "Ohne Termin",
+                                AblageCard(title: habit.name, subtitle: Self.habitSubtitle,
                                            color: habit.quest?.color.color ?? Color.twTextSecondary,
                                            symbol: Icon.habit, tinted: true, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }
+                            .modifier(rise(index))
                     }
-                    if habits.isEmpty { empty("Noch keine Habits") }
+                    if isEmpty { empty("Noch keine Habits") }
                 case .quests:
-                    ForEach(quests) { quest in
-                        AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
+                    ForEach(Array(quests.enumerated()), id: \.element.id) { index, quest in
+                        AblageCard(title: quest.name, subtitle: questSubtitle, color: quest.color.color,
                                    symbol: "flag.fill", tinted: false, isSource: model.draggedQuest === quest)
                             .onDrag {
                                 Task { @MainActor in model.beginTrayDrag(quest) }
                                 return NSItemProvider(object: Self.questPayload as NSString)
                             } preview: {
-                                AblageCard(title: quest.name, subtitle: app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe", color: quest.color.color,
+                                AblageCard(title: quest.name, subtitle: questSubtitle, color: quest.color.color,
                                            symbol: "flag.fill", tinted: false, isSource: false)
                                     .onDisappear { model.dragSessionEnded() }
                             }
+                            .modifier(rise(index))
                     }
-                    if quests.isEmpty { empty("Keine offenen Quests") }
+                    if isEmpty { empty("Keine offenen Quests") }
                 }
             }
             .padding(.horizontal, 10)
+            .frame(height: cardsHeight)
+            .offset(y: isEmpty ? 0 : 2)   // zur Reiterzeile hin ist schon Luft
         }
     }
 
+    private var questSubtitle: String {
+        app.section == .calendar ? "Timebox · \(TWFormat.duration(minutes: PlannedTrayModel.questMinutes))" : "Nächste offene Aufgabe"
+    }
+    private static let habitSubtitle = "Ohne Termin"
+
     private func empty(_ text: String) -> some View {
         Text(text).font(.twMeta).foregroundStyle(Color.twTextSecondary)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .center)
-            .frame(width: Self.openWidth - 24)
+            // Neben dem Auge (nur bei Aufgaben) bleibt rechts gleich viel frei, damit der Text in der Mitte steht.
+            .frame(width: Self.openWidth - 20 - (tab == .tasks ? 2 * (TW.Size.tapTarget + 10) : 0))
     }
 
     /// Text beim Ziehen eines Habits bzw. einer Quest; die Karte selbst steht in `PlannedTrayModel.draggedHabit/draggedQuest`.
     static let habitPayload = "tagwerk-habit"
     static let questPayload = "tagwerk-quest"
+}
+
+/// Breite und Höhe der Ablage als eigene animierbare Werte, damit beide mit ihrer eigenen Feder laufen.
+private struct TrayWidth: ViewModifier, Animatable {
+    var width: CGFloat
+    var animatableData: CGFloat { get { width } set { width = newValue } }
+    func body(content: Content) -> some View { content.frame(width: max(0, width), alignment: .leading) }
+}
+
+private struct TrayHeight: ViewModifier, Animatable {
+    var height: CGFloat
+    var animatableData: CGFloat { get { height } set { height = newValue } }
+    func body(content: Content) -> some View { content.frame(height: max(0, height), alignment: .bottom) }
+}
+
+/// Karten steigen beim Aufklappen und beim Reiterwechsel kurz nacheinander auf.
+private struct CardRise: ViewModifier {
+    let risen: Bool
+    let index: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(risen || reduceMotion ? 1 : 0.86, anchor: .bottomLeading)
+            .offset(y: risen || reduceMotion ? 0 : 22)
+            .opacity(risen ? 1 : 0)
+            .animation(TW.Motion.resolve(TW.Motion.trayCard(open: risen, index: index), reduceMotion: reduceMotion), value: risen)
+    }
 }
 
 private struct TrayDropDelegate: DropDelegate {
@@ -787,12 +873,17 @@ struct AblageCard: View {
     var width: CGFloat? = nil
     @Environment(\.colorScheme) private var scheme
 
-    private var cardWidth: CGFloat {
-        guard let width else {
-            let characters = CGFloat(max(title.count, subtitle.count))
-            return min(226, max(118, characters * 7.4 + 56))
-        }
-        return width
+    private var cardWidth: CGFloat { width ?? Self.width(title: title, subtitle: subtitle) }
+
+    private static func width(title: String, subtitle: String) -> CGFloat {
+        min(226, max(118, CGFloat(max(title.count, subtitle.count)) * 7.4 + 56))
+    }
+
+    /// Geschätzte Höhe in der Ablage: Titel und Unterzeile je ein- oder zweizeilig.
+    static func height(title: String, subtitle: String, textScale: CGFloat) -> CGFloat {
+        let textWidth = width(title: title, subtitle: subtitle) - 51
+        let lines = [title, subtitle].reduce(0) { $0 + (CGFloat($1.count) * 7.4 * textScale > textWidth ? 2 : 1) }
+        return max(56, 18 + 18 * textScale * CGFloat(lines))
     }
 
     var body: some View {
@@ -805,6 +896,7 @@ struct AblageCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.twMeta.weight(.semibold)).foregroundStyle(Color.twTextPrimary)
+                    .lineLimit(width == nil ? 2 : nil)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle).font(.twCaption).foregroundStyle(Color.twTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)

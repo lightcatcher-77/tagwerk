@@ -394,7 +394,7 @@ struct ControlLayer: View {
                     if app.tray.isShown && !usesSideTray {
                         Color.clear.frame(width: AblageTray.chipSize.width,
                                           height: trayExpanded
-                                            ? AblageTray.openHeight : AblageTray.chipSize.height)
+                                            ? app.tray.openHeight : AblageTray.chipSize.height)
                     }
                     Spacer(minLength: 0)
                     // Bei offener Ablage weicht das Plus (skaliert und blendet aus).
@@ -410,6 +410,7 @@ struct ControlLayer: View {
                     .tint(.twAccent)
                     .scaleEffect(trayOpen ? 0.6 : 1)
                     .opacity(trayOpen ? 0 : 1)
+                    .animation(TW.Motion.resolve(TW.Motion.trayPlus(open: trayOpen), reduceMotion: reduceMotion), value: trayOpen)
                     .allowsHitTesting(!trayOpen)
                     .accessibilityHidden(trayOpen)
                     .accessibilityLabel("Aufgabe oder Habit hinzufügen")

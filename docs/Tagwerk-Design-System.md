@@ -212,6 +212,7 @@ Mindest-Trefferfläche: 44 × 44 pt (iPhone), 28 pt Höhe (Mac).
 | `TW.Motion.morph` | `.spring(duration: 0.45, bounce: 0.15)` | Timer-Start (Kreis → Pille), Glas-Verschmelzen |
 | `TW.Motion.standard` | `.spring(duration: 0.35, bounce: 0.1)` | Einblenden von Toast, Vorschlägen, Sortieren |
 | `TW.Motion.quick` | `.easeOut(duration: 0.2)` | Abhaken, Zustandswechsel, Ersatz bei „Bewegung reduzieren“ |
+| `TW.Motion.tray…(open:)` | eigene Federn für Breite, Höhe, Karten, Plus | Ablage am iPhone: erst zur Seite, dann nach oben, Karten nacheinander; zu ruhiger |
 | `TW.Motion.pulse` | 2 s ease-in-out, Deckkraft 1 → 0,35 | Live-Punkt eines laufenden Timers (einzige Daueranimation) |
 | Toast-Dauer | 4 s | Undo-Toast |
 

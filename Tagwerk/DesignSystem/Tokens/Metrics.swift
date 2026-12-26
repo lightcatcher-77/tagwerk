@@ -164,6 +164,24 @@ enum TW {
         static let morph    = Animation.spring(duration: 0.45, bounce: 0.15)
         static let standard = Animation.spring(duration: 0.35, bounce: 0.1)
         static let quick    = Animation.easeOut(duration: 0.2)
+
+        // Ablage: Die Fläche dehnt sich erst zur Seite, dann nach oben; die Karten folgen nacheinander. Zu geht es ruhiger.
+        static func trayWidth(open: Bool) -> Animation {
+            open ? .spring(duration: 0.46, bounce: 0.2) : .spring(duration: 0.42, bounce: 0.12).delay(0.04)
+        }
+        static func trayHeight(open: Bool) -> Animation {
+            open ? .spring(duration: 0.52, bounce: 0.28).delay(0.05) : .spring(duration: 0.36, bounce: 0.08)
+        }
+        static func trayFade(open: Bool) -> Animation {
+            open ? .easeOut(duration: 0.22).delay(0.06) : .easeOut(duration: 0.16)
+        }
+        static func trayCard(open: Bool, index: Int) -> Animation {
+            open ? .spring(duration: 0.48, bounce: 0.26).delay(0.1 + 0.045 * Double(min(index, 4))) : .easeOut(duration: 0.18)
+        }
+        /// Das Plus kommt erst zurück, wenn die Ablage Platz gemacht hat.
+        static func trayPlus(open: Bool) -> Animation {
+            open ? quick : .spring(duration: 0.48, bounce: 0.3).delay(0.14)
+        }
         static let toastDuration: Duration = .seconds(4)
         /// Verzögerung, bevor eine erledigte Karte in „Erledigt“ rutscht
         static let doneSlideDelay: Duration = .milliseconds(600)
